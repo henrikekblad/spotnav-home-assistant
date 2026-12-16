@@ -87,16 +87,18 @@ class TargetStatus(_Host):
     def import_target_row(self) -> list[Any]:
         """The import target's columns on the site's minute row (`site_history.TARGET_SITE_COLUMNS`): the level the
         hour is held under (kW), what the chargers may draw (W), the house's power the budget used (W), and why it is
-        not applied. All empty while no target is set."""
+        not applied. All empty while no target is set, and under don't add's soft level (no target a person set:
+        the diagnostics and the change log say it)."""
         budget = self._target_budget
-        if budget is None:
+        if budget is None or self._target_soft:
             return [None, None, None, self._target_not_applied]
         return [round(budget.hold_kw, 3), round(budget.allowed_w), round(budget.house_w), None]
 
     def import_target_charger_row(self, charger_entry_id: str) -> list[Any]:
         """The import target's columns on a member charger's minute row (`site_history.TARGET_CHARGER_COLUMNS`): what
-        it does to the charger (`free`, `held`, `paused`, `released`, `exempt`) and the amps it caps it at."""
-        if self._target_budget is None:
+        it does to the charger (`free`, `held`, `paused`, `released`, `exempt`) and the amps it caps it at. Empty under
+        don't add's soft level, as `import_target_row`."""
+        if self._target_budget is None or self._target_soft:
             return [None, None]
         if charger_entry_id in self._target_released or charger_entry_id in self._target_auto_released:
             return ["released", None]
@@ -132,9 +134,9 @@ class TargetStatus(_Host):
 
     def import_target_status(self, charger_entry_id: str) -> ImportTargetStatus | None:
         """What the import target does to this charger now, as the status says it, or `None` while it does nothing
-        (not set, or not applied this hour)."""
+        (not set, or not applied this hour), and under don't add's soft level: it tells nothing and asks nothing."""
         budget = self._target_budget
-        if budget is None:
+        if budget is None or self._target_soft:
             return None
         charger_controller = controller_for(self.hass, charger_entry_id)
         paused = (
@@ -182,6 +184,10 @@ class TargetStatus(_Host):
                 "hold_kw": round(self._target_effective.hold_kw, 3),
             },
             "not_applied": self._target_not_applied,
+            # The hold keeps the hour under don't add's soft level (`SiteDemandCeiling.soft_level_kw`), not a target;
+            # the charges it gave way to for their departures.
+            "soft": self._target_soft,
+            "soft_released": dict(self._soft_released),
             "budget": None
             if budget is None
             else {

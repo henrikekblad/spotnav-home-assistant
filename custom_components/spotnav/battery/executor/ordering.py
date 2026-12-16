@@ -9,7 +9,7 @@ from dataclasses import replace
 from typing import Any
 
 from ..commands import NORMAL, BrandControl, Native, reading
-from ..plan_model import ACTION_GRID_CHARGE
+from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE
 from .helpers import _event, _for_fuse, _owed
 from .state import ExecInputs, ExecState
 from .values import _rises, raises, restore_order
@@ -32,7 +32,9 @@ class Ordering:
         order is the whole of it: those that fall from `before` to `after` first, then the stop and the brand's
         order, then those that rise."""
         stop: tuple[str, ...] = ()
-        if previous == ACTION_GRID_CHARGE:
+        # A sale's stop too, for a recipe that names one (Sungrow: the forced command, which must be written while
+        # the plant is still in its forced mode; Fronius: the charge limit's switch, which ends the forced discharge).
+        if previous in (ACTION_GRID_CHARGE, ACTION_EXPORT_DISCHARGE):
             first = self.control.peak_first.get(previous, ())
             stop = tuple(name for name in first if self.control.role(name).method != "button")
         if not self.control.mode_limits or before is None or after is None:
@@ -192,6 +194,11 @@ class Ordering:
             if before == name:
                 return False
             if before in self.control.mode_limits or before not in state.target:
+                continue
+            if before == self.control.command_role and before in state.given_up and before not in state.written:
+                # The command role someone else set during an action that never wrote it (a cover of the house by
+                # the limits alone): no command of SpotNav's runs through it, so nothing a raised limit could feed.
+                # The limit SpotNav wrote goes back to the owner's own value.
                 continue
             if not self._satisfied(
                 self.control.role(before), state.target[before], inputs.reads.get(before), restoring=True

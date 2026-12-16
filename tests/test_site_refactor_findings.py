@@ -91,6 +91,7 @@ class _SwitchedCharger:
     charging = True
     start_pending = False
     stop_settling = False
+    resting = False
 
     def __init__(self) -> None:
         self.must_lower: list[bool] = []

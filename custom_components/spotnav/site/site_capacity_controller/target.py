@@ -57,7 +57,8 @@ class ImportTarget(_Host):
         """What the import target did this hour as of its last decision (held a charger's current down, or paused a
         charger), for the power view's marks; `None` while it holds nothing."""
         budget = self._target_budget
-        if budget is None:
+        if budget is None or self._target_soft:
+            # Don't add's soft level marks nothing as the import target's.
             return None
         mark = target_mark(
             held=bool(self._target_lowered or self._target_locked),
@@ -161,6 +162,33 @@ class ImportTarget(_Host):
         hours = free_level_hours(tracker.month_hours(now))
         levels = [component_month(component, hours, tracker.tz, now).free_kw for component in components]
         return effective_target(set_kw, levels, level_kw), key
+
+    def soft_level_rate_kw(self, now: datetime) -> float | None:
+        """What the rest of the running hour (or quarter, as the parts count it) may still import on average under
+        don't add's soft level, its margin taken (kW, `import_target.hour_budget`'s `rate_w`): the most the home
+        battery's grid charge may lift the site's import to (`battery/control/exec_inputs.py`). `None` while an
+        import target or the power level holds the running hour, don't add does not act or no priced part counts the
+        hour, or the hour cannot be measured well enough (the guard is then off, as the hold is)."""
+        from ...planning.demand_charge import hour_start  # noqa: PLC0415 - kept beside its use
+        from ..import_target import hour_budget  # noqa: PLC0415
+
+        if self._import_target_kw() is not None:
+            return None
+        level = self._power_level()
+        if level is not None and level.counts(hour_start(now, self.demand.tracker.tz), self.demand.tracker.tz):
+            return None
+        soft_kw = self.demand_ceiling.soft_level_kw(now)
+        if soft_kw is None:
+            return None
+        budget, _reason = hour_budget(
+            target_kw=soft_kw,
+            running=self.demand.tracker.running_hour(now),
+            now=now,
+            house_w=0.0,
+            ceiling_w=float("inf"),
+            quarter=self.target_quarter(now),
+        )
+        return None if budget is None else budget.rate_w / 1000.0
 
     def _import_ceiling_w(self) -> float:
         """The most the import target's budget lets the chargers draw (W): the main fuse as power on the site's

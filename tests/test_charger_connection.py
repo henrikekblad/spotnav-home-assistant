@@ -116,6 +116,14 @@ EXPECTED: dict[str, dict[str, str]] = {
         "State F - Fault": ERROR,
     },
     "monta": {"available": DISCONNECTED, "busy-charging": CHARGING, "busy-non-charging": PAUSED, "error": ERROR},
+    "myenergi": {
+        "EV Disconnected": DISCONNECTED,
+        "EV Connected": CONNECTED,
+        "Waiting for EV": CONNECTED,
+        "EV ready to charge": PAUSED,
+        "Charging": CHARGING,
+        "Fault": ERROR,
+    },
     "nexblue": {
         "idle": DISCONNECTED,
         "connected": CONNECTED,

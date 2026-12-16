@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
+from custom_components.spotnav.battery.demand_plan import noadd_slots
 from custom_components.spotnav.battery.plan import (
     _candidates,
     action_power,
@@ -210,3 +211,23 @@ def test_shave_down_to_a_peak_the_day_cannot_avoid() -> None:
     assert [d.grid_kw for d in decisions] == pytest.approx([7.0, 7.0, 6.0])
     assert decisions[1].action == ACTION_SHAVE
     assert result.plan.demand == pytest.approx(3 * LAMBDA)
+
+
+def test_noadd_never_shaves_and_never_lifts_a_slot_above_its_own_need_or_the_ceiling() -> None:
+    """"Don't add": the ceiling raised to each slot's need, the battery grid-charges only where the hour stays under
+    max(S_h, need), never shaves, and plans as without a ceiling where nothing is priced."""
+    # Cheap first four hours, dear evening; the house 4 kW at night, 7 kW in the evening above S_h 5 kW.
+    buy = [50.0, 50.0, 60.0, 60.0, 300.0, 300.0, 300.0, 300.0]
+    house = [4.0, 4.0, 2.0, 2.0, 7.0, 7.0, 7.0, 7.0]
+    slots = noadd_slots(_slots(buy, house, soft=5.0))
+    assert [slot.soft_cap_kw for slot in slots] == [5.0, 5.0, 5.0, 5.0, 7.0, 7.0, 7.0, 7.0]
+    made = plan_mode(PlanRequest(slots=slots, battery=BATTERY, soc_now_pct=0.0), MODE_DEFS["balanced"], 15.0)
+    decisions = made.plan.decisions
+    assert all(decision.action != ACTION_SHAVE for decision in decisions)
+    for decision, slot in zip(decisions, slots):
+        assert decision.grid_kw <= max(5.0, slot.net_kw) + 1e-6
+    # The charge went to the hours with room (3 kW at 2 kW of house; the 1 kW at 4 kW is below the smallest step).
+    assert [max(0.0, d.battery_kw) > 0 for d in decisions[:4]] == [False, False, True, True]
+    # Unpriced slots are kept as they are.
+    bare = _slots(buy, house, soft=None)
+    assert noadd_slots(bare) == bare

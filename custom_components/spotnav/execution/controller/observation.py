@@ -50,6 +50,7 @@ class Observation(ChargerHost):
         """
         self._tick_charge_clock()
         self._observe_start_answered()
+        self._look_at_stop_exit()
         self._observe_charging_again()
         if self._start_retry_since is not None and self.charging:
             # The window's start took: nothing is sent again.
@@ -58,6 +59,7 @@ class Observation(ChargerHost):
         self._maybe_write_after_start(event)
         self._observe_connection()
         self._observe_finished()
+        self._observe_car_idle()
         self._top_off_tick()
         self._observe_own_stop()
         # The hold's memory before the report: the core decides the report at once.
@@ -315,6 +317,8 @@ class Observation(ChargerHost):
         self._hold.observe(self._control_observation)
         # A person's Stop kept across the restart, at a charger that says nothing now: the car's sensor stands in.
         self._watch_car_plug()
+        # A charger that reports seldom: its per-session register gives away an unplug it never reported.
+        self._arm_session_register()
         first = self.adapter.vehicle_connected()
         token = self._runner.begin(
             early=None
@@ -382,6 +386,7 @@ class Observation(ChargerHost):
         if self._plan_watch_cancel is not None:
             self._plan_watch_cancel()
             self._plan_watch_cancel = None
+        self._disarm_session_register()
 
     def add_charge_state_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
         """Be told when Home Assistant's state for the charge control changes.

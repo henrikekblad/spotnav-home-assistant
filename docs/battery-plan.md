@@ -25,6 +25,11 @@ SpotNav's own battery control can run this plan on the battery, but it is off by
 switched on it only logs what it would do, unless the installation is a [beta tester](beta-testing.md) and the brand's
 check has passed ([Home batteries](home-battery.md#spotnavs-own-battery-control-off-by-default-in-testing)).
 
+Where the demand charge acts on the plans ([The demand charge in the plans](prices.md#the-demand-charge-in-the-plans-31)),
+the battery's plan is made so that its grid charge never lifts a counted hour above the demand charge's level (the
+house's own load there may), and its grid charge is held live to what the hour has left. The plan made without the
+demand charge is kept beside it and reviewed each night, so the review shows what the level cost or saved.
+
 ## What the plan needs
 
 The plan runs on a site whose battery SpotNav can read: its charge level, its usable size in kWh and its rated charge and

@@ -1,6 +1,6 @@
 """The control-failure monitor: did a command to the battery take, judged from what the battery measures.
 
-After a command (Predbat's `control_monitor.py`, `plans/research_integrations/predbat_lowhanging_2026-11-13.md`
+After a command (`plans/research_integrations/predbat_lowhanging_2026-11-13.md`
 item 5) the monitor waits `GRACE_S`, then reads the battery's power at most every `READING_GAP_S` and compares each
 reading with what the battery can deliver: the command's rate capped by its rated power and by the site's limit
 (the fuse headroom for a charge, the house's draw for a discharge), and not judged at all near its SoC limits

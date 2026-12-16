@@ -15,6 +15,14 @@ from custom_components.spotnav.runtime import site_data
 from custom_components.spotnav.year_review import runtime as year_runtime
 from custom_components.spotnav.year_review.compute import STATE_COMPUTING, STATE_NONE, STATE_READY
 from custom_components.spotnav.year_review.runtime import FORCED_FOR, STARTUP_DELAY_S, SiteYearReview, YearReviewRefusal
+from custom_components.spotnav.year_review import runtime as year_review_runtime
+
+
+@pytest.fixture
+def offered_by_date(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The test site is a fresh installation with little to tell: offer its review by the date alone, as a site with a
+    month of record and a story would be (the gate itself: `test_year_review.py`)."""
+    monkeypatch.setattr(year_review_runtime, "worth_offering", lambda review, today: True)
 
 UTC = timezone.utc
 #: 15 December 2026, 10:00 in Stockholm.
@@ -85,7 +93,7 @@ async def test_outside_the_window_the_night_only_merges_and_nothing_is_worked_ou
 
 
 async def test_new_year_s_day_works_out_the_final_review_and_january_keeps_it(
-    hass: HomeAssistant, freezer: Any, computed: list[tuple[int, str]]
+    offered_by_date: None, hass: HomeAssistant, freezer: Any, computed: list[tuple[int, str]]
 ) -> None:
     review = await _site(hass, freezer, datetime(2026, 12, 31, 9, tzinfo=UTC))
     freezer.move_to(datetime(2027, 1, 1, 3, 40, tzinfo=UTC))
@@ -102,7 +110,7 @@ async def test_new_year_s_day_works_out_the_final_review_and_january_keeps_it(
 
 
 async def test_each_person_s_banner_goes_when_they_open_or_close_it_and_the_row_stays(
-    hass: HomeAssistant, freezer: Any, computed: list[tuple[int, str]]
+    offered_by_date: None, hass: HomeAssistant, freezer: Any, computed: list[tuple[int, str]]
 ) -> None:
     review = await _site(hass, freezer, DECEMBER)
     await review.async_run(2026)
@@ -353,3 +361,15 @@ async def test_a_price_part_kept_before_the_hourly_buys_is_worked_out_again_once
     prices.calls.clear()
     await review.async_prices()
     assert prices.calls == []
+
+
+async def test_a_fresh_installation_is_offered_nothing_by_the_date_but_the_service_shows_it(
+    hass: HomeAssistant, freezer: Any, computed: list[tuple[int, str]]
+) -> None:
+    """Set up days ago with nothing to tell: no banner and no row in December, the service still shows it."""
+    review = await _site(hass, freezer, DECEMBER)
+    await review.async_run(2026)
+    answer = review.answer("anna")
+    assert answer["state"] == STATE_READY and answer["banner"] is False and answer["row"] is False
+    await review.async_show(None, reset=False)
+    assert review.answer("anna")["banner"] is True and review.answer("anna")["row"] is True

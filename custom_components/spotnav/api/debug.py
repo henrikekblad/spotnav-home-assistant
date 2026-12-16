@@ -31,7 +31,7 @@ from ..beta import beta_of
 from ..card_asset import async_manifest_version, read_bundle_digest
 from ..debug_bundle import async_build_debug_bundle
 from ..runtime import domain_data
-from ..support_report import async_send_report, clean_client, clean_email, clean_message, ERROR_INVALID_EMAIL, ERROR_INVALID_MESSAGE
+from ..support_report import async_send_support_report_once, clean_client, clean_email, clean_message, ERROR_INVALID_EMAIL, ERROR_INVALID_MESSAGE
 from .common import ERROR_NOT_ADMIN, is_admin, send_unsupported_version
 
 #: This contract's own version.
@@ -143,7 +143,7 @@ async def websocket_send_debug_info(
         beta = beta_of(hass)
         if beta is not None and beta.state.email != email:
             await beta.async_set(email=email)
-    result = await async_send_report(hass, message, email, clean_client(msg.get("client")))
+    result = await async_send_support_report_once(hass, message, email, clean_client(msg.get("client")))
     connection.send_result(
         msg["id"], _report_answer(ref=result.ref, error=result.error, retry_after_s=result.retry_after_s)
     )

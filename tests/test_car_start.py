@@ -787,6 +787,7 @@ def test_identification_confirms_a_car_only_once_settled() -> None:
     def judged(**facts: Any) -> bool:
         values: dict[str, Any] = {
             "claims": True, "elsewhere": False, "session": None, "mode": "auto", "cars": 2, "method": ident.METHOD_PLUG_SENSOR,
+            "out_at": None,
         }
         values.update(facts)
         fake = SimpleNamespace(
@@ -796,6 +797,7 @@ def test_identification_confirms_a_car_only_once_settled() -> None:
             _method=values["method"],
             _settings=lambda: SimpleNamespace(identify_mode=values["mode"]),
             _candidates=lambda _settings: [("c", "C")] * values["cars"],
+            _out_at=lambda _session: values["out_at"],
         )
         return ident.VehicleIdentifier.confirms(fake, "car")  # type: ignore[arg-type]
 
@@ -812,6 +814,8 @@ def test_identification_confirms_a_car_only_once_settled() -> None:
     assert judged(session=session(ident.STATE_DECIDED)) is True
     assert judged(session=session(ident.STATE_DECIDED, listening=True), method=ident.METHOD_LOCATION) is False
     assert judged(session=session(ident.STATE_DECIDED, listening=True), method=ident.METHOD_PLUG_SENSOR) is True
+    out_at = datetime(2026, 12, 10, 9, 43, 18, tzinfo=timezone.utc)
+    assert judged(session=session(ident.STATE_DECIDED), out_at=out_at) is False, "the car said its plug went out"
     assert judged(session=session(ident.STATE_WAITING, single=True), method=ident.METHOD_ONLY_CANDIDATE) is True
     assert judged(session=session(ident.STATE_ASKING, single=True), method=ident.METHOD_ONLY_CANDIDATE) is False
 

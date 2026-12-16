@@ -176,6 +176,11 @@ class Lowering(_Host):
         if not (charger_controller.charging or charger_controller.start_pending):
             self._log_active_control_outcome(charger_entry_id, decision, outcome="held", detail="not_charging")
             return
+        if charger_controller.resting and decision.reason in IMPORT_TARGET_REASONS:
+            # At rest in its own solar mode already (a zappi that has learnt to rest): the import target's pause
+            # would only rest it again, and it holds nothing back there. An overload still stops it, below.
+            self._log_active_control_outcome(charger_entry_id, decision, outcome="held", detail="resting")
+            return
         previous = damper.last_written_a
         if previous is not None and previous < DEFAULT_MIN_CURRENT_A:
             if charger_controller.stop_settling:

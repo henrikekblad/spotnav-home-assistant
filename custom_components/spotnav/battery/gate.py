@@ -119,6 +119,7 @@ from typing import Any, Final, Literal
 
 from ..core.electric import phase_volts
 from .commands import ACTION_CURTAIL_EXPORT, Expiry
+from .facts import blank_firmware
 from .tick import TICK_S
 from .plan_model import (
     DEFAULT_CYCLE_COST,
@@ -174,6 +175,9 @@ MODE_PER_PHASE: Final = "per_phase"
 #: Whether a command's own expiry (`commands.Expiry`) acts on this firmware (`verify.py`): never needed for control to
 #: run, and never failing the report; only a pass changes anything (`expiry_measured`: the HA-down cap may lift).
 MODE_EXPIRY: Final = "expiry"
+#: A short sale through the recipe's own command (`verify.MODE_SALE`), run only for a recipe that declares it
+#: (`commands.BrandControl.sale_step`): its pass, not the discharge to the house's, opens the sale there.
+MODE_SALE: Final = "sale"
 #: Outcomes that pass.
 PASSING: Final = frozenset({"obeyed", "restored"})
 #: Outcomes that fail outright.
@@ -457,8 +461,8 @@ def parse_time(value: Any) -> datetime | None:
 
 def firmware_key(firmware: str | None, integration: str | None, version: str | None) -> str:
     """What a verification report is kept under: the plant's firmware and its integration's version (a change of
-    either can change what the plant does with a command)."""
-    return f"{firmware or 'unknown'} | {integration or 'unknown'} {version or 'unknown'}"
+    either can change what the plant does with a command). A firmware of only whitespace and NUL bytes is unknown."""
+    return f"{'unknown' if blank_firmware(firmware) else firmware} | {integration or 'unknown'} {version or 'unknown'}"
 
 
 def firmware_known(key: str) -> bool:
@@ -606,7 +610,7 @@ def report_status(report: Mapping[str, Any] | None) -> ReportStatus:
 def failed_mode(report: Mapping[str, Any] | None) -> str | None:
     """The first mode that failed (hold, normal, then the others), for the one line the person sees."""
     modes = _modes(report)
-    for name in ("hold", MODE_NORMAL, *BATTERY_MODES):
+    for name in ("hold", MODE_NORMAL, *BATTERY_MODES, MODE_SALE):
         if mode_verdict((modes.get(name) or {}).get("outcome")) == "fail":
             return name
     return None
@@ -617,7 +621,9 @@ def modes_to_run(report: Mapping[str, Any] | None, supported: Iterable[str] | No
     left, hold runs again, so that the hand-back normal judges is one of something written. `supported`: the modes the
     plant's recipe has an action for (`verify.supported_modes`; a limits-only recipe has no grid charge), `None` all."""
     modes = _modes(report)
-    names = BATTERY_MODES if supported is None else tuple(name for name in BATTERY_MODES if name in set(supported))
+    names = BATTERY_MODES if supported is None else tuple(
+        name for name in (*BATTERY_MODES, MODE_SALE) if name in set(supported)
+    )
     pending = tuple(name for name in names if mode_verdict((modes.get(name) or {}).get("outcome")) == "pending")
     if not pending and mode_verdict((modes.get(MODE_NORMAL) or {}).get("outcome")) == "pending":
         return ("hold",)
@@ -642,11 +648,14 @@ def needs_run(report: Mapping[str, Any] | None, supported: Iterable[str] | None 
 
 
 def allowed_actions(
-    report: Mapping[str, Any] | None, options: Options, *, export_needs_charge: bool = False
+    report: Mapping[str, Any] | None, options: Options, *, export_needs_charge: bool = False,
+    export_needs_sale: bool = False,
 ) -> frozenset[str]:
     """The plan actions control may run on this plant (see the module); empty until hold and normal passed.
     `export_needs_charge`: the discharge to the grid writes a signed target whose sign only the charge step showed
-    (`commands.BrandControl.export_signed_by_charge`), so it needs `charge` passed as well."""
+    (`commands.BrandControl.export_signed_by_charge`), so it needs `charge` passed as well. `export_needs_sale`: the
+    recipe's sale is a command of its own that the discharge to the house never writes (`BrandControl.sale_step`):
+    only the step that ran it (`MODE_SALE`) passed opens it, whatever `discharge_house` says."""
     if report_status(report) != "passed":
         return frozenset()
     modes = _modes(report)
@@ -659,9 +668,58 @@ def allowed_actions(
         allowed.add(ACTION_GRID_CHARGE)
     if "discharge_house" in passed:
         allowed.add(ACTION_DISCHARGE_HOUSE)
-        if options.allow_sell and (not export_needs_charge or ("charge" in passed and not by_phases)):
+        if (
+            options.allow_sell and not export_needs_sale
+            and (not export_needs_charge or ("charge" in passed and not by_phases))
+        ):
             allowed.add(ACTION_EXPORT_DISCHARGE)
+    if export_needs_sale and options.allow_sell and MODE_SALE in passed:
+        allowed.add(ACTION_EXPORT_DISCHARGE)
     return frozenset(allowed)
+
+
+#: The hardware test's time-of-use steps (`deye_tou.mask_test`): both must have passed on the plant's firmware.
+TOU_MODES: Final = ("tou_mask", "tou_persist")
+
+
+def tou_passed(passes: Mapping[str, Any] | None, firmware: str | None) -> bool:
+    """Whether a hardware test's time-of-use steps passed on this firmware (`passes`: the shell's record by the
+    firmware the header read, `{firmware: {mode: outcome}}`). Never on an unread firmware, never carried to another."""
+    if not firmware or not isinstance(passes, Mapping):
+        return False
+    row = passes.get(firmware)
+    return isinstance(row, Mapping) and all(mode_verdict(row.get(mode)) == "pass" for mode in TOU_MODES)
+
+
+def tou_sale_passed(passes: Mapping[str, Any] | None, firmware: str | None) -> bool:
+    """Whether the hardware test's sale step (`MODE_SALE`, run on the time-of-use table) passed on this firmware."""
+    if not firmware or not isinstance(passes, Mapping):
+        return False
+    row = passes.get(firmware)
+    return isinstance(row, Mapping) and mode_verdict(row.get(MODE_SALE)) == "pass"
+
+
+def tou_actions(
+    report: Mapping[str, Any] | None, options: Options, *, tou_passed_here: bool, sale_refused: str | None,
+    sale_passed_here: bool = False,
+) -> tuple[frozenset[str], str | None]:
+    """The plan actions a Deye's time-of-use table may run (`deye_tou`), and why none may when that is so. Every one
+    of: control on (the battery's opt-in, not shadow only) with the limits recipe's own check passed
+    (`allowed_actions`, so its hold, the emergency brake beside the table, runs), and the hardware test's `tou_mask`
+    and `tou_persist` passed on the plant's firmware (`tou_passed`: the weekday mask the dead-man rests on obeyed).
+    No setting of its own. A sale needs as well the mode to sell (`Options.allow_sell`), no `sale_refused`
+    (`deye_tou.sale_refusal`) and the hardware test's own sale step passed on the firmware (`sale_passed_here`,
+    `tou_sale_passed`). The HA-down acceptance never counts here: a slot repeats every day."""
+    if not options.writes:
+        return frozenset(), "control_off"
+    if not allowed_actions(report, options):
+        return frozenset(), "limits_not_passed"
+    if not tou_passed_here:
+        return frozenset(), "hardware_test_tou"
+    allowed = {ACTION_GRID_CHARGE}
+    if options.allow_sell and sale_refused is None and sale_passed_here:
+        allowed.add(ACTION_EXPORT_DISCHARGE)
+    return frozenset(allowed), None
 
 
 def charge_by_phases(report: Mapping[str, Any] | None) -> bool:
@@ -745,7 +803,7 @@ def _decided_at(report: Mapping[str, Any]) -> datetime:
 
 
 #: The steps carried over an update, each by itself (`control_report`). An expiry is never one of them.
-CARRIED_MODES: Final = (*BATTERY_MODES, MODE_NORMAL, MODE_PER_PHASE)
+CARRIED_MODES: Final = (*BATTERY_MODES, MODE_NORMAL, MODE_PER_PHASE, MODE_SALE)
 
 
 def _failed_variants(report: Mapping[str, Any] | None) -> set[str]:

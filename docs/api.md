@@ -374,7 +374,9 @@ an event only moved the daily departure to its next day, `target_percent`/`targe
 `target_used` `percent`, `kwh` or `null`), `daily` (no event moves the daily departure), `date` (a chosen date
 wins), `unavailable` (it cannot be read: the daily departure is used), `no_event` (the calendar alone decides and
 has no event ahead: no departure), `off` (no departure, or a guest car), or `null` (none chosen, or not calculated
-yet).
+yet). While `state` is `used` and `target_used` is `percent`, the `soc` block's `target_percent` (and so its
+`need_kwh` and `target_max_percent`) is the event's level, the one the plan charges to; the settings record's
+`target.target_percent` stays the stored one.
 
 The additive root block `sun` is present where the site has a solar forecast (ask with `"reads": ["sun"]`):
 `{"hours": [{"start", "kw", "measured"}], "quarters": [{"start", "kw"}], "peak_kw"}`, the sun's mean power per local hour of today and tomorrow in kW. Before the
@@ -401,10 +403,16 @@ nothing is written. The check is made again inside the store's lock against the 
 **A car's target is the car's, at every charger.** The target percent is a vehicle property, beside its battery
 size: a vehicle row in `vehicles` carries the additive `target_percent` (0-100, `null` when never set), and
 `update_vehicle` writes it (`changes: {"target_percent": 85}`, `null` clears; anything else is `invalid_target`;
-`expected` may name it). The settings record's `target.target_percent` is its planned car's: a replacement that
+`expected` may name it). Over the WebSocket `update_vehicle` is an administrator's, except that a user who is
+not one may send `changes: {"target_percent": <number>}` and nothing else for a car that can charge at a charger
+whose `users_change_plan` is on; their answer's `config` is `null`. The settings record's `target.target_percent` is its planned car's: a replacement that
 sets it sets the car's, and every other charger planning for that car takes it by a settings write of its own
 (its revision moves). A replacement that changes `target.vehicle_id` but leaves `target.target_percent` as it was
-gets the new car's target, when it has one. Only a write that changes the target moves the car's; when two
+gets the new car's target, when it has one. A replacement that changes `target.vehicle_id` is also a person's
+choice of the car at the charger (see [vehicle identification](#vehicle-identification)). A client that only
+means to set another car's target, as the card's Plan dialog with another car picked under **Vehicle**, writes
+that car's with `update_vehicle` and leaves the settings alone: `target.vehicle_id`, the identification and the
+plan stay, and the car's row in `vehicles` then states the new `target_percent`. Only a write that changes the target moves the car's; when two
 chargers change it in quick succession the later change wins at every charger. At set-up, a car with no target of
 its own takes the highest target any charger planned it to before this release, and every charger planning for it
 is aligned once. Nothing is withheld for it: the released app reads a vehicle row
@@ -421,9 +429,10 @@ every vehicle row (the dashboard's `vehicles` and `update_vehicle`'s `vehicle`) 
 setting only for a row that carries `min_percent`.
 
 **Waking a car for a reading.** A vehicle row carries the additive `wake_for_reading`: `true` or `false` for a car
-whose integration has a wake SpotNav knows, `null` when it has none (the setting is not offered). `update_vehicle`
+whose integration has a wake, or a fresh read at a plug-in, that SpotNav knows, `null` when it has neither (the
+setting is not offered). `update_vehicle`
 writes it (`changes: {"wake_for_reading": true}`; `false` or `null` turns it off; a value that is not a boolean is
-`invalid_wake_for_reading`, `true` for a car with no wake is `wake_unsupported`; `expected` may name it). See
+`invalid_wake_for_reading`, `true` for a car with neither is `wake_unsupported`; `expected` may name it). See
 [waking the car](target-soc.md#waking-the-car-for-a-reading). The webhook leaves `wake_for_reading` out of every
 vehicle row unless the request asks for it (`"reads": ["wake_for_reading"]`); an app offers the setting only for a
 row where it is `true` or `false`.
@@ -463,6 +472,17 @@ per plug-in. The webhook leaves both lines out, and works the block's tone out a
 last 24 hours, at most three), the notice told (`notice_plug_in`, `notice_at`, `notice_soc_percent`,
 `notice_target`, and `notice_line`: whether its status line still stands) and `switch` (the car's charge switch now, `null` when it has none or it is
 unavailable).
+The charger's diagnostics also carry `vehicle_limit_raise`: per car the last raise of its own limit for a target
+above it (`entry_id`, `plug_in`, `replaced`: the limit before, `written`, `at`, `result`: `asked`, `ok`, `failed`,
+`timeout` or `refused`, where a `timeout` becomes `ok` once the limit reads the value in the same plug-in;
+`read_back_at`: when the limit first read the value written, without which the raise stands for the plan only six
+minutes from `at`, which is when the write was asked, not when it answered; `calls`: the raises of the last 24 hours, at most three; `active` while it is not put back,
+`let_go` once someone else changed the limit, `put_back`:
+`asked`, `ok`, `failed`, `timeout`, `pending` for a car first seen unplugged after a restart or unplugged with the
+limit never having read the value written and still reading `replaced` (put back at its next plug-in if the limit
+reads `written` by then, else ended there with nothing written), or `after_call` for a
+car unplugged while the raise was on its way (put back once it answers), and `put_back_at`)
+and `writable` (whether SpotNav can write the car's limit now).
 
 **The sun filling past a reached target.** Under Solar or Hybrid with a target, once the car is at the target and
 below its own known charge limit, the sun may keep charging it to that limit. The status then says
@@ -1142,7 +1162,7 @@ this release holds the brand's recipe back on the plant's firmware or the recipe
 Since 3.0.0b10 `integration_update:<domain>:<release>` asks for the battery's integration to be updated to that
 release or newer (a known problem, control goes on), and `integration_too_old:<domain>:<release>` says control only
 watches until it is (the release breaks the settings the control writes; reading goes on).
-Since 3.0.0b6 a recipe still being tested (every brand but Sigenergy and Solis; a plant whose control already ran keeps it and
+Since 3.0.0b6 a recipe still being tested (every brand not marked field-tested; a plant whose control already ran keeps it and
 shows no `tester`) also needs the person's sign-up as a tester
 before its first hardware test (`tester_signup`: the test's `blocked` is `tester_signup` too) and, after the test
 passed, the developer's control code (`control_code`); `status.tester` says where the tester stands (below). `restore_by_hand:<entity_id>=<value>|...` names, in order, what a hand-back could not write back (the person sets it by hand; the line goes once the executor no longer holds them). With `changes` it writes first, and the only key the
@@ -1457,12 +1477,15 @@ beside it is `resume` (a `stop` with another choice replaces it). The `paused` s
 plugged in); both are null for every other pause. Every other pause record keeps its three keys.
 
 **A Start or Stop on its way.** After a person's Start, until the charger reports charging, and after a
-person's Stop, until it reports it has stopped (or, for either, at most 30 seconds), `control` offers
-nothing on either axis: `immediate_action` and `automatic_action` are `none` with the reason
-`action_pending` (an automatic axis already showing a pause the person chose for a span keeps it). A client
-shows *Starting…* or *Stopping…* meanwhile. Only the offer waits: the command itself was sent at once, a
+person's Stop, until it reports it has stopped (a Stop at most 30 seconds; a Start at most 30 seconds or, when
+that is longer, the time the charger's profile keeps its writes apart, see [Supported chargers](supported.md):
+90 seconds where the profile states none, as for a zappi; never more than 180 seconds), `control` offers nothing
+on either axis:
+`immediate_action` and `automatic_action` are `none` with the reason `action_pending` (an automatic axis
+already showing a pause the person chose for a span keeps it). A client shows *Starting…* or *Stopping…*
+meanwhile. Only the offer waits: the command itself was sent at once, a
 `stop` is accepted (and sent) whatever is pending, and a `resume` of the pause a pending Stop took is accepted
-too and ends the wait, as Follow does. When the 30 seconds pass without the report the axes answer from
+too and ends the wait, as Follow does. When that bound passes without the report the axes answer from
 the charger's state again: Stop is offered again while it still charges; an unanswered Start is also
 reported as `action_failed`. A Stop that failed is never pending (`pause_stop_failed`, Stop again).
 
@@ -1488,7 +1511,15 @@ value; the row's `capacity_kwh` and `capacity_source` stay `null`. The card's sl
 2 x room))`, rounded up to its half-kWh step, with a "full" mark at the room; its last step is "Fill".
 
 **A target's need.** The `soc` block's `need_kwh` is the wall energy the target needs, the same figure the plan
-buys: `(min(target, floor(vehicle_max_percent)) - value) x capacity_kwh / 100 / efficiency`. `efficiency` is 0.9
+buys: `(min(target, floor(target_max_percent)) - value) x capacity_kwh / 100 / efficiency`. `target_max_percent` is
+the limit the target is planned to: the car's own (`vehicle_max_percent`), or, for a target above it, the target up
+to the highest the limit can be written to while the charger can still raise it in this plug-in (the car plugged in
+and confirmed at it, its raise not made, failed or let go yet), and the value written once the raise went out in
+this plug-in, also before the car reads it back. `raise_max_percent` is that highest value, `null`
+when SpotNav cannot write the car's limit. A client working the need out for a moved slider uses
+`min(target, raise_max_percent)` when the target is above `floor(vehicle_max_percent)` and `raise_max_percent` is
+not `null`, else `vehicle_max_percent`, as the plan for a plug-in in which the raise can come (see
+[target SoC](target-soc.md#a-target-above-the-cars-own-limit)). `efficiency` is 0.9
 until the car's wall energy per percent is learned and trusted (see [strategies](strategies.md)); from then it is
 the efficiency that gives the learned figure with `capacity_kwh` (between 0.70 and 1.0), so a client that works
 the need out itself for a moved target slider gets the plan's figure. With a learned figure but no battery size,
@@ -1538,6 +1569,16 @@ past the departure. Meanwhile the status headline is `topping_off` (`until`, the
 to; a fact line after `charging_to_vehicle_limit` under a solar or hybrid headline), `charging_to_vehicle_limit`
 stays, and the execution state is `active`. A charge the car ended this way is notified as *Charging
 complete: the car is full*; one that reached the hour ends as the window's end would have.
+
+**Left on.** When such a charge ends with the car drawing nothing by itself (the top-off ended as full, the
+last window ended with the car drawing nothing for the top-off's idle time, two minutes, in a row, or the car
+ended the plan's charge inside a window with its level read full), the charger is not stopped: the plan ends
+and the charge stays on for what the car draws on its own (preconditioning, cell balancing), until the unplug,
+a person's Stop, the charger seen off or the next plan's window. The unplug, and a connection the charger
+reports again after saying nothing, stop the charger once (an ordinary automatic stop, no person's Stop).
+Meanwhile the status headline is `left_on_full` (no params; a fact line under a solar or hybrid headline). A
+car still drawing at the top-off's deadline, a charger that cannot tell whether the car draws, and a plan
+below the car's limit end as before. It is not kept across a restart.
 
 **Charging after a missed departure.** When the departure passes with the plan's need not met, the car plugged in
 and Auto not paused, the plan charges on at once (`execution/catch_up.py`): one period from the departure to at most
@@ -1620,6 +1661,37 @@ plan's line on an empty charger, as before. A released SpotNav app words a code 
 Assistant", so the webhook says `solar_waiting_for_sun` in place of either line unless the request asks for them
 (`"reads": ["solar_no_car_status"]`). The `solar_surplus` rows in the site's diagnostics carry the additive
 `start_a`.
+
+**A charger on its own solar regulation.** A charger handed the sun (a myenergi zappi's Eco+; there is no setting
+for it) says `solar_own_regulation` (no parameters, tone `normal`, no notification) in place of `solar_charging`:
+the charger charges on the surplus or waits for it by itself, so there is no current to show. The webhook says
+`solar_waiting_for_sun` in its place unless the request asks for it (`"reads": ["own_solar_regulation"]`). A
+charger that still reads another mode after that mode was selected more than once says
+`solar_own_regulation_refused` (no parameters, tone `notice`, no notification): it does not take the mode, as one
+that wants a PIN or a charge card at the charger before each session, and it is asked again at a wait that doubles
+from two minutes to half an hour. The webhook says `solar_waiting_for_sun` in that line's place too, under the same
+`reads`. Such a charger learns to rest: after it refused two starts out of its stop in a row, every stop of
+SpotNav's but load balancing's for an overload puts it in its own solar mode instead (the owner `resting` in the
+core, kept in memory only; the lesson itself is in the charger's `adapter_memory` as `rests`, logged at warning
+when it is learnt and dropped again when the charger later takes a start out of its stop). A stop that finds it at
+rest with a boost of its own running calls the service its profile names for ending one
+(`myenergi.myenergi_stop_boost` on the charge mode select, with no data) and leaves the mode. The service is looked
+for first: where the charger's integration, as installed, has none, nothing is called, the stop finds the charger at
+rest, and the log says so once per charger, at warning level. Under a person's Stop a boost that begins at rest is
+ended the same way when it is first seen, once for the plug-in; a boost that begins after that one ending is left
+alone until the unplug. That one was ended is kept in memory only, so after a restart a boost seen under the Stop is
+ended once more. Load balancing's stop for an overload is held back as any balancing pause (`balancing_paused` with
+no `paused_origin`), and the regulator's resume selects the charger's own solar mode again, not its start option.
+That the last command was such a stop is in the charger's record (`overload_stopped`, written only while it holds),
+so also after a restart the charger's own solar mode is selected only with room for the whole switched current,
+until a start goes out or the car is unplugged. Under a person's
+Stop the line `stop_rests` (no parameters, tone `normal`) then follows `paused`: the charger's own session stays
+open, and it may still charge on surplus. The webhook leaves it out unless the request asks for it
+(`"reads": ["stop_rests"]`). On a
+site with an import target, `get_entity_config`'s `control.conflicts` has an entry of kind `own_solar_grid_share`
+while the charger's own setting lets that charge take part of its power from the grid (a zappi's Minimum Green
+Level below 100 %): the setting's entity in `entity_id`, the charger's word for it in `label`, and the share that
+is surplus, in percent, in `state`. It is a line in the charger's settings only, never a status line.
 
 **The site's sensors.** The site state sensor (*Capacity state*) keeps its states; the healthy one, `observing`,
 is named **Measuring**. Its additive attribute `site_activity` says what the site is doing in a word: `measuring`

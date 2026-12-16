@@ -292,14 +292,25 @@ def test_a_pair_needs_both_halves_and_never_reads_a_missing_half_as_zero() -> No
 
 
 def test_a_pair_is_as_old_as_its_older_half() -> None:
-    result = combine_power_pair(pv(100.0, age=3.0), pv(0.0, age=90.0))
+    result = combine_power_pair(pv(100.0, age=3.0), pv(20.0, age=90.0))
 
     assert result.age_s == 90.0
     assert result.report_age_s == 90.0
+    # Nothing flowing either way: the older half's age still counts.
+    assert combine_power_pair(pv(0.0, age=3.0), pv(0.0, age=90.0)).age_s == 90.0
+
+
+def test_a_half_at_zero_is_as_old_as_the_flowing_half() -> None:
+    """On one meter the other direction is 0 while one flows: a half sitting at 0 W for hours says nothing of the
+    reading's age (export at night, import on a sunny day; a battery's discharge while it charges)."""
+    importing = combine_power_pair(pv(100.0, age=3.0), PhaseValue(0.0, 36000.0, report_age_s=None))
+    assert (importing.value, importing.age_s, importing.report_age_s) == (100.0, 3.0, 3.0)
+    exporting = combine_power_pair(PhaseValue(0.0, 36000.0, report_age_s=36000.0), pv(1800.0, age=4.0))
+    assert (exporting.value, exporting.age_s) == (-1800.0, 4.0)
 
 
 def test_one_unknown_age_makes_the_pair_age_unknown() -> None:
-    unknown = PhaseValue(0.0, None, report_age_s=None)
+    unknown = PhaseValue(10.0, None, report_age_s=None)
 
     assert combine_power_pair(pv(100.0), unknown).age_s is None
 

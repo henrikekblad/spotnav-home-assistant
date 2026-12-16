@@ -15,7 +15,7 @@ from typing import Any, Callable
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_HOMEASSISTANT_STOP
-from homeassistant.core import CoreState, Event, HomeAssistant, callback
+from homeassistant.core import CoreState, Event, HassJob, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.event import async_call_later
@@ -87,7 +87,12 @@ from .const import (
     SITE_PLATFORMS,
 )
 from .execution.connector_currents import async_move_to_own_connector
-from .energy_register import async_store_detected_register, async_watch_for_register, charger_power_counted
+from .energy_register import (
+    async_store_detected_register,
+    async_watch_for_register,
+    charger_own_power,
+    charger_power_counted,
+)
 from .entity_renames import async_setup_entity_renames
 from .day_export import remove_archive
 from .debug_day import ChargerDay
@@ -102,6 +107,7 @@ from .execution.solar_execution import (
     async_setup_solar_execution,
     async_unbind_solar_execution,
     solar_execution_state,
+    sun_runs_charger,
 )
 from .execution.target_stop import (
     charger_soc_live,
@@ -165,6 +171,7 @@ from .site.site_join import (
     prune_missing_members,
 )
 from .battery.control import BatteryControl
+from .battery.emaldo_mqtt import release as release_emaldo_mirror
 from .battery.runtime import BatteryShadow
 from .loads.runtime import SwitchLoadShadow
 from .site.solar_correction_shadow import SiteSolarCorrection
@@ -175,6 +182,7 @@ from .pool.control import PoolSpaControl
 from .heat.control import HeatControl
 from .heat.runtime import HeatShadow
 from .site.site_capacity_controller.phases import async_delete_phase_conflict_issue
+from .site.site_capacity_controller.split_phase import async_delete_split_phase_issue
 from .site.site_capacity_controller import (
     async_release_held_charges,
     async_wait_for_shutdown,
@@ -211,6 +219,10 @@ SITE_STOP_TOTAL_S = 60.0
 #: The longest a site's setup waits for the copy before it (a reload, a retried setup) to finish its hand-back (s);
 #: longer than any hand-back's own bounds. Past it the setup is retried later.
 SITE_SHUTDOWN_WAIT_S = 180.0
+#: The longest SpotNav's shutdown job waits for the sites' hand-back (s): inside the 20 s Home Assistant gives all
+#: shutdown jobs together, before it cancels the background tasks. A hand-back still running then goes on (its task is
+#: not a background task) and the stop listener waits for the rest (`SITE_STOP_TOTAL_S`).
+SHUTDOWN_JOB_WAIT_S = 17.0
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -238,6 +250,11 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     # the manager polls nothing until an area has a subscriber and stops with Home Assistant.
     repository = await async_setup_price_repository(hass)
     await async_setup_price_refresh(hass, repository)
+    # The sites hand back what they hold in a shutdown job, before Home Assistant cancels the background tasks: a
+    # plant integration that writes through a queue of its own (a background task) still sends the hand-back then.
+    # The stop listener below stays as the backstop (a site's shutdown runs once; it waits for the same run).
+    if hasattr(hass, "async_add_shutdown_job"):
+        hass.async_add_shutdown_job(HassJob(partial(_async_stop_hand_back, hass), "spotnav hand-back at stop"))
     hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, partial(_async_stop, hass))
     # The beta tester mode (off by default): its state and, while on, the nightly report's timer.
     data.beta = Beta(hass)
@@ -319,6 +336,41 @@ def _async_first_price_entry(hass: HomeAssistant) -> None:
     hass.async_create_task(async_ensure_first_price_entry(hass), "spotnav first price entry")
 
 
+def _loaded_sites(hass: HomeAssistant) -> list[Any]:
+    return [
+        site for entry in hass.config_entries.async_entries(DOMAIN) if (site := site_data(hass, entry.entry_id)) is not None
+    ]
+
+
+async def _async_stop_hand_back(hass: HomeAssistant) -> None:
+    """Home Assistant's shutdown job (its first stop stage, before the background tasks are cancelled): every site
+    shuts down at once, handing back its hardware test, home battery, export limit and heat path by
+    `SITE_STOP_HAND_BACK_S` from now, as the stop listener would.
+
+    Waited for at most `SHUTDOWN_JOB_WAIT_S`; a site's shutdown is never cancelled with this wait and the stop
+    listener (`_async_stop`) waits for what is left. The chargers have no hand-back of their own at a stop (stopping
+    Home Assistant does not stop a charge); their sessions are saved by the stop listener."""
+    sites = _loaded_sites(hass)
+    if not sites:
+        return
+    deadline = asyncio.get_running_loop().time() + SITE_STOP_HAND_BACK_S
+    try:
+        async with asyncio.timeout(SHUTDOWN_JOB_WAIT_S):
+            results = await asyncio.gather(
+                *(site.controller.async_shutdown(deadline) for site in sites), return_exceptions=True
+            )
+    except TimeoutError:
+        _LOGGER.info(
+            "SpotNav: the sites' hand-back runs on past Home Assistant's shutdown jobs (%ss); the stop waits for it",
+            SHUTDOWN_JOB_WAIT_S,
+        )
+        return
+    for site, result in zip(sites, results, strict=True):
+        if isinstance(result, BaseException):
+            # Logged in full by the stop listener, which awaits the same shutdown.
+            _LOGGER.debug("SpotNav site %s: the hand-back at stop failed", site.controller.entry_id, exc_info=result)
+
+
 async def _async_stop(hass: HomeAssistant, _event: Event | None = None) -> None:
     """Home Assistant is stopping: silence the sites' load balancing, the boundaries and previews, then the
     price manager.
@@ -348,9 +400,8 @@ async def _async_stop(hass: HomeAssistant, _event: Event | None = None) -> None:
             await sessions.async_flush()
         except Exception:  # noqa: BLE001 - flushed again at the end
             _LOGGER.warning("SpotNav: saving the sessions at stop failed", exc_info=True)
-    sites = [
-        site for entry in hass.config_entries.async_entries(DOMAIN) if (site := site_data(hass, entry.entry_id)) is not None
-    ]
+    sites = _loaded_sites(hass)
+    # Already started by the shutdown job (`_async_stop_hand_back`) where Home Assistant ran it: this waits for it.
     deadline = asyncio.get_running_loop().time() + SITE_STOP_HAND_BACK_S
     try:
         async with asyncio.timeout(SITE_STOP_TOTAL_S):
@@ -484,6 +535,7 @@ async def _async_setup_charger_entry(hass: HomeAssistant, entry: ChargerConfigEn
         soc_reader=soc_reader.read,
         vehicle_limit_reader=soc_reader.vehicle_max_percent,
         charger_power_entity_id=charger_power,
+        own_power_entity_id=charger_own_power(hass, dict(entry.data)),
     )
     data = entry.runtime_data = ChargerData(controller=controller, soc_reader=soc_reader)
     entry.async_on_unload(controller.async_shutdown)
@@ -510,10 +562,7 @@ async def _async_setup_charger_entry(hass: HomeAssistant, entry: ChargerConfigEn
         entry.async_on_unload(lambda: executor.set_sun_keeps_probe(None))
         # Hybrid window-end handoff: inert for a charger not on `solar`/`hybrid`
         # (the coordinator reports `state=None`).
-        controller.set_end_window_guard(
-            lambda: (state := solar_execution_state(hass, entry.entry_id)) is not None
-            and state.state in ("on", "disarming")
-        )
+        controller.set_end_window_guard(solar.carries_past_window)
         # A charge that starts by itself outside a window is held back, except while Auto is paused
         # by the person (an Auto plan only) or solar execution is running the charger.
         controller.set_hold_guard(
@@ -522,16 +571,10 @@ async def _async_setup_charger_entry(hass: HomeAssistant, entry: ChargerConfigEn
                 and plan.auto_owned
                 and pause_blocks_execution(settings_store.settings(entry.entry_id))
             )
-            or (
-                (state := solar_execution_state(hass, entry.entry_id)) is not None
-                and state.state in ("on", "arming", "disarming")
-            )
+            or sun_runs_charger(solar_execution_state(hass, entry.entry_id))
         )
         # The same guard's sun's part on its own, for the charge-ownership core (which decides the pause's part).
-        controller.set_solar_hold_probe(
-            lambda: (state := solar_execution_state(hass, entry.entry_id)) is not None
-            and state.state in ("on", "arming", "disarming")
-        )
+        controller.set_solar_hold_probe(lambda: sun_runs_charger(solar_execution_state(hass, entry.entry_id)))
         if price_manager is not None:
             # The charger's record is read back before the first calculation, its plan not armed yet: the calculation
             # then reconciles with the plan and the charge as they were before the restart (the same plan is kept, a
@@ -1089,11 +1132,19 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # No member charger's sun reads the controller once it is going.
         async_unbind_solar_execution(hass, site.controller)
         await site.controller.async_shutdown()
+        if not any(
+            other.entry_id != entry.entry_id and entry_kind(other) == ENTRY_TYPE_SITE
+            and other.state is ConfigEntryState.LOADED
+            for other in hass.config_entries.async_entries(DOMAIN)
+        ):
+            # The last site's battery is handed back: an Emaldo box's MQTT subscriptions end with it.
+            release_emaldo_mirror(hass)
         if entry.disabled_by is not None:
             # A disabled site does not come back by itself: as at a removal, a charge its load balancing held back is
             # given back or forgotten, since no regulator resumes it, and its single-phase conflict issue goes.
             await async_release_held_charges(hass, entry.data.get(CONF_CHARGER_ENTRY_IDS) or [])
             async_delete_phase_conflict_issue(hass, entry.entry_id)
+            async_delete_split_phase_issue(hass, entry.entry_id)
     elif (
         unloaded
         and entry.disabled_by is not None
@@ -1147,6 +1198,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await async_release_held_charges(hass, entry.data.get(CONF_CHARGER_ENTRY_IDS) or [])
         # Its single-phase conflict issue too (the unload before this left it, as for a reload).
         async_delete_phase_conflict_issue(hass, entry.entry_id)
+        async_delete_split_phase_issue(hass, entry.entry_id)
         await SiteHistory.async_remove_stored(hass, entry.entry_id)
         await DecisionRecorder.async_remove_stored(hass, entry.entry_id)
         await hass.async_add_executor_job(remove_archive, hass.config.config_dir, entry.entry_id)
@@ -1156,6 +1208,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await SiteSunReview.async_remove_stored(hass, entry.entry_id)
         await SiteYearReview.async_remove_stored(hass, entry.entry_id)
         await SiteCapacityController.async_remove_released(hass, entry.entry_id)
+        from .site.demand_ceiling import SiteDemandCeiling  # noqa: PLC0415
+
+        await SiteDemandCeiling.async_remove_stored(hass, entry.entry_id)
         await BatteryShadow.async_remove_stored(hass, entry.entry_id)
         await BatteryControl.async_remove_stored(hass, entry.entry_id, dict(entry.data))
         await SwitchLoadShadow.async_remove_stored(hass, entry.entry_id)

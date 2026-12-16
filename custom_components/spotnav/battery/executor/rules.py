@@ -10,7 +10,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
-from ..commands import TOLD_ACTION_REASONS, forbidden_read, reading
+from ..commands import TOLD_ACTION_REASONS, BrandControl, forbidden_read, reading
 from ..ledger import same
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME
 from .const import (
@@ -39,6 +39,11 @@ from .values import _tolerance
 class Rules:
     """The start and exit rules. A mixin of `Executor`, on its state and control."""
 
+    # `Executor`'s own, which this mixin works on.
+    control: BrandControl
+    _volts: float | None
+    _inputs: int
+
     @property
     def rearm_s(self) -> float:
         """How long after a hand-back the control takes the battery again at the earliest (seconds)."""
@@ -50,6 +55,11 @@ class Rules:
             return f"action_not_supported:{action}"
         for act, name, forbidden, why in self.control.action_requires:
             if act == action and forbidden_read(self.person_state(name, inputs.reads.get(name)), forbidden):
+                return why
+        for name, why in self.control.action_needs.get(action, ()):
+            read = inputs.reads.get(name)
+            if read is None or not read.found:
+                # The integration does not make it on this plant's model (`BrandControl.action_needs`).
                 return why
         return None
 
@@ -292,6 +302,8 @@ class Rules:
             return problem
         if facts.brand != self.control.brand:
             return "brand_mismatch"
+        if inputs.plants > 1:
+            return "several_plants"
         management = management_problem(facts, self.control, active=inputs.sibling_active, takeover=inputs.takeover)
         if management is not None:
             return management
@@ -339,7 +351,7 @@ class Rules:
         self._sense(inputs)
         wanted = self.control.wanted(
             action, 1.0, self.watchdog_s, soc_pct=self._soc_pct, rated_kw=self._rated_kw, absent=self._absent,
-            capacity_kwh=self._capacity_kwh,
+            capacity_kwh=self._capacity_kwh, volts=self._volts, inputs=self._inputs,
         )
         unresolved = self.control.unresolved(wanted)
         if unresolved is not None:

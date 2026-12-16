@@ -252,3 +252,34 @@ async def test_the_zone_and_setpoint_choices_leave_out_the_pool_pump_the_spa_and
     # What the person already saved stays, and is listed first.
     saved = HeatConfig(zones=(Zone("climate.balboa_spa_fake"),))
     assert ids(saved, "zones") == ["climate.balboa_spa_fake", "climate.golvvarme"]
+
+
+async def test_the_heat_meter_choices_list_power_and_energy_sensors_by_name_or_heat_pump_platform(hass) -> None:
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.spotnav.api.heat import heat_choices
+    from custom_components.spotnav.heat.config import HeatConfig
+    from custom_components.spotnav.heat.view import MeterInputs
+
+    registry = er.async_get(hass)
+    # Onecta exposes energy sensors, named after the unit, not "heat".
+    registry.async_get_or_create("sensor", "daikin_onecta", "e1", suggested_object_id="altherma_climate_control_electrical_consumption")
+    registry.async_get_or_create("sensor", "shelly", "e2", suggested_object_id="varmepump_energi")
+    registry.async_get_or_create("sensor", "shelly", "e3", suggested_object_id="kitchen_energy")
+    registry.async_get_or_create("sensor", "daikin_onecta", "e4", suggested_object_id="altherma_hidden", hidden_by=er.RegistryEntryHider.USER)
+    registry.async_get_or_create("sensor", "daikin_onecta", "e5", suggested_object_id="altherma_temp")
+    energy = {"device_class": "energy", "unit_of_measurement": "kWh"}
+    hass.states.async_set("sensor.altherma_climate_control_electrical_consumption", "1", {**energy, "friendly_name": "Altherma Climate control electrical consumption"})
+    hass.states.async_set("sensor.varmepump_energi", "2", {**energy, "friendly_name": "Värmepump energi"})
+    hass.states.async_set("sensor.kitchen_energy", "3", {**energy, "friendly_name": "Kitchen energy"})
+    hass.states.async_set("sensor.altherma_hidden", "4", {**energy, "friendly_name": "Altherma hidden"})
+    hass.states.async_set("sensor.altherma_temp", "5", {"device_class": "temperature", "unit_of_measurement": "°C", "friendly_name": "Altherma temp"})
+    meter = MeterInputs("none", None, None, None, True, (), None, None, None, None)
+
+    listed = [row["entity_id"] for row in heat_choices(hass, HeatConfig(), None, meter)["meter"]]
+
+    assert "sensor.altherma_climate_control_electrical_consumption" in listed
+    assert "sensor.varmepump_energi" in listed
+    assert "sensor.kitchen_energy" not in listed
+    assert "sensor.altherma_hidden" not in listed
+    assert "sensor.altherma_temp" not in listed

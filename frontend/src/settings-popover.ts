@@ -192,6 +192,7 @@ const LINE_KEYS: Record<string, TranslationKey> = {
   on: "battery.line.on",
   "watching:ai_mode": "battery.line.watchingAiMode",
   "watching:strategy": "battery.line.watchingStrategy",
+  "watching:planner": "battery.line.watchingPlanner",
 };
 
 const WAITING_KEYS: Record<string, TranslationKey> = {
@@ -574,6 +575,33 @@ export function exportCurtailFacts(block: SiteExportCurtail | null): (SiteExport
   return block === null ? null : { ...block, brandName: block.brand === null ? "" : brandName(block.brand) };
 }
 
+/** The battery's kinds of command in a need (`hardware_test_again:<kinds>`), by the backend's mode names. */
+const NEED_KINDS: Record<string, TranslationKey> = {
+  charge: "battery.need.kind.charge",
+  sale: "battery.need.kind.sale",
+  discharge_house: "battery.need.kind.dischargeHouse",
+  hold: "battery.need.kind.hold",
+};
+
+/** Only the kinds of command a recipe revision added wait for a person's hardware test; the rest of the control
+ * runs on. The whole plant waiting keeps `battery.need.hardwareTestAgain`. */
+function hardwareTestAgainKinds(language: Language, param: string): string {
+  const names = param
+    .split(",")
+    .map((kind) => NEED_KINDS[kind])
+    .filter((key): key is TranslationKey => key !== undefined)
+    .map((key) => translate(language, key));
+  if (names.length === 0) {
+    return translate(language, "battery.need.hardwareTestAgain");
+  }
+  const joined = new Intl.ListFormat(language, { style: "long", type: "conjunction" }).format(names);
+  const kinds = joined.charAt(0).toLocaleUpperCase(language) + joined.slice(1);
+  return translate(
+    language, names.length === 1 ? "battery.need.hardwareTestAgainKindsOne" : "battery.need.hardwareTestAgainKindsMany",
+    { kinds },
+  );
+}
+
 export function batteryNeed(language: Language, need: string): string {
   const [kind, param] = need.split(":");
   switch (kind) {
@@ -596,10 +624,12 @@ export function batteryNeed(language: Language, need: string): string {
       return translate(language, "battery.need.aiTakeoverAck");
     case "strategy_ack":
       return translate(language, "battery.need.strategyAck");
+    case "planner_takeover_ack":
+      return translate(language, "battery.need.plannerTakeoverAck");
     case "hardware_test_first":
       return translate(language, "battery.need.hardwareTestFirst");
     case "hardware_test_again":
-      return translate(language, "battery.need.hardwareTestAgain");
+      return param ? hardwareTestAgainKinds(language, param) : translate(language, "battery.need.hardwareTestAgain");
     case "recipe_blocked":
       return translate(language, "battery.need.recipeBlocked");
     case "integration_update":
@@ -609,6 +639,9 @@ export function batteryNeed(language: Language, need: string): string {
       const key = kind === "integration_update" ? "battery.need.integrationUpdate" : "battery.need.integrationTooOld";
       return translate(language, key, { integration: domain ?? "", version: version ?? "" });
     }
+    case "emaldo_firmware_update":
+      // `<release>` after the code: the box's own firmware, never "the integration".
+      return translate(language, "battery.need.emaldoFirmwareUpdate", { version: param ?? "" });
     case "tester_signup":
       return translate(language, "battery.need.testerSignup");
     case "control_code":
@@ -969,6 +1002,21 @@ export class SiteSections {
     });
   }
 
+  /** For a battery whose own price planner stays set (an Emaldo box's): the explanation that SpotNav's blocks go before
+   * it and the planner runs every other quarter hour; its button writes the same acknowledgement as the AI-mode
+   * takeover (`battery_control_ai_takeover_ack`). */
+  openPlannerAck(): void {
+    const { doc, idPrefix } = this.input;
+    const language = this.language;
+    this.input.openEditor(translate(language, "battery.plannerAck.title"), (handlers) => {
+      const editor = shell(doc, language, "battery-planner-ack", handlers, translate(language, "battery.ack.confirm"));
+      editor.body.append(element(doc, "p", C.settingRowHelp, translate(language, "battery.plannerAck.text")));
+      editor.form.dataset["batteryAck"] = idPrefix;
+      editor.submit(async () => await this.writeBattery({ battery_control_ai_takeover_ack: true }));
+      return editor.form;
+    });
+  }
+
   /** For a battery whose own strategy SpotNav cannot read: the explanation that SpotNav's commands override it;
    * its button writes the same acknowledgement as the AI-mode takeover (`battery_control_ai_takeover_ack`). */
   openStrategyAck(): void {
@@ -1198,6 +1246,13 @@ export class SiteSections {
           button.type = "button";
           button.dataset["edit"] = "battery_control_ai_takeover_ack";
           button.addEventListener("click", () => this.openStrategyAck());
+          item.append(button);
+        }
+        if (need === "planner_takeover_ack" && admin) {
+          const button = element(doc, "button", `${C.button} ${C.batteryNeedAction}`, translate(language, "battery.ack.open")) as HTMLButtonElement;
+          button.type = "button";
+          button.dataset["edit"] = "battery_control_ai_takeover_ack";
+          button.addEventListener("click", () => this.openPlannerAck());
           item.append(button);
         }
       }
@@ -1699,6 +1754,7 @@ export class SettingsPopover {
         onClose: () => {
           this.scrollTop = null;
           this.leaveEditor = null;
+          this.editorShown = false;
         },
         // In an editor, the cross, Escape or the backdrop go back to the page, as Cancel does.
         onDismiss: () => {
@@ -1793,9 +1849,16 @@ export class SettingsPopover {
     return this.dialog?.element.querySelector<HTMLElement>(`.${C.dialogScroll}`) ?? null;
   }
 
-  /** Draw the page again, keeping its scroll (or scrolling to the focus once). */
+  /**
+   * Draw the page again, keeping its scroll (or scrolling to the focus once). Not over an open editor: a read that
+   * comes back late must not take away a form being filled in or sent; the page is drawn when the editor goes back.
+   */
   paint(): void {
     const dialog = this.ensureDialog();
+    if (this.editorShown && dialog.isOpen()) {
+      return;
+    }
+    this.editorShown = false;
     const keep = dialog.isOpen() ? (this.panel()?.scrollTop ?? null) : this.scrollTop;
     dialog.show({ title: this.title(), body: this.body() });
     const panel = this.panel();
@@ -1832,6 +1895,7 @@ export class SettingsPopover {
     }
     const form = built.body as HTMLFormElement;
     dialog.show({ title: built.title, body: form, actions: takeActions(form, `${this.input.idPrefix}-popover-value`) });
+    this.editorShown = true;
   }
 
   /** A form of the heat card's own on its own (the spa's times, its idle temperature): Save or Cancel closes the dialog. */
@@ -1839,6 +1903,7 @@ export class SettingsPopover {
     const dialog = this.ensureDialog();
     const form = build({ onDone: () => dialog.hide(), onCancel: () => dialog.hide() });
     dialog.show({ title, body: form, actions: takeActions(form, `${this.input.idPrefix}-popover-value`) });
+    this.editorShown = true;
   }
 
   /** One value's editor in the same dialog; Save or Cancel returns to the page as it was, read again after a save. */
@@ -1847,6 +1912,7 @@ export class SettingsPopover {
     this.scrollTop = this.panel()?.scrollTop ?? null;
     const back = (): void => {
       this.leaveEditor = null;
+      this.editorShown = false;
       dialog.show({ title: this.title(), body: this.body() });
       const panel = this.panel();
       if (panel !== null && this.scrollTop !== null) {
@@ -1860,12 +1926,17 @@ export class SettingsPopover {
       },
       onCancel: back,
     });
-    dialog.show({ title, body: form, actions: takeActions(form, `${this.input.idPrefix}-popover-value`) });
+    // The report form swaps its whole content when sent, so its buttons stay in it (as in the charger card).
+    const actions = form.dataset["sendDebug"] === "form" ? null : takeActions(form, `${this.input.idPrefix}-popover-value`);
+    dialog.show({ title, body: form, actions });
     this.leaveEditor = back;
+    this.editorShown = true;
   }
 
   /** How the open editor goes back to the page (its Cancel), `null` while the page itself shows. */
   private leaveEditor: (() => void) | null = null;
+  /** An editor, not the page, fills the dialog: `paint()` leaves it be. */
+  private editorShown = false;
 
   private body(): HTMLElement {
     const doc = this.input.doc;

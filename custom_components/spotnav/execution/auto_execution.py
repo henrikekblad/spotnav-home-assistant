@@ -118,8 +118,14 @@ ACTION_PAUSE: Final = "pause"
 IMMEDIATE_ACTIONS: Final = (ACTION_START, ACTION_STOP)
 
 #: How long a person's Start (or Stop) stays "just sent" before the boundary stops waiting for the charger
-#: to report charging (or no longer charging).
+#: to report charging (or no longer charging). A Start waits at least as long as the charger's profile keeps
+#: its writes apart (`AutoExecutor.manual_start_ack_timeout`): a charger behind a cloud that reports once a
+#: minute (a zappi, on the default policy's 90 s) often shows a Start it took only after 30 s.
 MANUAL_START_ACK_TIMEOUT: Final = timedelta(seconds=30)
+#: The most a person's Start waits, whatever the profile: `min_interval_s` is how far apart the writes are kept,
+#: not how late the charger reports (a Zaptec's 900 s would hide Start, Stop, Pause and Resume for a quarter of an
+#: hour after a Start the car refused).
+MANUAL_START_ACK_TIMEOUT_MAX: Final = timedelta(seconds=180)
 #: How long (seconds) after a person's pause could not be saved the settings file is written again.
 PAUSE_SAVE_RETRY_S: Final = 60.0
 
@@ -633,6 +639,9 @@ class AutoExecutor:
         # Every automatic decision of the controller (its window timers, the hold, a stray charge, a
         # top-off, the regulator's resume) asks this boundary first, under its lock.
         controller.set_automatic_gate(self)
+        # A charge the charger begins by itself while Auto waits for prices, with no plan yet, is held as one outside a
+        # plan's windows is (`waits_for_prices`).
+        controller.set_price_wait_probe(self.waits_for_prices)
         # A manual pause ends with its plug-in session: the controller tells every plug-in and unplug.
         controller.set_connection_observer(self._on_connection)
         # A person's charge under a manual pause, watched for the car ending it (`_sync_manual_watch`).
@@ -721,6 +730,33 @@ class AutoExecutor:
             and drops_superseded(settings, snapshot, applied.plan)
         )
 
+    def waits_for_prices(self, snapshot: Any = None) -> bool:
+        """Whether Auto waits for prices still to be published (`waiting_for_publication`: the day's prices, or a
+        cheaper night the history shows) with no plan on the charger: Auto's windows are ahead, only not known yet, so a
+        charge the charger begins by itself is held as one outside a plan's windows is. Not while Auto is paused or a
+        person's Start or Stop stands (`pause_blocks_execution`; the person decides then), nor for the sun's strategy.
+        `snapshot`: the answer being reconciled; the live one otherwise. Read without the lock and without side
+        effects."""
+        if self._shutdown or self._applied is not None or self._controller.plan is not None:
+            return False
+        settings = self._store.settings(self._entry_id)
+        if settings.strategy == STRATEGY_SOLAR or pause_blocks_execution(settings):
+            return False
+        if snapshot is None:
+            snapshot = None if self._live_snapshot is None else self._live_snapshot()
+        return getattr(snapshot, "state", None) == "waiting_for_publication"
+
+    def _releases_price_wait_hold(self, snapshot: Any) -> bool:
+        """Whether this answer ends a wait for prices with no plan, so the charge held for the wait is started
+        (`ChargingController.release_price_wait_hold`): no plan on the charger, Auto not paused, not the sun's
+        strategy (the sun decides then), and not an answer that the need is already met."""
+        if self._shutdown or self._applied is not None or self._controller.plan is not None:
+            return False
+        settings = self._store.settings(self._entry_id)
+        if settings.strategy == STRATEGY_SOLAR or pause_blocks_execution(settings):
+            return False
+        return getattr(snapshot, "state", None) != "nothing_to_charge"
+
     def holds_charger_off(self) -> bool:
         """Whether a person's Stop pauses Auto: any charge the charger begins by itself is stopped at once,
         whatever the plan's windows say (`ChargingController._observe_person_hold`)."""
@@ -773,6 +809,14 @@ class AutoExecutor:
     def manual_stop_pending(self) -> bool:
         """Whether a person's Stop was sent and the charger has not yet reported it stopped."""
         return self._stop_pending
+
+    @property
+    def manual_start_ack_timeout(self) -> timedelta:
+        """How long a person's Start waits for the charger to report charging before it is an error: the
+        larger of `MANUAL_START_ACK_TIMEOUT` and the profile's `min_interval_s`, and never more than
+        `MANUAL_START_ACK_TIMEOUT_MAX`."""
+        min_interval_s = self._controller.adapter.policy.min_interval_s
+        return min(max(MANUAL_START_ACK_TIMEOUT, timedelta(seconds=min_interval_s)), MANUAL_START_ACK_TIMEOUT_MAX)
 
     @property
     def last_error(self) -> str | None:
@@ -980,7 +1024,16 @@ class AutoExecutor:
         plan of its own (solar) clears a plan Auto still owns, the same call `_pause_locked` uses.
         """
         async with self._lock:
-            return await self._reconcile_locked(settings, snapshot, attempt=attempt)
+            applied = await self._reconcile_locked(settings, snapshot, attempt=attempt)
+            if applied is None and self.current(attempt):
+                if self.waits_for_prices(snapshot):
+                    # The answer is to wait for prices: a charge the charger began by itself before it was known (at
+                    # plug-in, before Auto's first answer for the car) is held now, as the hold would have at its start.
+                    self._controller.look_at_price_wait()
+                elif self._releases_price_wait_hold(snapshot):
+                    # The wait ended with no plan: the charge held for it is given back, so the car is charged.
+                    self._controller.release_price_wait_hold()
+            return applied
 
     async def _reconcile_locked(
         self, settings: AutoSettings, snapshot: Any, *, attempt: int
@@ -1592,7 +1645,7 @@ class AutoExecutor:
             self._on_charge_state_changed
         )
         self._cancel_start_timeout = async_track_point_in_time(
-            self._hass, self._on_start_ack_timeout, self._now() + MANUAL_START_ACK_TIMEOUT
+            self._hass, self._on_start_ack_timeout, self._now() + self.manual_start_ack_timeout
         )
 
     def _on_charge_state_changed(self) -> None:
@@ -2315,8 +2368,19 @@ class AutoExecutor:
         Stop shares the lock, so the two cannot interleave, and solar respects it until it arms a fresh
         start. Returns whether the start went out: refused here, held back by load balancing, or not
         executed by the charger's control is `False`, and solar must not believe it runs a charge.
+
+        Where the sun is handed to the charger's own solar regulation, load balancing's hold is re-checked here too:
+        the sun decided on a reading from before the lock, and a pause or a resume of the regulator's may have
+        landed since. While it holds the charge back, that mode is the regulator's to give back (fuse first).
         """
         async with self._lock:
+            controller = self._controller
+            if controller.own_solar_regulation and (
+                controller.paused_by_balancing
+                or controller.balancing_stop_on_its_way
+                or controller.safety_gap_running
+            ):
+                return False
             settings = self._store.settings(self._entry_id)
             token = self._runner.begin()
             strategy_ok = settings.strategy in (STRATEGY_SOLAR, STRATEGY_HYBRID)

@@ -19,10 +19,12 @@ Assistant 2026.11 or later), which talk Modbus TCP to the inverter. Please check
   Assistant stops.
 - Nothing else (evcc, a script, an automation) sets the battery limits: SpotNav does not start while one of the two
   limit switches is on.
+- If your grid operator caps your export (Dynamic power reduction in the web UI): in the DNO Editor, Dynamic power
+  reduction and IO control above Modbus control. Please tell me which order yours has, and whether a cap is set.
 
 **The hardware test.** In the SpotNav card: Settings → Support → Hardware test, then Start. That is all: there is
 nothing else to do or to watch. The test waits by itself for a suitable moment (the house using more than the sun
-gives, the battery between its limits, no car charging) and runs only in waking hours, 08–21. It takes about ten
+gives, the battery between its limits, no car charging) and runs only in waking hours, 08–21. It takes about fifteen
 minutes. While it runs, your phones with SpotNav's notices get a message with a "Stop the test" button.
 
 What it does, only with both battery limit switches off when it starts:
@@ -34,7 +36,10 @@ What it does, only with both battery limit switches off when it starts:
    switches on.
 3. Cover the house: Battery charge power limit at 0 % and Battery charge power limiting on, the discharge limit off;
    the battery covers the house and stores nothing.
-4. Hand back: both limit switches off, both limits back to the values they had.
+4. A small sale: Battery charge power limit below 0 (a forced discharge at about 1 kW, less if the export side needs
+   it) and Battery discharge power limit at the same share as its cap, both switches on; then the charge limit's
+   switch off. Checked the same way as the charge, and failed if the battery puts out far more than asked.
+5. Hand back: both limit switches off, both limits back to the values they had.
 
 It stops at once and hands back if a write does not read back, if the battery does not do as told or if a phase
 comes near the main fuse. The result is sent to me by itself when the test ends, while Beta tester is on.
@@ -67,10 +72,12 @@ on in the home battery section ("Battery control").
 
 What control does on your Fronius: a hold sets the battery discharge power limit to 0 %, a grid charge sets it below
 0 (a forced charge at the rate) with the charge limit at the same share as its cap, covering the house without storing
-sets the charge limit to 0 %. Every hand-back turns both switches off and puts the limits back. SpotNav never sets
-grid charging or the minimum reserve, and does not sell from the battery yet. The inverter keeps a limit until it is
+sets the charge limit to 0 %, and a sale (only in a mode that sells) sets the charge limit below 0 (a forced discharge
+at the rate) with the discharge limit at the same share as its cap. Every hand-back turns both switches off and puts
+the limits back. SpotNav never sets grid charging or the minimum reserve. The inverter keeps a limit until it is
 changed, or, with the integration's revert option on, until about an hour after Home Assistant stops, so SpotNav
-caps each grid charge for the case that Home Assistant stops.
+caps each grid charge for the case that Home Assistant stops. A sale left standing that way goes on until the
+battery's minimum reserve (or that hour): it never adds import, but it sells at whatever price the hours bring.
 
 After a firmware or integration update SpotNav checks the battery again by itself; no new code is needed. If that
 check fails, the card asks for the hardware test again.

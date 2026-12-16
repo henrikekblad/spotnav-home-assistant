@@ -14,10 +14,10 @@ from ..phase_switching import PhaseSwitchState, STORE_KEY as PHASE_SWITCHING_STO
 from ..switched_current import SwitchedCurrent
 from ..ownership_state import own_stop_from_record
 from ...core import events as core_events
-from ...core.session import OWNER_CHARGER_SELF, OWNER_NONE
+from ...core.session import OWNER_CHARGER_SELF, OWNER_NONE, OWNER_RESTING
 from ...core.migration import legacy_intent, legacy_owner, migrate_from_keys
 from ...card_asset import async_manifest_version
-from .const import RATE_LIMITED_STOP_STORE_KEY, SWITCHED_CURRENT_STORE_KEY
+from .const import OVERLOAD_STOPPED_STORE_KEY, RATE_LIMITED_STOP_STORE_KEY, SWITCHED_CURRENT_STORE_KEY
 from .plan_record import stored_plan
 from .records import _carries_ownership_keys
 from .values import _validate_stored_amps
@@ -133,6 +133,10 @@ class Lifecycle(ChargerHost):
             raw_stop = saved.get(RATE_LIMITED_STOP_STORE_KEY)
             parsed_stop = dt_util.parse_datetime(raw_stop) if isinstance(raw_stop, str) else None
             self._rate_limited_stop_at = parsed_stop if parsed_stop is not None and parsed_stop.tzinfo is not None else None
+            # Load balancing's stop for an overload that no start followed before the restart. A record from before
+            # the key was kept, or one that was never so stopped, has none: no such stop, as a restart read it then.
+            # A car that left meanwhile ends it at the first connection the charger states (`_connection_changed`).
+            self._overload_stopped = saved.get(OVERLOAD_STOPPED_STORE_KEY) is True
             # Forced to one phase by us before the restart: kept, until the charger's read-back says otherwise
             # (`reconcile_phases`).
             self._phases = PhaseSwitchState.from_store(saved.get(PHASE_SWITCHING_STORE_KEY))
@@ -154,6 +158,9 @@ class Lifecycle(ChargerHost):
                     stop_recent=self._core_stop_recent(),
                 )
             )
+            if self.in_rest_mode and not self.start_pending:
+                # The charger rests in its own solar mode: seen now, as the charge above, never stored.
+                session = session.with_changes(owner=OWNER_RESTING)
         self._runner.restart(
             core_events.Restart(legacy_person_stop=self._legacy_person_stopped and self._automatic_gate is not None),
             session,

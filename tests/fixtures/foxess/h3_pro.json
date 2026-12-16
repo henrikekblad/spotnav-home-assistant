@@ -1,5 +1,5 @@
 {
- "_source": "nathanmarlor/foxess_modbus 94252f0, entities/entity_descriptions.py: the keys, names and units of the entities of the H3-Pro (manager 1.22 and later) profile registers that SpotNav reads or that end like them; the battery per input only. Hand-picked, not every entity of the family.",
+ "_source": "nathanmarlor/foxess_modbus 94252f0, entities/entity_descriptions.py: the keys, names and units of the entities of the H3-Pro (manager 1.22 and later) profile registers that SpotNav reads or that end like them; the battery per input only. Hand-picked, not every entity of the family; the remote control's Force Discharge Power (entities/modbus_remote_control_config.py).",
  "manufacturer": "FoxESS",
  "model": "H3-Pro-15.0 - TCP",
  "prefix": "",
@@ -626,6 +626,14 @@
    "name": "Max Discharge Current",
    "unit": "A",
    "device_class": "current",
+   "enabled": true
+  },
+  {
+   "domain": "number",
+   "key": "force_discharge_power",
+   "name": "Force Discharge Power",
+   "unit": "kW",
+   "device_class": "power",
    "enabled": true
   },
   {

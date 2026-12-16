@@ -343,8 +343,12 @@ class CarEnded(ChargerHost):
     @callback
     def _look_at_plan_charge_timer(self, _now: datetime) -> None:
         self._car_plug_tick()
+        # A car at 0 A reports nothing new: whether it draws nothing is looked at here too (`_observe_car_idle`).
+        self._observe_car_idle()
         # The car refusing the offered current first: a start in the car begins the plan watch's idle clock again.
         self._look_at_car_start()
+        # A target above the car's own limit: the limit raised as the car nears it (`vehicles/vehicle_limit_raise.py`).
+        self._look_at_limit_raise()
         self._look_at_plan_charge()
 
     @callback
@@ -446,6 +450,7 @@ class CarEnded(ChargerHost):
                     plan_done_until=done_until,
                 ),
             )
+            self._plan_car_ended = (self._session_generation, dt_util.utcnow())
             # Saved once decided: the core's record keeps the car's end.
             await self._async_save_quietly()
             _LOGGER.info(
@@ -484,7 +489,16 @@ class CarEnded(ChargerHost):
                 # A level read from now on can show room in an open window (`_end_car_ended_wait_locked`).
                 self._async_arm_target_listener()
             if full:
-                if plan.target_soc_percent is not None:
+                if await self._leave_on_locked(
+                    core_events.LEAVE_ON_CAR_ENDED,
+                    completion="vehicle_full",
+                    target_soc_percent=plan.target_soc_percent,
+                    soc_percent=None if reading is None else reading.soc_percent,
+                ):
+                    # A charge to the car's own limit the car ended full: the plan ends, the charger is left on for
+                    # what the car draws on its own (`left_on.py`).
+                    pass
+                elif plan.target_soc_percent is not None:
                     self._target_stopping = True
                     try:
                         await self._target_stop_locked(reading, gated=True, car_ended=True)

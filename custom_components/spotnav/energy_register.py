@@ -191,6 +191,15 @@ def charger_power_counted(hass: HomeAssistant, data: dict[str, Any]) -> str | No
     return charger_power_for_energy(hass, _charger_device_id(hass, data))
 
 
+def charger_own_power(hass: HomeAssistant, data: dict[str, Any]) -> str | None:
+    """The detected charger's own power sensor (`PlatformProfile.energy_power_keys`: a zappi's CT power), whether or
+    not its energy is counted from it, or `None`. Read only as what the charger draws where the site reads no current
+    for it (`execution/solar_execution.charger_draw_w`), never by load balancing."""
+    if data.get(CONF_MODE) != MODE_DETECTED:
+        return None
+    return charger_power_for_energy(hass, _charger_device_id(hass, data))
+
+
 @callback
 def async_store_detected_register(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
     """At setup, before the controller reads its config: a detected charger whose stored register is known

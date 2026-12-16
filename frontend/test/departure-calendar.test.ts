@@ -9,7 +9,8 @@ import { describe, expect, it } from "vitest";
 import { calendarDepartureOf } from "../src/model";
 import { settingsEditorBody } from "../src/settings-editor";
 import { decodeSettingsRecord, formFromRecord, planSummaryParts, replacementFor } from "../src/settings";
-import { departureCalendarOrNull, type DepartureCalendarBlock, type Dashboard } from "../src/validate";
+import { departureCalendarOrNull, type DepartureCalendarBlock, type Dashboard, type Soc } from "../src/validate";
+import { vehicleLineFor } from "../src/vehicle-line";
 
 const FIXTURE = join(__dirname, "..", "..", "tests", "fixtures", "settings", "v1", "success.json");
 
@@ -123,11 +124,26 @@ describe("the dashboard's departure_calendar block", () => {
 
   it("gives the plan's departure in the market's zone only while the calendar is used", () => {
     const dashboard = { departure_calendar: block(), settings: { departure_enabled: true } } as unknown as Dashboard;
-    expect(calendarDepartureOf(dashboard, "Europe/Stockholm")).toEqual({ date: "2026-10-02", time: "10:00" });
+    expect(calendarDepartureOf(dashboard, "Europe/Stockholm")).toEqual({
+      date: "2026-10-02",
+      time: "10:00",
+      targetPercent: 90,
+    });
     const daily = { ...dashboard, departure_calendar: block({ state: "daily", departure: null }) } as Dashboard;
     expect(calendarDepartureOf(daily, "Europe/Stockholm")).toBeNull();
     const off = { ...dashboard, settings: { departure_enabled: false } } as unknown as Dashboard;
     expect(calendarDepartureOf(off, "Europe/Stockholm")).toBeNull();
+  });
+
+  it("gives the event's level only when the plan uses it", () => {
+    const at = (changes: Partial<DepartureCalendarBlock>) =>
+      calendarDepartureOf(
+        { departure_calendar: block(changes), settings: { departure_enabled: true } } as unknown as Dashboard,
+        "Europe/Stockholm",
+      )?.targetPercent;
+    expect(at({})).toBe(90);
+    expect(at({ target_used: null }), "a level at a charger planning an amount").toBeNull();
+    expect(at({ target_percent: null, target_kwh: 6, target_used: "kwh" })).toBeNull();
   });
 });
 
@@ -332,5 +348,22 @@ describe("the Plan cell", () => {
     expect(planSummaryParts("en", record, "2026-10-01", { date: "2026-10-02", time: "10:00" })).toContain(
       "tomorrow 10:00",
     );
+  });
+
+  it("leads with the calendar's level in place of the stored target", () => {
+    const record = storedRecord({ driver: "target_soc", target: { vehicle_id: "car", target_percent: 80 } });
+    expect(planSummaryParts("en", record, "2026-10-01")[0]).toBe("80 %");
+    const calendar = { date: "2026-10-02", time: "10:00", targetPercent: 50 };
+    expect(planSummaryParts("en", record, "2026-10-01", calendar)[0]).toBe("50 %");
+    expect(planSummaryParts("en", record, "2026-10-01", { ...calendar, targetPercent: null })[0]).toBe("80 %");
+  });
+});
+
+describe("the car line", () => {
+  it("measures the car against the calendar's level while the plan uses it", () => {
+    const record = storedRecord({ driver: "target_soc", target: { vehicle_id: "car", target_percent: 80 } });
+    const soc = { vehicle_id: "car", vehicle_name: "Car", value: 89, estimated: false, age_s: null, target_percent: 50 };
+    expect(vehicleLineFor("en", soc as unknown as Soc, record)?.charge).toBe("89 % of 80 % target");
+    expect(vehicleLineFor("en", soc as unknown as Soc, record, 50)?.charge).toBe("89 % of 50 % target");
   });
 });

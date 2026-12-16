@@ -6,7 +6,7 @@
 // charge: None", and the site one, "Import target: Off". A component is written with the tariff
 // (`grid-tariff.ts:withComponent`), the target with the site's settings.
 
-import { clock, dateLabel, formatFixed, formatNumber, kwText, type FormatContext } from "./format";
+import { clock, dateLabel, formatFixed, formatNumber, kwText, weekdayDate, type FormatContext } from "./format";
 import { choiceSelect, labelled, SUGGESTED_WINDOW, windowFields, windowText } from "./grid-tariff";
 import { translate, type Language, type TranslationKey } from "./i18n";
 import {
@@ -105,6 +105,10 @@ export function demandRows(format: FormatContext, demand: DemandBlock | null): D
     if (month !== undefined) {
       lines.push(monthText(format, month));
     }
+    const keep = demand.plans?.state === "acting" ? demand.plans.keep_under_kw[index] : null;
+    if (keep !== null && keep !== undefined && keep > 0) {
+      lines.push(translate(language, "demand.plans.keepUnder", { kw: kwText(language, keep) }));
+    }
     return {
       key: index,
       label: demand.components.length === 1 ? title : translate(language, "demand.part", { n: String(index + 1) }),
@@ -115,6 +119,10 @@ export function demandRows(format: FormatContext, demand: DemandBlock | null): D
   if (!demand.available) {
     rows[rows.length - 1]!.lines.push(reasonText(language, demand.reason));
   }
+  const shadow = plansLine(format, demand);
+  if (shadow !== null) {
+    rows[rows.length - 1]!.lines.push(shadow);
+  }
   const level = levelRow(format, demand);
   if (level !== null) {
     rows.push(level);
@@ -123,6 +131,35 @@ export function demandRows(format: FormatContext, demand: DemandBlock | null): D
     rows.push({ key: "add", label: translate(language, "demand.addPart"), value: translate(language, "demand.add"), lines: [] });
   }
   return [...rows, ...levelRows(format, demand).filter((row) => row.key === "add_level")];
+}
+
+/**
+ * Why the plans do not keep the peaks low yet, under the last part, or `null`: only what a person can act on or wait
+ * for. A part billing one peak a month is shown only; a new price acts from its date; without any price per kW, the
+ * hint to add one. Nothing while acting, nor for a season without a price.
+ */
+function plansLine(format: FormatContext, demand: DemandBlock): string | null {
+  const plans = demand.plans;
+  if (plans === undefined || plans === null || plans.state === "acting") {
+    return null;
+  }
+  const language = format.language;
+  switch (plans.reason) {
+    case "top_one":
+      return translate(language, "demand.plans.topOne");
+    case "new_price":
+      return plans.acts_from === null
+        ? null
+        : translate(language, "demand.plans.from", { date: weekdayDate(format, Date.parse(plans.acts_from)) });
+    case "learning":
+      return translate(language, "demand.plans.learning");
+    case "no_ceiling": {
+      const priced = demand.components.some((c) => c.price_per_kw.winter !== null || c.price_per_kw.summer !== null);
+      return priced ? null : translate(language, "demand.plans.addPrice");
+    }
+    default:
+      return null;
+  }
 }
 
 /** The power level's row, or the row adding one (a backend that states it, without one); none from an older one. */

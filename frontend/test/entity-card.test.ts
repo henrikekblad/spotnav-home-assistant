@@ -1669,6 +1669,31 @@ describe("the charger editor's control path and write policy", () => {
     }
   });
 
+  it("says where the charger's own setting lets a charge on the sun take from the grid, beside an import target", async () => {
+    // A zappi's Minimum Green Level below 100 %: a line in the charger's settings, with nothing to turn off.
+    const share = {
+      ...wallbox,
+      conflicts: [
+        { kind: "own_solar_grid_share", entity_id: "number.zappi_minimum_green_level", label: "Minimum Green Level", state: "50" },
+      ],
+    };
+    const { element } = await mounted({ patch: withControl(share) });
+    openSettings(element);
+    await settle();
+    edit(element, "charger");
+
+    const warning = controlBlock(element)?.querySelector("[data-conflict='number.zappi_minimum_green_level']");
+    expect(warning?.textContent).toBe(
+      "The charger's own Minimum Green Level is 50 % (number.zappi_minimum_green_level). On the sun it then takes " +
+        "the rest of its power from the grid, which counts towards the import target.",
+    );
+    for (const language of ["en", "sv", "nb", "da", "fi", "de", "nl", "fr", "es"] as const) {
+      const text = translate(language, "control.ownSolarGridShare", { label: "L", percent: "50", name: "N" });
+      expect(text).not.toMatch(/\{(label|percent|name)\}/);
+      expect(text).toContain("50 %");
+    }
+  });
+
   it("draws nothing when the charger is not loaded", async () => {
     const { element } = await mounted({
       patch: (answer) => ({ ...answer, config: { ...(answer["config"] as Record<string, unknown>), control: null } }),

@@ -207,7 +207,8 @@ to stop, and small enough that the thermostat keeps the room within a degree if 
   value within the next hour (counted again when it has been unavailable), your value is written back: SpotNav's
   value never becomes yours. This happens once per write, so a value you choose again after that stands. Choosing that
   very value at the thermostat before it shows looks the same to SpotNav and is set back once; a change Home Assistant
-  says a user made stands at once.
+  says a user made stands at once. SpotNav learns how long the thermostat took: the next write is waited for that long
+  and a minute more (at most 15 minutes), so a thermostat that is always slow lowers from the second time on.
 * **Someone else's change wins.** A setpoint changed by hand (or the mode changed) while SpotNav holds one: SpotNav
   writes nothing back, takes the new value as yours and leaves the zone until tomorrow. A difference of 0.15 °C or less (or under half
   the thermostat's step) is its own rounding, not a change.
@@ -406,14 +407,14 @@ The Stiebel Eltron ISG integration has SG Ready's two inputs as switches, so no 
 offers them as the **SG Ready** path: choosing it fills **SG Ready Input 2** in as contact A (the block) and **SG Ready
 Input 1** as contact B (the raise). That order is the reverse of two wired relays: input 2 alone is Stiebel's state 1
 (the frost-protection block), input 1 alone state 3 (raised) and both off state 2 (normal). The mapping comes from
-evcc's Stiebel template, as Stiebel's own Modbus document is not public: **confirming it is the first thing to do on a
+a community template, as Stiebel's own Modbus document is not public: **confirming it is the first thing to do on a
 real pump** (the integration's **SG Ready State** sensor shows the state the pump is in).
 
 Everything else is the SG Ready path's: the same rules, the check, both inputs off as every way out and (1,1) never.
 Before you turn **Control the heat** on, turn the integration's **SG Ready Active** switch on yourself: the inputs do
 nothing while it is off, SpotNav does not switch it, and with it off the check finds no effect and control stays off.
 The pump follows SG Ready only in its automatic (programme) mode and in hot-water mode, not in comfort mode
-(evcc's notes on the same controller). The card marks the path untried on this integration.
+(a community template notes the same). The card marks the path untried on this integration.
 
 ### The heating curve offset
 

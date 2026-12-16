@@ -54,6 +54,7 @@ from .. import time_zones
 from ..battery.plan_model import ACTION_GRID_CHARGE
 from ..pricing.period_prices import period_price_slots
 from ..site.history_period import PERIOD_DAY, midnight_utc, period_of
+from ..site.measurement_problem import UNHEALTHY_STATES
 from .config import HeatConfig
 from .dhw_boost import (
     PULSE,
@@ -1107,12 +1108,16 @@ class HotWater:
 
     def _shed_check(self, now: datetime, config: HeatConfig) -> None:
         """SpotNav's own planned boost running while a phase is over the fuse for `SHED_LOOKS` looks: ended, and not
-        started again that day. A household's or the button's boost is never shed."""
+        started again that day. Ended too while the site's measurement is lost for as many looks (no phase can be
+        judged; a charger is stepped to its minimum then), without giving up the day: its pick is not started again
+        anyway. A household's or the button's boost is never shed."""
         last = self.ledger.last(SOURCE_PLAN)
         if last is None or last.read_back is not True or now - last.at > timedelta(hours=2):
             self._over_looks = 0
             return
-        if not over_fuse(self._margins()):
+        lost = self._site_state() in UNHEALTHY_STATES
+        over = over_fuse(self._margins()) is True
+        if not over and not lost:
             self._over_looks = 0
             return
         route = self.route(config)
@@ -1132,6 +1137,9 @@ class HotWater:
         async def shed() -> None:
             self._stopped_at = now
             if await self._async_call_quietly(call):
+                if not over:
+                    _LOGGER.info("SpotNav hot water: its own boost ended while the site's measurement is lost")
+                    return
                 self.shed_day = day
                 _LOGGER.info("SpotNav hot water: its own boost ended for the fuse; not started again today")
 

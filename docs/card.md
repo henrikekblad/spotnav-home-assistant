@@ -195,8 +195,11 @@ A row of four cells sits under the plan. Each shows a state and opens or does on
 Start, Stop, Pause and Resume work for every Home Assistant user; the Strategy and Plan cells open
 read-only for a user who is not an administrator, unless the charger lets such users change the strategy
 and plan (see [Charger entities](#charger-entities)). Start and Stop are disabled while a start or a stop
-is waiting for the charger to acknowledge it (at most 30 seconds): the cell then says **Starting…** or
-**Stopping…**.
+is waiting for the charger to acknowledge it: the cell then says **Starting…** or **Stopping…**. A stop
+waits at most 30 seconds. A start waits at most 30 seconds, or as long as the charger's writes are kept apart
+when that is longer (90 seconds where the charger's profile states none, as for a zappi, whose cloud reports
+once a minute), and never more than 3 minutes; meanwhile the card says the charger has not reported charging
+yet, and only after that says the charger did not acknowledge the start.
 
 ## Status lines
 
@@ -223,6 +226,9 @@ serious each is. Examples:
 | Charging to the minimum level (30 %) | The car is below its [minimum charge level](target-soc.md#minimum-charge-level), so SpotNav charges at once at the set current; the strategy takes over at the floor. |
 | Solar · charging 9 A from surplus | The solar strategy's state: waiting for sun, surplus found and starting soon, surplus fading, charging, or no usable reading. |
 | Solar · 1 phase · 2.9 kW | A solar charge the sun has switched to one phase (see *Phase switching for solar* below), with the power it charges at on that phase. |
+| Solar · the charger follows the surplus itself | The sun is handed to the charger's own solar regulation (a myenergi zappi's Eco+, see *Solar charging by the charger itself* below): the charger charges or waits by itself, so no current is shown. |
+| Solar · the charger does not take its solar mode. It may first need a PIN or a charge card at the charger. | The charger was put on its own solar mode more than once and still reads another (a zappi that wants a PIN or a charge card before each session stays on Stopped). SpotNav asks again, less and less often; entering the PIN or holding the card at the charger ends it. |
+| The charger stays in its solar mode, so its own charging session stays open. It may still charge on surplus sun. | Under your Stop, on a charger that has learnt to rest in its own solar mode in place of a stop (a zappi that needs a PIN or a charge card for each session). A boost of the charger's own that ran at your Stop was ended, and the first one that begins while your Stop holds is ended too; a boost you start at the charger after that stays. Choose Stopped at the charger to end a charge on the sun too. |
 | Solar · surplus available (4.2 kW) / Solar · no car plugged in | Solar with no car plugged in: the surplus is enough to start a charge (plug the car in now), or it is not. |
 | Hybrid · 12 kWh from grid, 8 kWh expected from sun 10:00–15:00 | The hybrid plan's split, and the hours the sun it counts on is expected; with no forecast source it says it plans like Cheapest. |
 | Solar · waiting for sun · 6.3 kWh expected from the sun 11:00–16:00 | With a forecast source on the site, the solar strategy says how much sun the car can expect for the rest of today (else *tomorrow*), and when, reckoned as hybrid reckons it. |
@@ -394,9 +400,11 @@ under its heading; the car planned for is open first, and tapping another tab sh
   It needs the car's charge level, and says so next to the value when the car has no level sensor. See
   [minimum charge level](target-soc.md#minimum-charge-level).
 - **Wake the car for a reading**: **Off** (the default) or **On**, shown only for a car whose integration can wake
-  it (Kia/Hyundai, Tesla Fleet, Teslemetry, Tessie). On, SpotNav asks the car itself to report at a charge's end
-  when its last report is old, at most once per charge end and once per half hour. It uses the car's 12 V battery
-  and the maker's request limit. See [waking the car](target-soc.md#waking-the-car-for-a-reading).
+  it (Kia/Hyundai, Tesla Fleet, Teslemetry, Tessie, Tesla Custom Integration). On, SpotNav asks the car itself to
+  report at a charge's end when its last report is old, at most once per charge end and once per half hour. It uses
+  the car's 12 V battery and the maker's request limit. For a car on the Tesla Custom Integration it means one
+  thing more: SpotNav may read the car at a plug-in, to tell which car it is, also when the car sleeps. See
+  [waking the car](target-soc.md#waking-the-car-for-a-reading).
 - **Plug sensor** and **Location**: the car's own "plugged in" sensor and tracker, which tell which car is
   plugged in at a charger more than one car can charge at. Each is **Automatic**, one of the car's entities,
   or **None**. They are read only for that.
@@ -475,6 +483,14 @@ little sun for three phases charges on one phase instead of drawing from the gri
 so with its power (*Solar · 1 phase · 2.9 kW*). SpotNav then sets the charger's phases itself, so the charger's
 own automatic phase mode is not used (an NRGkick needs phase switching allowed in its app). Some cars charge badly
 after a phase change: turn it off if your car stops charging. The rules are under [Solar](strategies.md#solar).
+
+**Solar charging by the charger itself** has no row: a myenergi zappi on a site with a solar source and no home
+battery is handed the sun, since switched whole it starts on the sun only at a surplus a house seldom has. SpotNav
+then selects the zappi's Eco+ for the sun and leaves the regulating to the charger, and the status says *Solar ·
+the charger follows the surplus itself*. Turn off the zappi's own boost timers: in Eco+ they charge from the grid,
+and the card then warns that the charger's own boost is on. On a site with an import target the zappi's settings
+also say when its Minimum Green Level is below 100 %, where a charge on the sun takes part of its power from the
+grid. The rules are under [Solar](strategies.md#solar).
 
 **Charge periods**, below the charger's setup rows for administrators, is **Automatic** (the default) or
 **1 period** to **8 periods**. Automatic splits the charge only where the saving is worth another start, and
@@ -580,6 +596,11 @@ just **Charging plan**.
   charge level, the slider's track is darker from 0 to it, with **min 30 %** under that part. Ticks on the
   track mark the level now (**now**, **≈ now** when estimated) and the car's charge limit (**limit**, only
   below 100 %); a word that would touch another drops to a second line.
+- **Another car under Vehicle**: the slider then shows that car's own target, and **Save** stores it for that
+  car and nothing else of it. The car at the charger, how it was identified and the plan stay as they are, and
+  the dialog says so. The departure, the current and the other rows are the charger's and are saved as always.
+  Which car is plugged in is said in the **Car** row (see [Which car is plugged in?](#which-car-is-plugged-in)).
+  While the charger plans for no car, the car picked becomes the plan's.
 
 For a guest car the dialog is **Charging plan for Guest car**: the car row reads **Guest car**, the guest's amount in
 kWh takes the target's place, and the charge target, the car's level, fill, the minimum charge level and the charge

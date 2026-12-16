@@ -468,7 +468,7 @@ export function createCardView(input: CardViewInput): CardView {
   const vehicleLine =
     model.guest?.active === true
       ? guestLineFor(model.language, model.dashboardSettings)
-      : vehicleLineFor(model.language, model.soc, model.dashboardSettings);
+      : vehicleLineFor(model.language, model.soc, model.dashboardSettings, model.calendarDeparture?.targetPercent ?? null);
   // While the charge bar shows, it already says the charge runs: the connection status steps aside.
   const connectionText = model.chargeBar === null ? connectionLabel(model.language, model.connection) : null;
   // The charger's name with its status after it ("HALO Charger · Waiting"): the status is the charger's, not the car's.

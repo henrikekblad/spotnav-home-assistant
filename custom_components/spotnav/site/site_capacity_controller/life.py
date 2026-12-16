@@ -64,10 +64,12 @@ class Life(_Host):
             )
         self._register_controller_listeners()
         await self.demand.async_load()
+        await self.demand_ceiling.async_load()
         await self.house_forecast.async_load()
         await self.sun_review.async_load()
         await self._async_load_released()
         await self._async_load_grid_sign()
+        await self._async_load_fuse_exceeded()
         await self.battery_shadow.async_start()
         # Never awaited here: a restore after a restart may wait up to two minutes for the battery's integration.
         self.battery_control.async_launch(self.hass.config_entries.async_get_entry(self.entry_id))
@@ -109,9 +111,15 @@ class Life(_Host):
         What a hand-back cut short still holds stays stored and is handed back at the next start."""
         task = self._shutdown_task
         if task is None:
-            task = self.hass.async_create_background_task(
-                self._async_shutdown(deadline), f"spotnav site shutdown {self.entry_id}"
-            )
+            name = f"spotnav site shutdown {self.entry_id}"
+            if deadline is None:
+                task = self.hass.async_create_background_task(self._async_shutdown(deadline), name)
+            else:
+                # Home Assistant's stop: its shutdown job (`__init__._async_stop_hand_back`) starts this before Home
+                # Assistant cancels the background tasks, and a background task would be cancelled with them. A plain
+                # loop task, kept by `_shutdown_task` and `_shutdowns`, bounded by SpotNav's own deadlines.
+                self.battery_control.at_stop = True
+                task = asyncio.get_running_loop().create_task(self._async_shutdown(deadline), name=name)
             self._shutdown_task = task
             shutdowns = _shutdowns(self.hass)
             shutdowns[self.entry_id] = task
@@ -163,6 +171,7 @@ class Life(_Host):
             ("heat shadow", self.heat_shadow.async_shutdown),
             ("pool and spa", self.pool_spa.async_shutdown),
             ("grid sign", self._async_save_grid_sign),
+            ("main fuse notice", self._async_save_fuse_exceeded),
             ("charger test hold", self.charger_test_hold.async_close),
             ("safety notices", self.safety_notice.async_close),
         )

@@ -43,8 +43,9 @@ _LOGGER = logging.getLogger(__name__)
 
 #: How many events are kept.
 EVENT_RING: Final = 200
-#: Events whose commands' results come back later, as events of their own (a report's or a timer's spawned stop).
-_RESULTS_LATER: Final = frozenset({"charger_reported_on", "charger_reported_off", "timer"})
+#: Events whose commands' results come back later, as events of their own (a report's or a timer's spawned stop, and
+#: the stop of a charge left on that a plug-in or an unplug spawns, `RECHECK_LEFT_ON`).
+_RESULTS_LATER: Final = frozenset({"charger_reported_on", "charger_reported_off", "timer", "plug_in", "unplug"})
 #: A charger's report of its control: recorded only when it decided something or something moved, so a charger
 #: that reports every few seconds does not push the plug-in and a person's actions out of the event ring.
 _REPORTS: Final = frozenset({"charger_reported_on", "charger_reported_off", "charger_reported_unreadable"})
@@ -67,6 +68,8 @@ class CommandOutcome:
     unobserved: bool = False
     #: A stop that sent nothing because a stop of ours was still on its way (`_stop_settling`).
     settled: bool = False
+    #: A stop carried out as a rest in the charger's own solar mode (`StartStopPath.rests`): the control stays on.
+    rested: bool = False
 
 
 @dataclass(eq=False)
@@ -295,6 +298,7 @@ class SessionRunner:
             unobserved=outcome.unobserved,
             settled=outcome.settled,
             earlier_plug_in=self._plug_in_ends != token.plug_ins,
+            rested=outcome.rested,
         )
         self.session, _ = decide(self.session, result, self._now())
         token.result = result
@@ -393,6 +397,7 @@ class SessionRunner:
                 unobserved=outcome is not None and outcome.unobserved,
                 settled=outcome is not None and outcome.settled,
                 earlier_plug_in=self._plug_in_ends != token.plug_ins,
+                rested=outcome is not None and outcome.rested,
             )
             session, _ = decide(session, result, now)
         self.session = session

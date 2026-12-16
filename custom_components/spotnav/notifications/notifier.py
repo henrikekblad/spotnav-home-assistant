@@ -786,11 +786,8 @@ class ChargerNotifier:
         reading = controller.target_reading()
         if reading is None or reading.soc_percent is None:
             return False
-        from ..runtime import charger_data  # the charger's own state-of-charge source
-
-        data = charger_data(self._hass, self._entry_id)
-        soc_reader = None if data is None else data.soc_reader
-        limit = None if soc_reader is None else soc_reader.vehicle_max_percent(plan.vehicle_id)
+        # The car's own limit, or what SpotNav raises it to for a target above it.
+        limit = controller.vehicle_limit_percent(plan.vehicle_id)
         ceiling = 100.0 if limit is None else min(float(limit), 100.0)
         return ceiling < plan.target_soc_percent + 0.5 and reading.soc_percent >= ceiling - 0.5
 

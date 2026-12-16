@@ -76,9 +76,10 @@ def test_a_changed_write_without_a_new_revision_fails_and_update_refuses_it() ->
 
 def test_a_revision_raised_without_refreshing_fails() -> None:
     current = copy.deepcopy(CURRENT)
+    rev = current["deye"]["recipe_rev"]
     current["deye"]["recipe_rev"] += 1
     assert tool.problems(STORED, current) == [
-        f"deye's recipe_rev changed (1 -> 2) without refreshing: run `{tool.UPDATE}`"
+        f"deye's recipe_rev changed ({rev} -> {rev + 1}) without refreshing: run `{tool.UPDATE}`"
     ]
 
 

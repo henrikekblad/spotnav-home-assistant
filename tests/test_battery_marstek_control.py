@@ -1,5 +1,5 @@
 """Marstek's control recipe (`commands.MARSTEK_CONTROL`, `marstek_modbus`) through the executor against a fake Venus E
-that does what the integration's register files and evcc's templates say: the recipe as data, a hold that is only a
+that does what the integration's register files and community templates say: the recipe as data, a hold that is only a
 limit, a force charge whose 42xxx registers act only with RS485 control on, the hand-back's order, a charge that keeps
 the fuse when Home Assistant stops (no dead-man), the check before control in full and in the hardware test's quick
 timing, and the integrations it is not for. Nothing here has run on a device."""
@@ -222,7 +222,7 @@ def test_it_starts_only_in_self_consumption_with_rs485_off_and_never_over_a_forc
         _now, results = run(executor, plant, T0, 2, "hold")
         assert written(results) == []
         assert events(results, "not_started")[0]["reason"] == f"self_managed:operating mode:{mode}"
-    # Someone else's force commands (evcc keeps the work mode at anti_feed meanwhile).
+    # Someone else's force commands (the work mode stays at anti_feed meanwhile).
     executor, plant = _plant()
     plant.states["rs485_control"] = "on"
     executor = Executor(MARSTEK_CONTROL)
@@ -256,7 +256,7 @@ def test_a_charge_that_does_nothing_is_handed_back_and_left_as_found() -> None:
 
 
 def test_a_restore_the_battery_reset_is_written_again() -> None:
-    """evcc #36110: after an outside stop the maximum powers read 800 W until toggled in the app. A limit that does
+    """After an outside stop the maximum powers read 800 W until toggled in the app. A limit that does
     not read back as found is not a hand-back taken."""
     executor, plant = _plant()
     now, _results = run(executor, plant, T0, 6, "hold")

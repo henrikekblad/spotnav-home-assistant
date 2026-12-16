@@ -90,9 +90,8 @@ verdict says it (`SolarVerdict.switch_phases`, `SolarVerdict.start_phases`); car
 A solar start whose surplus carries one phase at the start minimum but not three starts on one phase. On
 three phases at the minimum, a surplus short of three phases at the minimum but carrying one is a reason to
 disarm; when the stop delay has run out the charge switches to one phase instead of stopping. It is the
-stop delay's own timer, never a second one (two timers resetting each other under clouds, evcc #34746), and
-a surplus that does not carry one phase at the minimum stops the charge as without switching (evcc #32991:
-a switch followed by a stop is two interruptions for nothing). On one phase at its maximum
+stop delay's own timer, never a second one (two timers resetting each other under clouds), and
+a surplus that does not carry one phase at the minimum stops the charge as without switching (a switch followed by a stop is two interruptions for nothing). On one phase at its maximum
 (`SolarObservation.one_phase_max_a`), a surplus of `UP_MARGIN` x three phases at the minimum, with room on
 the site for that (`SolarObservation.three_phase_room`), held for `UP_DELAY_S`, switches to three. The band
 between three phases at the minimum and one phase at its maximum plus the margin keeps it from flapping. At
@@ -134,11 +133,11 @@ FALSE_CREDIT_CONFIRM_S: float = 30.0
 FALSE_CREDIT_RAMP_S: float = 60.0
 
 #: A switch from one phase to three needs this share over three phases at the minimum current: arriving at exactly
-#: the minimum would leave the next cloud to switch straight back (evcc's `phaseScaleUpBuffer`).
+#: the minimum would leave the next cloud to switch straight back.
 UP_MARGIN: float = 1.1
-#: ... held this long (seconds) before switching up: longer than evcc's 60 s, since each switch interrupts the charge.
+#: ... held this long (seconds) before switching up: a long hold, since each switch interrupts the charge.
 UP_DELAY_S: float = 600.0
-#: At most this many switches per plug-in: some cars stop resuming after a few interruptions (evcc #34199).
+#: At most this many switches per plug-in: some cars stop resuming after a few interruptions.
 MAX_SWITCHES_PER_SESSION: int = 3
 #: At least this long (seconds) between two switches: well clear of a charger's own pause limits (Peblar: three
 #: pauses in ten minutes), and no back-and-forth under passing clouds.
@@ -201,6 +200,13 @@ SolarReason = Literal[
     # The charger says no car is plugged in (`SolarController.car_absent`): nothing arms or starts, and a charge
     # this controller ran goes off with nothing to stop.
     "no_car",
+    # The sun is handed to the charger's own solar regulation (`SolarConfig.own_regulation`): that mode is selected,
+    # and then left alone while the charger follows the surplus by itself.
+    "own_regulation_start",
+    "own_regulation",
+    # That mode was selected more than once and the charger still reads another (`SolarConfig.own_regulation_retry_s`):
+    # it does not take the mode, as one that wants a PIN or a charge card at the charger before it begins a session.
+    "own_regulation_refused",
 ]
 
 # Why a charge solar ran ended without solar (`SolarController.charge_ended`).
@@ -244,6 +250,15 @@ class SolarConfig:
     # to 5 s in the field case of 2026-10-07). 10 s outlasts that meter noise and is short beside the start
     # delay; a step of two amps or more is made at once.
     step_confirm_s: float = 10.0
+    # The charger follows the surplus by itself (a zappi's Eco+): a start selects that mode as soon as a car may
+    # charge on the sun, with no surplus asked for first, and nothing stops or modulates it for want of surplus.
+    # The charge still ends as any other: the car ends it, the car is unplugged, or the caller stops it.
+    own_regulation: bool = False
+    # A charge found off that mode (a plan window's end left the start option) is put back at most this often. A
+    # charger that does not take the mode is asked less and less often: the wait doubles with each selection it
+    # left unanswered, up to `own_regulation_retry_max_s`.
+    own_regulation_retry_s: float = 120.0
+    own_regulation_retry_max_s: float = 1800.0
 
     def __post_init__(self) -> None:
         start_a = self.min_current_a if self.start_a is None else self.start_a
@@ -290,6 +305,12 @@ class SolarObservation:
     three_phase_room: bool = False
     # A switch is settling: the charge may show nothing for a while, and no new phase decision is made.
     phase_switch_settling: bool = False
+    # Under `SolarConfig.own_regulation`: whether the charger reads its own solar regulation now; `None` when
+    # unreadable, which changes nothing.
+    own_regulation_active: bool | None = None
+    # Under `SolarConfig.own_regulation`: load balancing holds the charge back (its pause, a stop of its on its way,
+    # or a safety stop's gap that still runs). That mode is not selected meanwhile: the regulator gives it back.
+    balancing_holds: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -559,6 +580,10 @@ class SolarController:
         # A one-amp modulation waiting for the surplus to stay past it (`SolarConfig.step_confirm_s`): the
         # current, and since when.
         self._step_pending: tuple[float, float] | None = None
+        # When the charger's own solar regulation was last selected (`SolarConfig.own_regulation`), and how many
+        # selections in a row the charger has left unanswered (it read another mode at each).
+        self._own_start_at: float | None = None
+        self._own_tries = 0
 
     @property
     def config(self) -> SolarConfig:
@@ -642,13 +667,19 @@ class SolarController:
         self._ramp_since = None
         # The switch budget is the plug-in's (`new_plug_in`): a passing reading of no car does not refill it.
         self._up_since = None
+        # A charger that did not take its own solar mode is asked afresh for the next car.
+        self._own_start_at = None
+        self._own_tries = 0
         return self._verdict("hold", None, "no_car")
 
     def new_plug_in(self) -> None:
-        """A new plug-in: the whole phase-switch budget again (module docstring)."""
+        """A new plug-in: the whole phase-switch budget again (module docstring), and a charger that did not take
+        its own solar mode is asked afresh (`SolarConfig.own_regulation_retry_s`)."""
         self._phase_switches = 0
         self._last_switch_at = None
         self._up_since = None
+        self._own_start_at = None
+        self._own_tries = 0
 
     def seed_phase_switches(self, now: float, switches: int, since_last_s: float | None) -> None:
         """Restore the plug-in's phase-switch budget the caller kept (a restart, a rebuilt controller): the switches
@@ -743,6 +774,10 @@ class SolarController:
         diagnostics this observation refreshes."""
         cfg = self._config
         assert cfg.stop_a is not None
+        if cfg.own_regulation:
+            # The charger takes the surplus alone: nothing is stopped for want of it.
+            self._refresh_breakdown(observation)
+            return True
         if self._charger_measurement_missing(observation):
             return False
         available_a = self._refresh_breakdown(observation)
@@ -759,6 +794,8 @@ class SolarController:
         self._credited_start = False
         self._shortfall_since = None
         self._ramp_since = None
+        self._own_start_at = None
+        self._own_tries = 0
 
     def take_over(self, observation: SolarObservation, *, wait_for_reading: bool = False) -> SolarVerdict:
         """Decide at once, on this observation, a charge the charger began by itself (at plug-in, say)
@@ -773,6 +810,11 @@ class SolarController:
         now = observation.now
         cfg = self._config
         assert cfg.start_a is not None
+        if cfg.own_regulation:
+            # The charger takes the surplus alone: the charge is kept, on the charger's own regulation.
+            self._refresh_breakdown(observation)
+            self._on_since = now - cfg.min_on_s
+            return self._own_regulation_start(now)
         available_a = self._refresh_breakdown(observation)
         if available_a is None:
             if wait_for_reading:
@@ -826,6 +868,9 @@ class SolarController:
             assert self._ended is not None
             return self._verdict("hold", None, self._ended)
 
+        if self._config.own_regulation:
+            return self._handle_own_regulation(observation)
+
         if self._charger_measurement_missing(observation):
             return self._handle_charger_measurement_missing(observation)
 
@@ -837,6 +882,65 @@ class SolarController:
         if self._state in ("off", "arming"):
             return self._handle_off_or_arming(observation, available_a)
         return self._handle_on_or_disarming(observation, available_a)
+
+    def _handle_own_regulation(self, observation: SolarObservation) -> SolarVerdict:
+        """The charger follows the surplus by itself (`SolarConfig.own_regulation`): its own mode is selected once
+        `min_off_s` has passed since the last stop, and again when the charger is found off it; nothing else is
+        decided. A charger that does not take the mode is asked again after a wait that doubles each time, and
+        says so meanwhile (`own_regulation_refused`). The surplus is reckoned for the diagnostics and the session's
+        solar share only, so a missing reading changes nothing.
+
+        While load balancing holds the charge back (`SolarObservation.balancing_holds`) the mode is not selected, at
+        a first start no more than at a retry, and no retry is counted: in that mode the charger may draw its whole
+        current (its own boost, a share from the grid), and the start that selects it asks room for the minimum
+        only. The regulator gives the mode back once there is room for all of it."""
+        now = observation.now
+        cfg = self._config
+        self._refresh_breakdown(observation)
+        self._stale_since = None
+        if self._state in ("off", "arming"):
+            self._arming_since = None
+            if observation.balancing_holds or (
+                self._last_stop_at is not None and now - self._last_stop_at < cfg.min_off_s
+            ):
+                self._state = "off"
+                return self._verdict("hold", None, "arming_min_off_wait")
+            self._on_since = now
+            return self._own_regulation_start(now)
+        self._state = "on"
+        self._disarming_since = None
+        if observation.balancing_holds:
+            return self._verdict("hold", None, "own_regulation")
+        if observation.own_regulation_active is not False:
+            if observation.own_regulation_active:
+                self._own_tries = 0
+            return self._verdict("hold", None, "own_regulation")
+        wait_s = min(
+            cfg.own_regulation_retry_s * 2.0 ** max(0, self._own_tries - 1), cfg.own_regulation_retry_max_s
+        )
+        if self._own_start_at is None or now - self._own_start_at >= wait_s:
+            return self._own_regulation_start(now)
+        return self._verdict("hold", None, "own_regulation_refused" if self._own_tries >= 2 else "own_regulation")
+
+    def _own_regulation_start(self, now: float) -> SolarVerdict:
+        """`on`, with the start that selects the charger's own solar regulation: no current of ours, nothing to
+        verify."""
+        self._state = "on"
+        self._arming_since = None
+        self._disarming_since = None
+        self._import_since = None
+        self._last_requested_a = None
+        self._step_pending = None
+        self._verify_until = None
+        self._credited_start = False
+        self._shortfall_since = None
+        self._ramp_since = None
+        self._up_since = None
+        self._own_start_at = now
+        self._own_tries += 1
+        # The ceiling, not the start minimum: where a current is written at a start (or load balancing writes one),
+        # it is the most the charger may take, and the charger regulates below it by itself.
+        return self._verdict("start", max(self._start_request(), self._config.max_current_a), "own_regulation_start")
 
     @staticmethod
     def _charger_measurement_missing(observation: SolarObservation) -> bool:

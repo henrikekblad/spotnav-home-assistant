@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from collections.abc import Sequence
 
 from ..commands import BrandControl, answer_seen, answered
@@ -19,7 +21,7 @@ def role_reads(control: BrandControl, entities: Sequence[EntityFact], battery: E
         found = find_entity(role.match, entities, battery, own_device_only=shared and role.name in written)
         if found is None:
             continue
-        state = answered(role, found.state, found.attributes)
+        state = answered(role, found.state, found.attributes, found.entity_id)
         if role.compose is not None:
             # Read back from more than its own entity (`commands.Role.parts`): no part, no reading.
             parts = tuple(find_entity(match, entities, battery) for match in role.parts)
@@ -27,6 +29,14 @@ def role_reads(control: BrandControl, entities: Sequence[EntityFact], battery: E
         reads[role.name] = RoleRead(
             entity_id=found.entity_id, state=state, found=True,
             enabled=not found.disabled, step=found.step,
+            minimum=_bound(found.attributes.get("min")), maximum=_bound(found.attributes.get("max")),
             device_id=found.device_id, answer_seen=answer_seen(role, found.attributes),
         )
     return reads
+
+
+def _bound(value: object) -> float | None:
+    """A number entity's `min` or `max` attribute as a finite float, `None` when it names none."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        return None
+    return float(value)

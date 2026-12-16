@@ -38,7 +38,7 @@ def test_a_switch_settles_for_settle_s_and_counts_against_the_budget() -> None:
 
 
 def test_a_chargers_own_pause_counts_only_in_the_window_after_a_switch_of_ours() -> None:
-    """go-e waits out its minimum charge pause (`mcpd`, up to 120 s, evcc-io/evcc#36513) after a switch, beyond the
+    """go-e waits out its minimum charge pause (`mcpd`, up to 120 s on some units) after a switch, beyond the
     settle: that pause is the switch's own for `PAUSE_AFTER_SWITCH_S`, never a pause of a charge SpotNav did not
     switch."""
     state = PhaseSwitchState()

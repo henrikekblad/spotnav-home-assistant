@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any
 
 from ...core.clock import fixed_offset, stamp_after_step_back
-from ..commands import WATCHDOG_S, BrandControl, Native
+from ..commands import WATCHDOG_S, BrandControl, Native, battery_volts
 from ..learned import SOURCE_LEARNED
 from ..ledger import Ledger
 from ..monitor import Monitor
@@ -67,6 +67,10 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         self._soc_pct: float | None = None
         self._rated_kw: float | None = None
         self._capacity_kwh: float | None = None
+        #: The battery's highest voltage read now and the inputs that read one (`BrandControl.battery_volts`), for a
+        #: current worked out from a power (`commands.amps_of`); not stored.
+        self._volts: float | None = None
+        self._inputs = 1
         #: The renewed roles read as expired in the running expiry test (`ExecInputs.expiry_probe`), and those that
         #: changed there to anything but the device's documented fallback (`diverged`: another writer); not stored:
         #: a restart ends the test.
@@ -79,6 +83,14 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         #: Since when a hand-back has waited for a first reading of the command role (`BrandControl.command_role`):
         #: nothing is written blind (after a restart the integration may not have polled yet); `_command_unread`.
         self.command_wait_since: datetime | None = None
+        #: That wait was told (once in the log, `claims.COMMAND_WAIT_TELL_S`); not stored.
+        self.command_wait_told = False
+        #: A hand-back that ended with the command role given up was told in the log (`HandBack._tell_command_left`),
+        #: until one ends that left nothing; not stored.
+        self.command_left_told = False
+        #: The running hand-back read the command role as SpotNav's own only by its kind and said so in the change
+        #: log (`Claims._own_in_hand_back`): once a hand-back; not stored.
+        self.own_command_told = False
         #: Since when the running hand-back has waited for a first reading of each role it would write back
         #: (`BrandControl.restore_own_only`, `_restore_unread`), every unread role from the look it was first seen
         #: unread: they wait together, not one after the other; not stored.
@@ -109,6 +121,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         self._absent = frozenset(
             name for name in optional if (read := inputs.reads.get(name)) is None or not read.found
         )
+        self._volts, self._inputs = battery_volts(self.control, inputs.reads)
 
     def found_states(self) -> dict[str, str]:
         """The state found before SpotNav first wrote each role it keeps a snapshot of, by entity id: what the
@@ -173,6 +186,29 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
 
     # --- one look ---
 
+    def _bound_restore_values(self, inputs: ExecInputs) -> None:
+        """Keep each number's value to hand back inside what its entity takes now (`RoleRead.minimum`, `maximum`): a
+        value found outside them (Solis's RC Timeout read 0 on a number of 1-30, SN-8K96) can never be written back,
+        so the hand-back would wait for it forever. The nearest value the number takes is handed back instead, also
+        for a hand-back that already waits."""
+        state = self.state
+        bounded: dict[str, Native] = {}
+        for name, value in state.restore_values.items():
+            if isinstance(value, bool) or not isinstance(value, int | float):
+                continue
+            read = inputs.reads.get(name)
+            if read is None or read.entity_id != state.entities.get(name):
+                continue
+            low, high = read.minimum, read.maximum
+            if low is not None and high is not None and low > high:
+                continue
+            inside = float(value) if low is None else max(float(value), low)
+            inside = inside if high is None else min(inside, high)
+            if inside != value:
+                bounded[name] = inside
+        if bounded:
+            self.state = replace(state, restore_values={**state.restore_values, **bounded})
+
     def step(self, inputs: ExecInputs) -> StepResult:
         # Every wait is counted in real time: the shell's local time would count an hour too much or too little over
         # a change of the local hour (`fixed_offset`). The day and the times logged and stored stay the local ones.
@@ -183,6 +219,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             # The clock stepped back further than the re-arm: the hand-back counts as now, so neither the re-arm nor a
             # block that clears by itself waits for the clock to come back (`core/clock.py`). Kept with the state.
             self.state = replace(self.state, released_at=released)
+        self._bound_restore_values(inputs)
         self._sense(inputs)
         probing = self._probing(inputs)
         if not probing:
@@ -327,7 +364,7 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         house, behind = self._grid_terms(inputs, action, phases)
         self.state = replace(
             self.state, priming=bool(self.state.unsure and self.control.prime), wrote={}, unshown=(), settle={},
-            settle_until=None, settle_misses=0,
+            settle_until=None, settle_misses=0, handed_command={},
         )
         self.state = replace(
             self.state, phase="active", brand=self.control.brand, action=action, rate_kw=rate,

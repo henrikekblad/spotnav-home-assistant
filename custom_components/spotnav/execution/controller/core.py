@@ -43,6 +43,7 @@ from ...core.session import ChargeSession
 from ..ownership_coverage import OwnershipCoverage, STORE_VERSION as COVERAGE_STORE_VERSION, store_key as coverage_key
 from ..session_runner import SessionRunner
 from .const import STORE_VERSION, _CORE_OWNER_ORIGIN
+from .decide.missed_unplug import RegisterFall
 from .plan_record import ChargingPlan
 from .records import _record_view, store_key
 from .results import AutomaticGate
@@ -50,6 +51,7 @@ from .values import ocpp_target_of
 from .balancing import Balancing
 from .car_ended import CarEnded
 from .car_refusal import CarRefusal
+from .limit_raise import LimitRaise
 from .connection import Connection
 from .core_feed import CoreFeed
 from .current import Current
@@ -76,7 +78,7 @@ if TYPE_CHECKING:
 
 
 class ChargingController(
-    Lifecycle, Record, Readings, Observation, Connection, CarEnded, CarRefusal, Install, Windows, Holds, Start, Stop,
+    Lifecycle, Record, Readings, Observation, Connection, CarEnded, CarRefusal, LimitRaise, Install, Windows, Holds, Start, Stop,
     Current, Balancing, Phases, Solar, Retries, Target, TopOff, CoreFeed, Diagnostics,
 ):
     """Control one Home Assistant charger from SpotNav commands.
@@ -96,6 +98,7 @@ class ChargingController(
         end_window_guard: Callable[[], bool] | None = None,
         vehicle_limit_reader: Callable[[str | None], float | None] | None = None,
         charger_power_entity_id: str | None = None,
+        own_power_entity_id: str | None = None,
     ) -> None:
         self.hass = hass
         self.entry_id = entry_id
@@ -105,6 +108,12 @@ class ChargingController(
         # The one hook that tells the hold of a charge that starts by itself outside a window (`self._hold`, below)
         # something else owns the charger.
         self._hold_guard: Callable[[], bool] | None = None
+        # Whether Auto waits for prices still to be published and has no plan yet (`set_price_wait_probe`): a charge
+        # the charger begins by itself then is held as one outside a plan's windows is. `None`: no Auto, no wait.
+        self._price_wait_probe: Callable[[], bool] | None = None
+        # Whether the hold stopped a charge for Auto's wait for prices (no plan then): released by a start when the wait
+        # ends with no plan (`release_price_wait_hold`). In memory only: a restart forgets it, and the hold stays.
+        self._price_wait_held = False
         # The execution boundary every automatic decision asks first (`set_automatic_gate`); `None`
         # (a controller without one) lets every decision act.
         self._automatic_gate: AutomaticGate | None = None
@@ -155,6 +164,10 @@ class ChargingController(
         # A notice told before this start of Home Assistant is looked for once, while the car is still connected
         # (`_restore_car_refuses`); never after an unplug seen here.
         self._car_refuses_restore_pending = True
+        # When the plan's watch last saw the car end the plan's charge by itself, with the plug-in's generation
+        # (`_async_plan_car_ended`): a car stopped at its own limit has it raised only soon after, in that plug-in
+        # (`_limit_raise_charge_runs`). Memory only: after a restart nothing is raised on it.
+        self._plan_car_ended: tuple[int, datetime] | None = None
         # Asks the car's integration for a fresh reading of a car (`set_reading_asker`); answers whether it could.
         self._reading_asker: Callable[[str | None], bool] | None = None
         # The car Auto plans for, for a plan that names none (`set_planned_car`).
@@ -173,6 +186,8 @@ class ChargingController(
         # of this controller's own task, read as the fact `hold_stop_overdue` (`_hold_stop_overdue`).
         self._person_hold_task_running = False
         self._person_hold_task_ended_at: datetime | None = None
+        # Whether the task that ends a boost under a person's Stop runs (`PersonHold._async_end_boost`): one at a time.
+        self._boost_end_task_running = False
         # The stops under a person's Stop (`person_hold.py`): it keeps its state here, above.
         self._person_hold = PersonHold(self)
         # Counts plug-in sessions that ended (an unplug, a first report of no car): a command's failure branch
@@ -211,6 +226,17 @@ class ChargingController(
         # the window it opened, how many retries went out, the appointment of the next, and a generation that a new
         # start or a cancel moves on (a retry decided under an older one sends nothing more). In memory only.
         self._start_retry_since: datetime | None = None
+        # A start sent to a charger that read its stop option, watched for what becomes of it
+        # (`_look_at_stop_exit`), and the refusals seen in a row: a charger that may learn to rest.
+        self._stop_exit_sent_at: datetime | None = None
+        # Whether the control was seen off its stop option since that start (the mode asked for showed).
+        self._stop_exit_left = False
+        self._stop_exit_refusals = 0
+        self._stop_exit_refused_at: datetime | None = None
+        # The starts out of its stop a charger that has learnt to rest took in a row, and whether the one watched
+        # counts as one (`stop_exit.counts_as_taken`: not one sent just after a plug-in).
+        self._stop_exit_taken = 0
+        self._stop_exit_counts = True
         self._start_retry_window_end: datetime | None = None
         self._start_retry_count = 0
         self._start_retry_generation = 0
@@ -262,6 +288,17 @@ class ChargingController(
         self._seen_charging: bool | None = None
         # Whether the last `_stop_locked` sent nothing because a stop of ours still settled.
         self._stop_settled = False
+        # The stop last carried out was a rest in the charger's own solar mode (`_stop_locked`), for its result.
+        self._stop_rested = False
+        # When a stop last ended a boost of the charger's own, at rest in that mode (`_stop_locked`).
+        self._boost_stop_at: datetime | None = None
+        # Whether a boost that began under a person's Stop was ended in this plug-in (`PersonHold._async_end_boost`):
+        # the one ending, so a boost that begins after it is the person's and stays. Until the unplug
+        # (`_connection_changed`). In memory only, as the stops under a person's Stop and their give-up are (the
+        # core's `TRANSIENT_FIELDS`): after a restart a boost seen under the Stop is ended once more. That is the side
+        # the Stop is on; the other, a boost that charges from the grid under a Stop because a record said one was
+        # ended (in a plug-in that may be over, unseen), is not.
+        self._boost_ended_under_stop = False
         # The plan whose end was last left to the car (`async_end_plan_need_met`), so that is said once per plan.
         self._left_to_car: ChargingPlan | None = None
         # A stop command on its way to the charger: the regulator writes no current meanwhile, since on
@@ -324,6 +361,9 @@ class ChargingController(
             None if self.energy_register_entity_id is not None else self.power_entity_id or charger_power_entity_id
         )
         self.energy_from_power: bool = self.energy_power_entity_id is not None
+        # The charger's own power sensor, whatever its energy is counted from: what it is read drawing where the site
+        # reads no current for it (`solar_execution.charger_draw_w`), a measurement only.
+        self.own_power_entity_id: str | None = own_power_entity_id or charger_power_entity_id
         if self.energy_from_power:
             self.energy_register_entity_id = er.async_get(hass).async_get_entity_id(
                 "sensor", DOMAIN, integrated_energy_unique_id(entry_id)
@@ -336,6 +376,7 @@ class ChargingController(
             config,
             ocpp_target=lambda: self.ocpp_target,
             energy_entity_id=self.energy_register_entity_id,
+            delegates_solar=lambda: self.own_solar_regulation,
         )
         # While a person's Stop holds and the charger's own reading says nothing, the car's plug sensor stands in for
         # it (`car_plug_fallback.py`): the controller arms it (`_watch_car_plug`), the adapter reads it.
@@ -346,6 +387,18 @@ class ChargingController(
         self._car_plug_ticks = 0
         # The last connection stated came from the car's plug sensor, and the charger has said nothing since.
         self._plugged_by_car = False
+        # The charger's per-session energy register, at a charger whose profile says it falls back to zero at a plug-in
+        # only (`_arm_session_register`), and its watch: a fall while the charger reads connected is an unplug it never
+        # reported (`decide/missed_unplug.py`). The fall kept until its report has settled, with its timer.
+        self._session_register_entity: str | None = None
+        self._session_register_cancel: Callable[[], None] | None = None
+        self._register_fall: RegisterFall | None = None
+        self._register_fall_cancel: Callable[[], None] | None = None
+        # While such an unplug and the plug-in after it are told (`_tell_missed_unplug`): the signal that gave it away
+        # and the earliest the unplug can have been. The last one told, for the diagnostics. In memory only.
+        self._missed_unplug: str | None = None
+        self._missed_unplug_not_before: datetime | None = None
+        self._last_missed_unplug: dict[str, Any] | None = None
         self.plan: ChargingPlan | None = None
         # How this controller reads a vehicle's state of charge, or `None` when it enforces no
         # target.
@@ -365,6 +418,9 @@ class ChargingController(
         # drawn nothing (in memory: a restart looks afresh), and the top-off's own timers.
         self._top_off_until: datetime | None = None
         self._top_off_idle_since: datetime | None = None
+        # Since when the car has drawn nothing with the charge on, at every report and plan watch (`_observe_car_idle`):
+        # the last window's end leaves on only a car idle `top_off.IDLE_S` in a row. In memory only.
+        self._car_idle_since: datetime | None = None
         self._top_off_cancels: list[Callable[[], None]] = []
         # The one state-change subscription, alive while a plan with a target is (see
         # `_async_reschedule`).
@@ -379,6 +435,9 @@ class ChargingController(
         # The last start or stop command sent to the charge control, and when: a site step is learned only from an
         # edge SpotNav made (`SwitchedCurrent.begin_edge`).
         self._last_switch_command: tuple[str, datetime] | None = None
+        # Whether that command was the sun's start on, or a stop out of, the charger's own solar regulation: the site's
+        # step at such an edge is the surplus the charger took, never its switched current.
+        self._last_switch_own_solar = False
         # Whether the last start (`_start_locked`) was held back by load balancing for want of room below the floor:
         # what that start's result says (`balancing_held`), read where the start returns. Not ownership: an
         # observation of the start itself, so it reads the same whether or not the core keeps load balancing's memory.
@@ -387,6 +446,12 @@ class ChargingController(
         # been said since a start last went out: the regulator's resume backs off on the first, the log on the second.
         self._start_unwritten = False
         self._start_unwritten_told = False
+        # Whether load balancing's stop for an overload was the last command that went out in this plug-in
+        # (`_regulated_stop`): until a start goes out, the charger's own solar mode is selected only with room for its
+        # whole switched current (`_start_command_locked`). Saved (`OVERLOAD_STOPPED_STORE_KEY`), only while it holds:
+        # a restart must not let that mode back with room for the minimum, should a new plan end what load balancing
+        # holds back before its resume.
+        self._overload_stopped = False
         # When a Start this controller accepted was sent to the charge control while the charger
         # has not reported it on yet, else `None`.
         self._start_sent_at: datetime | None = None
@@ -446,6 +511,8 @@ class ChargingController(
         # entry data says true), what the switching of this plug-in has come to (persisted with the record), the timer
         # that gives up a switch the read-back never confirmed, and whether that was said in this plug-in.
         self._phase_switching_config: bool = config.get(CONF_PHASE_SWITCHING) is True
+        # The site's say on the sun handed to the charger's own solar regulation (`set_own_solar_gate`).
+        self._own_solar_gate: Callable[[], bool] | None = None
         self._phases = PhaseSwitchState()
         # The debug bundle's keeper of this charger's plug-ins (`set_debug_day`), `None` until setup gives it.
         self._debug_day: ChargerDay | None = None

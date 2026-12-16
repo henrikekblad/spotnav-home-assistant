@@ -374,7 +374,7 @@ _MIN_PAUSE = {
 
 @pytest.mark.parametrize("platform", list(_MIN_PAUSE))
 async def test_go_e_reports_its_minimum_pause_apart_from_the_switch_itself(hass: HomeAssistant, platform: str) -> None:
-    """After a `psm` switch go-e may wait out its minimum charge pause (`mcpd`, 120 s in evcc-io/evcc#36513): a pause
+    """After a `psm` switch go-e may wait out its minimum charge pause (`mcpd`, 120 s on some units): a pause
     of the charger's own (`pausing`), which the controller counts as a settle only right after its own switch."""
     make, _entity_id, _reads, _expected, _status = CASES[platform]
     adapter = _adapter(hass, make())

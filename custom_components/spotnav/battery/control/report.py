@@ -4,7 +4,7 @@ one carried from the last key that passed), the state and the actions allowed, a
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -26,6 +26,8 @@ class Report:
 
     # `BatteryControl`'s own, which this mixin works on.
     _hw_run: bool
+    # `gate_record.GateRecord`'s, on the same `BatteryControl`.
+    closed_actions: Callable[[], frozenset[str]]
 
     # ---- the gate
 
@@ -230,25 +232,34 @@ class Report:
         options = options or self.options()
         if self.state(options) != "on":
             return frozenset()
+        needs_charge, needs_sale = self._export_needs()
         return self._supported(gate.allowed_actions(
-            self.control_report(), options, export_needs_charge=self._export_needs_charge()
+            self.control_report(), options, export_needs_charge=needs_charge, export_needs_sale=needs_sale,
         ))
 
     def _supported(self, actions: frozenset[str]) -> frozenset[str]:
         """The actions the plant's recipe has (a limits-only recipe has no grid charge or sale): a report never allows
-        what the executor would refuse."""
+        what the executor would refuse; nor a kind of command a revision added that no person's hardware test here
+        has shown yet (`GateRecord.closed_actions`)."""
         control = control_for(self.facts.control_brand)
-        return frozenset() if control is None else frozenset(action for action in actions if control.supports(action))
+        if control is None:
+            return frozenset()
+        closed = self.closed_actions()
+        return frozenset(action for action in actions if control.supports(action) and action not in closed)
 
     def _supported_modes(self) -> frozenset[str] | None:
         """The battery modes the plant's recipe has an action for (`verify.supported_modes`), `None` without one."""
         control = control_for(self.facts.control_brand)
         return None if control is None else supported_modes(control)
 
-    def _export_needs_charge(self) -> bool:
-        """Whether this brand's discharge to the grid needs the charge step passed (`gate.allowed_actions`)."""
+    def _export_needs(self) -> tuple[bool, bool]:
+        """What this brand's discharge to the grid needs passed besides the house step (`gate.allowed_actions`): the
+        charge step (a signed target, `BrandControl.export_signed_by_charge`), and its own sale step in its place
+        (`BrandControl.sale_step`)."""
         control = control_for(self.facts.control_brand)
-        return control is not None and control.export_signed_by_charge()
+        if control is None:
+            return False, False
+        return control.export_signed_by_charge(), control.sale_step
 
     def _require(self, ok: bool, what: str) -> None:
         if not ok:

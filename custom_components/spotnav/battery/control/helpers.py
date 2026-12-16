@@ -37,7 +37,7 @@ def _state_of(control: BrandControl, name: str, state: State | None) -> str | No
     if role.compose is not None:
         # Read back from its parts too (`commands.Role.parts`), which only the registry lookup finds: no evidence.
         return None
-    return answered(role, state.state, state.attributes)
+    return answered(role, state.state, state.attributes, state.entity_id)
 
 
 def _answer_seen(control: BrandControl, name: str, state: State | None) -> bool:

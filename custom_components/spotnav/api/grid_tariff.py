@@ -96,6 +96,12 @@ stored one (all off equals none stored) writes nothing and
 leaves the write counter. Refusals: `invalid_fiscal` (the body, with the field that is wrong), `revision_conflict`
 (the entry was written since), `spotnav_no_price_entry` (the charger prices with its own settings; the block is
 absent then), and the charger lookup's codes.
+* `demand.plans` (additive; an app reads it after opting in with `demand_plans`): what the plans do with the
+  demand charge, `{state, reason, acts_from, keep_under_kw}` or `null` where the site cannot measure. `state` is
+  `acting` (the plans keep the month's peaks low: `site/demand_ceiling.py`) or `shadow`, with `reason` `no_ceiling`
+  (nothing priced now), `top_one` (a part bills one peak a month: shown only in 3.1), `new_price` (priced less than 14
+  days ago, `acts_from` the day it acts) or `learning` (fewer than 14 days measured). `keep_under_kw` is aligned with
+  `components`: the level each part's counted hours are kept under this month, `null` where it is not priced now.
 """
 
 from __future__ import annotations
@@ -195,6 +201,8 @@ class CapturedDemand:
     level_count: Any = None
     level_counts_now: bool = False
     level_next_start: datetime | None = None
+    #: What the plans do with the demand charge (`demand_plans`), `None` where the site cannot measure.
+    plans: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -334,16 +342,44 @@ def capture_site_demand(
         except Exception:  # noqa: BLE001 - a figure shown only
             _LOGGER.debug("capture_site_demand: the power level could not be counted", exc_info=True)
             count = None
+    plans = None
+    if controller is not None:
+        try:
+            plans = demand_plans(controller.demand_ceiling, components)
+        except Exception:  # noqa: BLE001 - shown only
+            _LOGGER.debug("capture_site_demand: the plans' figures could not be read", exc_info=True)
     return CapturedDemand(
         available=True,
         reason=None,
         snapshot=snapshot,
+        plans=plans,
         import_target_kw=target,
         effective_target_kw=effective,
         level_count=count,
         level_counts_now=counts_now,
         level_next_start=next_start,
     )
+
+
+def demand_plans(ceiling: Any, components: tuple[DemandComponent, ...]) -> dict[str, Any]:
+    """The block's `demand.plans` (see the module): whether the plans keep the month's peaks low (`acting`) or only
+    show what they would do (`shadow`, with why), from when they will, and per component the level they keep its
+    counted hours under this month (`None` where it is not priced now)."""
+    state = getattr(ceiling, "state", None)
+    # The site's parts are the entry's, in order (with the installation's holidays in their windows).
+    parts = () if state is None or len(state.parts) != len(components) else state.parts
+    keep: list[float | None] = []
+    for index in range(len(components)):
+        part = parts[index] if parts else None
+        threshold = None if part is None or part.marginal <= 0 else part.threshold_kw
+        keep.append(None if threshold is None else _kw(threshold))
+    acts_from = ceiling.acts_from()
+    return {
+        "state": "acting" if ceiling.acting else "shadow",
+        "reason": None if ceiling.acting else ceiling.acting_reason,
+        "acts_from": None if acts_from is None else acts_from.isoformat(),
+        "keep_under_kw": keep,
+    }
 
 
 def demand_needs_grid_power(captured: CapturedGridTariff | None) -> bool:
@@ -424,6 +460,7 @@ def serialize_demand(captured: CapturedGridTariff) -> dict[str, Any]:
         "effective_target_kw": _kw(demand.effective_target_kw),
         POWER_LEVEL: None if tariff.power_level is None else tariff.power_level.as_dict(),
         "level_count": _level_count(demand) if tariff.power_level is not None else None,
+        DEMAND_PLANS: demand.plans,
     }
 
 
@@ -439,6 +476,21 @@ def _level_count(demand: CapturedDemand) -> dict[str, Any] | None:
         "counts_now": demand.level_counts_now,
         "next_counted_start": None if demand.level_next_start is None else demand.level_next_start.isoformat(),
     }
+
+
+#: The `reads` name an app opts in to the plans' figures with (`demand.plans`), and the key.
+READS_DEMAND_PLANS: Final = "demand_plans"
+DEMAND_PLANS: Final = "plans"
+
+
+def without_demand_plans(block: Any) -> Any:
+    """A `grid_tariff` block without `demand.plans`, for an app before it."""
+    if not isinstance(block, dict):
+        return block
+    demand = block.get("demand")
+    if not isinstance(demand, dict) or DEMAND_PLANS not in demand:
+        return block
+    return {**block, "demand": {key: value for key, value in demand.items() if key != DEMAND_PLANS}}
 
 
 #: The `reads` name an app opts in to the power level with (`demand.power_level`, `demand.level_count`).

@@ -205,8 +205,12 @@ def combine_power_pair(
     `negative` is the export half of an import/export pair (both entities >= 0, as DSMR, SMA and
     the Nordic HAN readers report), `None` for a single signed entity. Both halves must be usable:
     a missing or invalid half makes the result missing or invalid, never a silent zero, and the
-    result is as old as its older half. `invert` is for export-positive meters (Huawei, SolarEdge
-    Modbus, GoodWe ...) and for a battery reporting discharge as positive.
+    result is as old as its older half, except a half at 0 while the other is above 0: on one meter
+    the other direction is 0 while one flows, and a half sitting at 0 for hours that is not reported
+    again (a P1 meter's export at night) says nothing of the reading's age, so the flowing half's age
+    stands. With nothing flowing either way the older half still counts. `invert` is for
+    export-positive meters (Huawei, SolarEdge Modbus, GoodWe ...) and for a battery reporting
+    discharge as positive.
     """
     halves = [positive] if negative is None else [positive, negative]
     problem = None
@@ -217,8 +221,13 @@ def combine_power_pair(
             problem = "missing"
         elif half.value is None and problem is None:
             problem = "missing"
-    ages = [half.age_s for half in halves]
-    report_ages = [half.report_age_s for half in halves]
+    aged = halves
+    if problem is None and negative is not None:
+        flowing = [half for half in halves if (half.value or 0.0) > 0.0]
+        if len(flowing) == 1 and all(half.value == 0.0 for half in halves if half is not flowing[0]):
+            aged = flowing
+    ages = [half.age_s for half in aged]
+    report_ages = [half.report_age_s for half in aged]
     age_s = None if any(a is None for a in ages) else max(ages)
     report_age_s = None if any(a is None for a in report_ages) else max(report_ages)
     if problem is not None:

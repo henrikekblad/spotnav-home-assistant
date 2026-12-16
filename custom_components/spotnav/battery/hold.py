@@ -1,4 +1,4 @@
-"""Hold the house battery while the car charges from the grid (evcc's "discharge lock"), decided in shadow.
+"""Hold the house battery while the car charges from the grid (a "discharge lock"), decided in shadow.
 
 This part decides **when** the battery should be held; **what** a hold writes, and how it is handed back, is the
 executor's action `hold` (`executor/`, `commands.py`), the one write path a later opt-in will use. Until wave 7
@@ -10,13 +10,12 @@ logs exactly the writes, refusals and hand-back the executor would make. A futur
 into the executor's action (`requested_action`) instead of writing anything itself. A brand without an executor
 control (GoodWe, Enphase) can no longer be held, even in shadow.
 
-The rules follow `plans/research_integrations/battery_control_2026-10-03.md` §3.2 and Predbat's field lessons
-(`predbat_lowhanging_2026-11-13.md` item 2):
+The rules follow `plans/research_integrations/battery_control_2026-10-03.md` §3.2 and field lessons:
 
 * Preconditions (the part's own): a SpotNav charger charges from the grid and the battery measurably discharges into
   it, the battery is free (its plain self-consumption: one that runs its own optimiser, a schedule or another planner
   is left alone) and its reading is fresh. A battery that charges (from the grid or the sun) is not held: it is not
-  feeding the car, and a discharge cap can stop some inverters grid-charging (Predbat #5419, #3899).
+  feeding the car, and a discharge cap can stop some inverters grid-charging.
 * Preconditions (the executor's, via the preview): every control role found and enabled, the brand's own mode rules,
   on the grid, SpotNav's measurement healthy, the fuse keeps `HEADROOM_MARGIN_A` once the battery stops covering the
   car, the day's write cap (`executor.DAILY_WRITE_CAP`, counted from the previewed writes).

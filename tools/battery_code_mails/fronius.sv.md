@@ -19,10 +19,12 @@ Tack för att du vill testa SpotNavs styrning av ditt Fronius-batteri. Så här 
   Home Assistant har stannat.
 - Inget annat (evcc, ett skript, en automation) sätter batterigränserna: SpotNav startar inte medan någon av de två
   gränsomkopplarna är på.
+- Om nätbolaget begränsar din export (Dynamic power reduction i webbgränssnittet): i DNO Editor ska Dynamic power
+  reduction och IO control ligga över Modbus control. Berätta gärna vilken ordning din har, och om en gräns är satt.
 
 **Hårdvarutestet.** I SpotNav-kortet: Inställningar → Support → Hårdvarutest, tryck sedan på Start. Det är allt: du
 behöver inte göra eller titta på något mer. Testet väntar själv på ett lämpligt tillfälle (huset drar mer än solen
-ger, batteriet ligger mellan sina gränser, ingen bil laddar) och körs bara dagtid, 08–21. Det tar ungefär tio
+ger, batteriet ligger mellan sina gränser, ingen bil laddar) och körs bara dagtid, 08–21. Det tar ungefär femton
 minuter. Medan det pågår får dina telefoner med SpotNavs aviseringar ett meddelande med knappen "Stoppa testet".
 
 Vad det gör, och bara om båda gränsomkopplarna är av när det börjar:
@@ -34,7 +36,11 @@ Vad det gör, och bara om båda gränsomkopplarna är av när det börjar:
    båda omkopplarna på.
 3. Täcka huset: Battery charge power limit till 0 % och Battery charge power limiting på, urladdningsgränsen av;
    batteriet täcker huset och lagrar inget.
-4. Lämna tillbaka: båda gränsomkopplarna av, båda gränserna tillbaka till sina värden.
+4. En liten försäljning: Battery charge power limit under 0 (en tvångsurladdning på ungefär 1 kW, mindre om
+   exportsidan kräver det) och Battery discharge power limit på samma andel som tak, båda omkopplarna på; sedan
+   laddgränsens omkopplare av. Kontrolleras på samma sätt som laddningen, och underkänns om batteriet ger ut mycket
+   mer än det ombads.
+5. Lämna tillbaka: båda gränsomkopplarna av, båda gränserna tillbaka till sina värden.
 
 Testet avbryts direkt och lämnar tillbaka om en skrivning inte läses tillbaka, om batteriet inte gör som det blir
 tillsagt eller om en fas närmar sig huvudsäkringen. Resultatet skickas till mig av sig självt när testet är klart, så
@@ -68,10 +74,13 @@ Sedan kan du slå på styrningen i avsnittet Hembatteri ("Batteristyrning").
 
 Vad styrningen gör på din Fronius: en hållning sätter batteriets urladdningsgräns till 0 %, en nätladdning sätter den
 under 0 (en tvångsladdning med laddeffekten) med laddgränsen på samma andel som tak, att täcka huset utan att lagra
-sätter laddgränsen till 0 %. Varje återlämning slår av båda omkopplarna och sätter tillbaka gränserna.
-SpotNav ändrar aldrig nätladdningen eller den lägsta reserven, och säljer ännu inte från batteriet. Växelriktaren
-behåller en gräns tills den ändras, eller, med integrationens återgångsinställning på, tills ungefär en timme efter
-att Home Assistant har stannat, så SpotNav begränsar varje nätladdning för fallet att Home Assistant stannar.
+sätter laddgränsen till 0 %, och en försäljning (bara i ett läge som säljer) sätter laddgränsen under 0 (en
+tvångsurladdning med effekten) med urladdningsgränsen på samma andel som tak. Varje återlämning slår av båda
+omkopplarna och sätter tillbaka gränserna. SpotNav ändrar aldrig nätladdningen eller den lägsta reserven.
+Växelriktaren behåller en gräns tills den ändras, eller, med integrationens återgångsinställning på, tills ungefär en
+timme efter att Home Assistant har stannat, så SpotNav begränsar varje nätladdning för fallet att Home Assistant
+stannar. En försäljning som blir stående så fortsätter tills batteriet når sin lägsta reserv (eller den timmen): den
+ökar aldrig importen, men säljer till det pris timmarna råkar ha.
 
 Efter en uppdatering av firmware eller integration kontrollerar SpotNav batteriet själv; ingen ny kod behövs. Går
 den kontrollen inte igenom ber kortet om hårdvarutestet igen.

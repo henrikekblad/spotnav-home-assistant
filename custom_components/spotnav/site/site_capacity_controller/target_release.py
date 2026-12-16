@@ -105,9 +105,10 @@ class TargetRelease(_Host):
 
     @staticmethod
     async def async_remove_released(hass: HomeAssistant, entry_id: str) -> None:
-        """The site is gone for good: forget what was set aside, and the grid sign's tally."""
+        """The site is gone for good: forget what was set aside, the grid sign's tally and the main fuse notice."""
         await Store(hass, 1, f"{DOMAIN}.import_target_release.{entry_id}").async_remove()
         await Store(hass, 1, f"{DOMAIN}.grid_sign.{entry_id}").async_remove()
+        await Store(hass, 1, f"{DOMAIN}.fuse_exceeded.{entry_id}").async_remove()
 
     def _release_end(self, charger_entry_id: str, departure: str, now: datetime) -> str | None:
         """Whether a set-aside until `departure` has ended: the departure passed, the car was unplugged, or the plan

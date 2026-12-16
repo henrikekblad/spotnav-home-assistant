@@ -50,6 +50,7 @@ from ..const import (
     CURRENT_CONTROL_CHANGE_CONFIGURATION,
     CURRENT_CONTROL_EASEE,
     CURRENT_CONTROL_NUMBER,
+    CURRENT_CONTROL_POWER,
     MEASUREMENT_MODE_DIRECT,
     MODE_DETECTED,
     MODE_OCPP,
@@ -189,13 +190,23 @@ class SpotNavChargingOptionsFlow(config_entries.OptionsFlow):
                 for kind, applies in (
                     (CURRENT_CONTROL_NUMBER, profile is not None and bool(profile.current_keys)),
                     (CURRENT_CONTROL_EASEE, profile is not None and profile.easee_current),
+                    # A DC charger is given a power: its kW number is the control (`chargers/sigenergy.py`).
+                    (CURRENT_CONTROL_POWER, profile is not None and bool(profile.power_keys)),
                 )
                 if applies
             )
             if kinds:
                 schema_fields[current_control_field] = current_control_selector(self.hass, kinds)
+        # Whether the form carries the choice: one without it keeps the stored control, so saving other fields
+        # never turns the current control off.
+        offers_control = current_control_field in schema_fields
         schema = vol.Schema(schema_fields)
         if user_input is not None:
+            control = (
+                user_input.get(CONF_CURRENT_CONTROL) or ""
+                if offers_control
+                else self._entry.data.get(CONF_CURRENT_CONTROL) or ""
+            )
             # Exclude this entry itself so re-saving its own entities never conflicts with itself.
             errors = validate_charger_entities(
                 self.hass,
@@ -216,7 +227,7 @@ class SpotNavChargingOptionsFlow(config_entries.OptionsFlow):
                 )
                 if path is None:
                     errors = {CONF_CHARGE_CONTROL: "control_path_unknown"}
-                elif (user_input.get(CONF_CURRENT_CONTROL) or "") == CURRENT_CONTROL_NUMBER and not user_input.get(
+                elif control in (CURRENT_CONTROL_NUMBER, CURRENT_CONTROL_POWER) and not user_input.get(
                     CONF_CURRENT_LIMIT
                 ):
                     errors = {CONF_CURRENT_CONTROL: "current_limit_required"}
@@ -225,7 +236,7 @@ class SpotNavChargingOptionsFlow(config_entries.OptionsFlow):
                     **self._entry.data,
                     CONF_CHARGE_CONTROL: user_input[CONF_CHARGE_CONTROL],
                     CONF_CURRENT_LIMIT: user_input.get(CONF_CURRENT_LIMIT) or "",
-                    CONF_CURRENT_CONTROL: user_input.get(CONF_CURRENT_CONTROL) or "",
+                    CONF_CURRENT_CONTROL: control,
                     CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY) or "",
                 }
                 if updated_data[CONF_CURRENT_LIMIT] or updated_data[CONF_CURRENT_CONTROL]:

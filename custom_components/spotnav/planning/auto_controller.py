@@ -65,6 +65,7 @@ from ..vehicles.soc_estimate import (
 from ..const import GUEST_VEHICLE_ID
 from ..vehicles.guest import is_guest
 from ..vehicles.vehicle_discovery import resolve_target_vehicle
+from ..vehicles.vehicle_limit_raise import ceiling_for
 from ..vehicles.vehicle_properties import resolved_vehicle_id, stored_properties
 from ..execution.min_soc_floor import effective_floor, known_soc
 from ..execution import catch_up as catch_up_rules
@@ -511,11 +512,12 @@ def live_vehicle_facts(
         # Planned without a level: the first one that arrives plans again (`SocReader.await_reading`).
         soc_source.await_reading(stored_vehicle_id or None)
     last_known = soc_source.last_known(vehicle_id)
+    max_percent = soc_source.vehicle_max_percent(vehicle_id)
     return LiveVehicleFacts(
         vehicle_id=vehicle_id or "",
         soc_percent=None if reading is None else reading.soc_percent,
         reported_capacity_kwh=soc_source.capacity_kwh(vehicle_id),
-        max_percent=soc_source.vehicle_max_percent(vehicle_id),
+        max_percent=max_percent,
         soc_source=None if reading is None else reading.source,
         soc_age_s=None if reading is None else reading.age_s,
         soc_estimated=bool(reading is not None and reading.estimated),
@@ -575,6 +577,9 @@ class _EnergyResolution:
     soc_basis: str | None = None
     soc_basis_percent: float | None = None
     soc_basis_read_at: datetime | None = None
+    #: A target above `TAPER_PERCENT` on a known level: the part of the need above it (wall kWh), which the plan
+    #: counts at `planner.TAPER_POWER_SHARE` of the power (`PlanRequest.taper_kwh`). `0.0` otherwise.
+    taper_kwh: float = 0.0
 
 
 def _departure_fields(settings: AutoSettings) -> tuple[Any, ...]:
@@ -846,6 +851,11 @@ class AutoPlannerController:
         self._demand_logged: tuple[Any, ...] | None = None
         # When the shadow was last made, from which plan in force and which ceiling (`_plan_demand_shadow`).
         self._demand_made: tuple[datetime, tuple[Any, ...], tuple[Any, ...]] | None = None
+        # The plan in force was made under the site's soft level (`_plan_under_soft_level`): the site's live hold may
+        # then hold this car for it (`ImportTargetHold._car_plan_counts_on_soft`).
+        self.planned_under_soft = False
+        # A failure of that plan was told at WARNING once for this charger; later ones at DEBUG.
+        self._soft_level_warned = False
 
         self._listeners: list[Callable[[AutoSnapshot], None]] = []
         self._unsubscribe: Callable[[], None] | None = None
@@ -1760,6 +1770,8 @@ class AutoPlannerController:
             voltage_between_phases_v=voltage_between_phases_v(self._hass, self._entry_id),
             power_cap_kw=self._plan_power_cap_kw(settings),
             power_cap_kw_by_hour=self._plan_power_caps_by_hour(settings),
+            # Under hybrid the grid's part may be less than the need: its end is counted as slow, on the safe side.
+            taper_kwh=min(resolved.taper_kwh, energy_kwh),
             # A guest car with no departure is charged within `GUEST_WITHIN`, not the whole horizon.
             window_end=(
                 calculated_at + GUEST_WITHIN if is_guest(settings) and not settings.departure_enabled else None
@@ -1803,6 +1815,7 @@ class AutoPlannerController:
             )
         if not preview:
             self._last_failure = None
+        result, under_facts = await self._plan_under_soft_level(plan_request, result, preview=preview)
 
         if not result.has_plan:
             return self._fresh_snapshot(
@@ -1833,7 +1846,10 @@ class AutoPlannerController:
             self._publish(failed, force=True)
             return failed
         if not preview:
-            await self._plan_demand_shadow(plan_request, result)
+            if under_facts is None:
+                await self._plan_demand_shadow(plan_request, result)
+            else:
+                self._demand_shadow = under_facts
         return snapshot
 
     async def _catch_up_snapshot(
@@ -1977,7 +1993,7 @@ class AutoPlannerController:
             facts.soc_percent,
             estimated=facts.soc_estimated,
             target_soc_percent=record.target_percent,
-            vehicle_max_percent=facts.max_percent,
+            vehicle_max_percent=self._target_ceiling(facts, record.target_percent),
         )
 
     def _catch_up_reached(
@@ -2018,6 +2034,62 @@ class AutoPlannerController:
         finally:
             self._catch_up_ending = False
 
+    async def _plan_under_soft_level(
+        self, request: PlanRequest, result: PlanResult, *, preview: bool
+    ) -> tuple[PlanResult, dict[str, Any] | None]:
+        """Where the site's don't add acts (`SiteDemandCeiling.acting`), the plan in force is the car's plan under the
+        soft level (`car_demand.plan_under_ceiling`, plan power_tariff_3_1_design §5 item 4): per hour the room under
+        S_h less the house's expected load and the other cars' plans, the least raise of the ceiling where it would
+        miss its departure. The unpriced plan becomes the shadow (`_demand_shadow`, `in_force` its figures). `(result,
+        None)` as it was where don't add does not act, no hour is priced, or the plan fails; never raises."""
+        if not preview:
+            self.planned_under_soft = False
+        if not result.has_plan or result.unpriced:
+            return result, None
+        try:
+            planned, facts = await self._plan_under_soft_level_unguarded(request, result, preview=preview)
+        except Exception:  # noqa: BLE001 - the plan without the ceiling stands
+            if not self._soft_level_warned:
+                self._soft_level_warned = True
+                _LOGGER.warning(
+                    "SpotNav charger %s: the car's plan under the soft level failed; the plan without the demand"
+                    " charge stands", self._entry_id, exc_info=True,
+                )
+            else:
+                _LOGGER.debug("SpotNav car plan under the soft level failed", exc_info=True)
+            if not preview:
+                self.planned_under_soft = False
+            return result, None
+        return planned, facts
+
+    async def _plan_under_soft_level_unguarded(
+        self, request: PlanRequest, result: PlanResult, *, preview: bool
+    ) -> tuple[PlanResult, dict[str, Any] | None]:
+        """`_plan_under_soft_level` without its guard: may raise."""
+        site = site_controller_for_charger(self._hass, self._entry_id)
+        ceiling = None if site is None else getattr(site, "demand_ceiling", None)
+        if site is None or ceiling is None or not getattr(ceiling, "acting", False):
+            return result, None
+        inputs = ceiling.car_inputs(self._entry_id, request.now)
+        if inputs is None:
+            return result, None
+        under = await self._hass.async_add_executor_job(
+            plan_under_ceiling, request, inputs, site.plan_minimum_kw(self._entry_id)
+        )
+        if under is None or not under.result.has_plan or under.result.per_hour_caps_dropped:
+            return result, None
+        if under.result.short_of_deadline and not result.short_of_deadline:
+            # Never a plan that misses a departure the plan without the ceiling meets.
+            return result, None
+        facts = {**shadow_facts(under, result, inputs), "made_at": request.now.isoformat(), "acting": True}
+        if not preview:
+            key = (tuple(map(tuple, facts["periods"])), facts["raise_kw"], facts["demand_cost"], "acting")
+            if key != self._demand_logged:
+                self._demand_logged = key
+                site._log_target(self._entry_id, "demand_car", **facts)  # noqa: SLF001 - the site's own debug log
+            self.planned_under_soft = True
+        return under.result, facts
+
     async def _plan_demand_shadow(self, request: PlanRequest, result: PlanResult) -> None:
         """Plan the car once more under the site's soft demand ceiling, in shadow (`car_demand.py`, plan
         v3_power_tariff step 6): kept for the diagnostics and written to the site's change log when it changes. The
@@ -2028,7 +2100,7 @@ class AutoPlannerController:
         `DEMAND_SHADOW_MAX_AGE`."""
         site = site_controller_for_charger(self._hass, self._entry_id)
         ceiling = None if site is None else getattr(site, "demand_ceiling", None)
-        if ceiling is None:
+        if site is None or ceiling is None:
             self._demand_shadow = self._demand_made = None
             return
         plan_key = (result.periods, result.delivered_kwh, request.departure, request.departure_date)
@@ -2133,7 +2205,7 @@ class AutoPlannerController:
         decision = price_wait.decide(
             now=calculated_at,
             deadline=gap.deadline,
-            need_kwh=request.requested_kwh,
+            need_kwh=request.full_power_kwh,
             max_charge_kw=max_kw,
             known=tuple(
                 price_wait.KnownInterval(
@@ -2160,7 +2232,7 @@ class AutoPlannerController:
             return (refusal, facts, ("waiting_for_publication", "publication_pending"))
         if decision.action == "buy_now":
             bought = await self._plan_in_executor(
-                replace(request, requested_kwh=decision.must_buy_kwh, window_end=decision.window_end)
+                replace(request.first_part(decision.must_buy_kwh), window_end=decision.window_end)
             )
             if bought.has_plan:
                 return (bought, facts, None)
@@ -2214,7 +2286,7 @@ class AutoPlannerController:
         waited = price_wait.decide(
             now=calculated_at,
             deadline=gap.deadline,
-            need_kwh=request.requested_kwh,
+            need_kwh=request.full_power_kwh,
             max_charge_kw=request.planned_kw,
             known=tuple(
                 price_wait.KnownInterval(
@@ -2240,7 +2312,7 @@ class AutoPlannerController:
         if waited.action == "wait":
             return (refusal, facts, ("waiting_for_publication", "waiting_for_history"))
         bought = await self._plan_in_executor(
-            replace(request, requested_kwh=waited.must_buy_kwh, window_end=waited.window_end)
+            replace(request.first_part(waited.must_buy_kwh), window_end=waited.window_end)
         )
         if bought.has_plan:
             return (bought, facts, None)
@@ -3150,7 +3222,7 @@ class AutoPlannerController:
             soc_percent=planned_from,
             capacity_kwh=capacity,
             target_percent=settings.target.target_percent,
-            vehicle_max_percent=None if facts is None else facts.max_percent,
+            vehicle_max_percent=None if facts is None else self._target_ceiling(facts, settings.target.target_percent),
         )
         if reason == "unknown_capacity":
             return self._fresh_snapshot(
@@ -3174,8 +3246,22 @@ class AutoPlannerController:
             if waiting is not None:
                 return waiting
         kwh = wall_kwh if wall_kwh is not None else settings.requested_kwh
+        taper_kwh = 0.0
+        if wall_kwh is not None and (basis is None or basis[0] != SOC_BASIS_FULL_CHARGE):
+            # The part above where a car slows down by itself, on the same count as the need: only on a level
+            # that was read (a full charge from empty is no level).
+            taper_reason, above = target_need(
+                learned,
+                soc_percent=max(planned_from, TAPER_PERCENT),
+                capacity_kwh=capacity,
+                target_percent=settings.target.target_percent,
+                vehicle_max_percent=self._target_ceiling(facts, settings.target.target_percent),
+            )
+            if taper_reason == "ok" and above is not None:
+                taper_kwh = min(above, kwh)
         # Always trustworthy: live state of charge already reflects everything delivered.
         return _EnergyResolution(
+            taper_kwh=taper_kwh,
             kwh=kwh, delivered_energy_trustworthy=True, soc_percent=live_soc, capacity_kwh=capacity,
             kwh_per_percent=learned.kwh_per_percent_for(capacity), learned_capacity_kwh=learned_capacity,
             soc_basis=None if basis is None else basis[0],
@@ -3295,7 +3381,7 @@ class AutoPlannerController:
                 facts.soc_percent,
                 estimated=facts.soc_estimated,
                 target_soc_percent=settings.target.target_percent,
-                vehicle_max_percent=facts.max_percent,
+                vehicle_max_percent=self._target_ceiling(facts, settings.target.target_percent),
             ),
             car_awaits_level=controller.car_ended_waits_for(
                 target_percent=settings.target.target_percent, vehicle_id=vehicle_id
@@ -3585,7 +3671,7 @@ class AutoPlannerController:
             level = None if facts is None else facts.soc_percent
             if target is not None and level is not None and facts is not None:
                 met = car_ended_full_percent(
-                    level, estimated=facts.soc_estimated, target_soc_percent=target, vehicle_max_percent=facts.max_percent
+                    level, estimated=facts.soc_estimated, target_soc_percent=target, vehicle_max_percent=self._target_ceiling(facts, target)
                 )
             requested = short = max(0.0, snapshot.proposal.requested_kwh if snapshot.proposal is not None else 0.0)
         elif planned:
@@ -3674,6 +3760,13 @@ class AutoPlannerController:
             facts.soc_percent, estimated=facts.soc_estimated, target_soc_percent=None,
             vehicle_max_percent=facts.max_percent,
         )
+
+    def _target_ceiling(self, facts: LiveVehicleFacts, target_percent: float | None) -> float | None:
+        """The limit `target_percent` is planned to: the car's own, or, for a target above it, the target while the
+        charger can still raise the car's limit to it in this plug-in (`ChargingController.limit_raise_max`)."""
+        controller = None if self._executor is None else self._executor.controller
+        raise_max = None if controller is None else controller.limit_raise_max(facts.vehicle_id or None)
+        return ceiling_for(facts.max_percent, target_percent, raise_max)
 
     def _cancel_departure(self) -> None:
         if self._departure_cancel is not None:

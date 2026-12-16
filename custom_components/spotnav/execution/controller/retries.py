@@ -576,7 +576,7 @@ class _StartRetryView:
 
     @property
     def control_on(self) -> bool:
-        return self._controller._control_on
+        return self._controller._plan_start_in_effect
 
     @property
     def ready(self) -> bool:

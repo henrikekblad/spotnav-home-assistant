@@ -46,6 +46,7 @@ from .site.regulator import rate_limit_margin_a, rate_limit_margin_active, Regul
 from .site.site_capacity import ChargerAllocation, site_activity, SiteCapacityResult
 from .vehicles.capability import SiteCapabilitySnapshot
 from .vehicles.vehicle_charge_start import charge_start_diagnostics
+from .vehicles.vehicle_limit_raise import limit_raise_diagnostics
 from .vehicles.vehicle_wake import wake_diagnostics
 
 
@@ -218,6 +219,10 @@ def _charger_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, A
         # which plug-in and its result, the plug-in whose "the car takes no current" notice was told, and the car's
         # charge switch now (null: none, or unavailable).
         "vehicle_charge_start": charge_start_diagnostics(hass),
+        # Each car's last raise of its own charge limit to a target above it (`vehicles/vehicle_limit_raise.py`): the
+        # limit replaced, the value written, when, at which charger and plug-in, its result, whether it was let go and
+        # how it was put back, with whether the car's limit can be written now.
+        "vehicle_limit_raise": limit_raise_diagnostics(hass),
         # The state of charge's kept anchor and what the last reading's age was measured from: the car's own report
         # time, the state's `last_updated`, or the anchor's (a value Home Assistant only set again).
         "soc": _soc(hass, entry.entry_id),
@@ -279,6 +284,9 @@ def _charger_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, A
             # The car's plug sensor standing in for a charger that cannot tell under a person's Stop
             # (`execution/car_plug_fallback.py`): since when, which car and sensor, and the last unplug or plug-in it gave.
             "car_plug": controller.car_plug_facts(),
+            # An unplug a charger that reports seldom never reported (`execution/controller/decide/missed_unplug.py`):
+            # the per-session register watched for it, and the last one told with the signal that gave it away.
+            "missed_unplug": controller.missed_unplug_facts(),
         },
     }
 
@@ -415,6 +423,9 @@ def _site_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
         # Whether the grid reading's sign looks set the wrong way (`site/grid_sign.py`): per tested reading its
         # setting, the last counted charger steps and the warning, and the last step counted.
         "grid_sign": {} if controller is None else controller.grid_sign_snapshot(),
+        # The main fuse exceeded for a while with load balancing off (`site/fuse_exceeded.py`): the notice standing, if
+        # any, and when the last one began.
+        "fuse_exceeded": None if controller is None else controller.fuse_exceeded.as_dict(),
         # The site's home battery (`battery/runtime.py`): its facts, who runs it, what could be written, and each
         # shadow part's decisions (what it would have written, or why not) and the kWh the battery gave the car.
         # Nothing is written to the battery.
@@ -433,7 +444,7 @@ def _site_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
         "switch_load": None if controller is None else _part_snapshot(controller.switch_load.snapshot),
         # The sun's forecast corrected in shadow (`site/solar_correction_shadow.py`): status, sources, what the guard
         # rails found, the factors, the next hours raw and corrected, and the log with its nightly reviews. The
-        # Hybrid strategy reads the raw forecast.
+        # Hybrid strategy reads the corrected forecast once it has learnt (which one a plan counted on is in `hybrid`).
         "solar_correction": None if controller is None else _part_snapshot(controller.solar_correction.snapshot),
         # The own solar forecast and the sun-position correction in shadow (`site/solar_shadow.py`): status, the
         # Open-Meteo fetch and its back-off, what is kept, the fitted planes, the learned factors, every candidate's
@@ -449,6 +460,7 @@ def _site_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
         # How often load balancing held a charger at its minimum because the site's measurement was lost, when it
         # last did, and for how long the measurement has been lost per charger now.
         "measurement_lost": {} if controller is None else controller.measurement_lost_snapshot(),
+        "meter_freeze": {} if controller is None else controller.meter_freeze_snapshot(),
         # Whether a three-phase site is held as single-phase because L2 and L3 read no supply, and since when.
         "dead_phases": {} if controller is None else controller.dead_phases_snapshot(),
         # How often each measurement entity reports (median of its recent `last_reported` gaps, `None`

@@ -17,7 +17,8 @@ from ..const import TOP_OFF_DEADLINE, TOP_OFF_FULL, TOP_OFF_OFF, TOP_OFF_UNPLUGG
 class TopOffFacts:
     """What the top-off reads of the charge now: the charge control on, load balancing pausing it, something else
     owning the charger (a pause, solar), the charge not the plan's (`window_end_spared`), the car connected (`None`:
-    nothing says) and drawing current (`None`: nothing can tell)."""
+    nothing says) and drawing current (`None`: nothing can tell), and whether a car drawing nothing has done so for
+    `top_off.IDLE_S` in a row (`idle_long_enough`)."""
 
     control_on: bool
     balancing_paused: bool
@@ -25,6 +26,7 @@ class TopOffFacts:
     spared: bool
     connected: bool | None
     drawing: bool | None
+    idle_long_enough: bool = True
 
 
 def top_off_wanted(
@@ -38,14 +40,18 @@ def top_off_wanted(
     """The deadline of the top-off the plan's last window ending calls for, else `None`: only for a plan that charges
     to the car's own limit, with its charge still on and the plan's, nothing else owning the charger, load balancing
     not pausing it, a car not known gone and still drawing by what the charger measures (a control merely on is no
-    evidence). Never past the departure: a deadline already reached is none."""
+    evidence), or drawing nothing for less than `top_off.IDLE_S` in a row: a pause that short is no full car, and the
+    top-off watches it, ending as full once it has lasted that long. Never past the departure: a deadline already
+    reached is none."""
     if not to_vehicle_limit or last_window_end is None:
         return None
     if not facts.control_on or facts.balancing_paused or facts.hold_blocked:
         return None
     if facts.spared:
         return None
-    if facts.connected is False or facts.drawing is not True:
+    if facts.connected is False or facts.drawing is None:
+        return None
+    if facts.drawing is False and facts.idle_long_enough:
         return None
     until = top_off.deadline(last_window_end, departure)
     if until <= now:

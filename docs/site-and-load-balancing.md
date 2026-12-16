@@ -228,6 +228,17 @@ The current and where it came from are in the charger's diagnostics (`switched_c
 - The card never says it is limited to a current, and its capabilities say load balancing can only pause
   the charge.
 
+A zappi on [its own Eco+](strategies.md#solar) draws less than its switched current while it follows the surplus.
+Load balancing still reckons it at the whole switched current while it charges, pauses it whole, and resumes it
+into Eco+ when there is room for all of it. Nothing else selects Eco+ in between: the sun waits for load balancing,
+since a zappi in Eco+ may draw its whole current (its boost, a Minimum Green Level below 100 %). A zappi that
+[rests in Eco+](strategies.md#solar) and is stopped for an overload comes back to Eco+ the same way. A stop for an
+overload is remembered over a restart of Home Assistant: until a start goes out or the car is unplugged, Eco+ is
+selected only with room for the whole current. An unplug the zappi did not report itself, which SpotNav reads from
+its count of the session's energy when the plug goes [from one car to the other within a
+minute](vehicle-identification.md#the-question), does not end it: the car that came needs room for the whole current
+once.
+
 ## The priority list
 
 One list per site, **Priority** in the cards' settings (gear → the site's section, administrators only): every
@@ -427,8 +438,9 @@ list:
 cooling → sauna → spa with a booked bath → car → house heat**
 
 It is judged on the import target's own projection of the hour, never on a second one, and it acts only below that
-ceiling: the main fuse keeps its own, faster protection and is never this order's. The power tariff's soft ceiling is
-shadow only and sheds nothing. Where a load stands decides how far over it is judged: above every car, with every car
+ceiling: the main fuse keeps its own, faster protection and is never this order's. Where no import target or power level holds the
+hour, the demand charge's level ([The demand charge in the plans](prices.md#the-demand-charge-in-the-plans-31)) uses the
+same hold for the car, the water heater and the battery's grid charge, and never sheds heat. Where a load stands decides how far over it is judged: above every car, with every car
 the hold may pause paused (as house heat by default); below a car, with the cars at what they want (as the water
 heater); below the home battery, also without what the battery's discharge covers now (under *car first*). The pool,
 the spa, the sauna and house cooling take their steps as *would* only in this version: shown and logged, never

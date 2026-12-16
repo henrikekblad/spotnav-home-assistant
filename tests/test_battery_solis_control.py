@@ -97,6 +97,11 @@ class Hybrid(FakeBattery):
     charged: list[float] = field(default_factory=list)
     #: The integration has not read the plant yet (after a restart): the force's switches read nothing.
     unread: bool = False
+    #: Remote Dispatch's master (44100) as the adapter names it (`on`, `off`); `None`: firmware without it.
+    dispatch: str | None = None
+    #: Whether the RC Timeout's reading names its range (1-30), as the integration's number does; off: a build before
+    #: the bounds were read.
+    shows_bounds: bool = True
 
     def __post_init__(self) -> None:
         self._shown_from_registers()
@@ -150,9 +155,11 @@ class Hybrid(FakeBattery):
             state = own[role.name]
             if role.compose is not None:
                 state = role.compose(state, parts[role.name])
+            # The integration's RC Timeout number takes 1-30 minutes (its `min` and `max`).
+            bounds = (1.0, 30.0) if role.name == "rc_timeout" and self.shows_bounds else (None, None)
             out[role.name] = RoleRead(
                 entity_id=f"{role.method}.solis_{role.name}", state=state, found=True, enabled=True, step=role.step,
-                device_id=None,
+                device_id=None, minimum=bounds[0], maximum=bounds[1],
             )
         return out
 
@@ -182,6 +189,8 @@ class Hybrid(FakeBattery):
             return True
         if op.method == "number":
             value = float(op.value)
+            if op.role == "rc_timeout" and not 1 <= value <= 30:
+                return False  # Home Assistant refuses a value outside the number's range: nothing is written
             self.shown[op.role] = f"{value:g}"
             if op.role not in self.number_fails:
                 register = {"charge_power": 43136, "discharge_power": 43129, "rc_timeout": 43282}[op.role]
@@ -211,6 +220,10 @@ class Hybrid(FakeBattery):
             "storage mode": "Self-Use", "remote force charge": "on" if force == 1 else "off",
             "remote force discharge": "on" if force == 2 else "off",
         }
+        if self.dispatch is not None:
+            settings["remote dispatch"] = self.dispatch
+            if self.dispatch != "off":
+                return Management("self_managed", f"remote dispatch:{self.dispatch}", settings)
         if force == 0:
             return Management("free", "self_consumption", settings)
         label = "remote force charge" if force == 1 else "remote force discharge"
@@ -273,9 +286,13 @@ def test_the_recipe_is_the_rc_force_sent_by_the_integrations_services() -> None:
     ]
     assert [label for label, free in labels[3:] if free == frozenset({"off"})] == [
         *(f"time-of-use charge period {n}" for n in range(1, 7)),
-        *(f"time-of-use discharge period {n}" for n in range(1, 7)),
+        *(f"time-of-use discharge period {n}" for n in range(1, 7)), "remote dispatch",
     ]
-    assert all(rule.match.matches("switch", f"2403123456_43707_{bit}") for bit, rule in enumerate(SOLIS.modes[3:]))
+    assert all(rule.match.matches("switch", f"2403123456_43707_{bit}") for bit, rule in enumerate(SOLIS.modes[3:15]))
+    # Someone else's Remote Dispatch (44100): its sensor reads 0/1, and firmware without it leaves it unavailable.
+    dispatch = SOLIS.modes[15]
+    assert dispatch.match.matches("sensor", "solis_modbus_2403123456_solis_modbus_inverter_dispatch_active")
+    assert not dispatch.required and dispatch.unread_free and dict(dispatch.numbers) == {0: "off", 1: "on"}
     assert control.own_states == {
         "remote force charge": frozenset({"on"}), "remote force discharge": frozenset({"on"}),
     }
@@ -492,6 +509,37 @@ def test_a_found_timeout_goes_back_once_the_force_has_stopped() -> None:
     assert plant.reg[43282] == 30
 
 
+def test_a_timeout_found_outside_what_the_number_takes_goes_back_as_the_nearest_it_takes() -> None:
+    """Field report SN-8K96: the RC Timeout read 0 on a number of 1-30 when control began, so the hand-back wrote 0,
+    which Home Assistant refused, and waited for it forever. The nearest value the number takes goes back instead."""
+    executor, plant = _plant(bms_kw=10.0)
+    plant.reg[43282] = 0
+    plant._shown_from_registers()
+    now, results = _run(executor, plant, T0, 8, "grid_charge", 2.0)
+    assert ("rc_timeout", 5.0) in written(results)
+    _now, results = _run(executor, plant, now, 8, "self_consume")
+    assert written(results) == [
+        ("rc_force", SOLIS_RC_STOP), ("charge_power", 0.0), ("discharge_power", 0.0), ("rc_timeout", 1.0),
+    ]
+    assert executor.state.phase == "idle" and not executor.state.unrestored
+
+
+def test_a_hand_back_already_waiting_for_an_impossible_timeout_finishes_once_the_range_is_read() -> None:
+    """The plant of SN-8K96 after the update: its hand-back waits for an RC Timeout of 0 that Home Assistant refuses.
+    Once the number's range is read the hand-back writes 1 and is done, with nothing done by hand."""
+    executor, plant = _plant(bms_kw=10.0, shows_bounds=False)
+    plant.reg[43282] = 0
+    plant._shown_from_registers()
+    now, _results = _run(executor, plant, T0, 8, "grid_charge", 2.0)
+    now, _results = _run(executor, plant, now, 2 * 360, "self_consume")
+    assert executor.state.phase != "idle" and executor.state.restore_values["rc_timeout"] == 0.0, "stuck as reported"
+
+    plant.shows_bounds = True
+    _now, results = _run(executor, plant, now, 24 * 360, "self_consume")
+    assert ("rc_timeout", 1.0) in written(results)
+    assert not executor.state.unrestored and executor.state.blocked is None
+
+
 def test_a_change_of_action_lowers_the_power_before_the_force_and_raises_it_after() -> None:
     executor, plant = _plant(bms_kw=10.0)
     now, _results = _run(executor, plant, T0, 8, "grid_charge", 3.0)
@@ -538,6 +586,36 @@ def test_it_starts_only_with_no_force_running_and_never_over_an_outside_ems() ->
     _now, results = _run(executor, plant, T0, 2, "hold", management=Management(
         "externally_controlled", "foreign_command", {"storage mode": "Self-Use"}))
     assert written(results) == [] and events(results, "not_started")[0]["reason"].startswith("externally_controlled")
+
+
+@pytest.mark.parametrize("action", ["hold", "grid_charge", "export_discharge"])
+def test_nothing_starts_while_someone_elses_remote_dispatch_is_on(action: str) -> None:
+    executor, plant = _plant(bms_kw=10.0, dispatch="on")
+    _now, results = _run(executor, plant, T0, 4, action, 2.0)
+    assert written(results) == [] and plant.calls == [] and executor.state.phase == "idle"
+    assert events(results, "not_started")[0]["reason"] == "self_managed:remote dispatch:on"
+
+
+@pytest.mark.parametrize("dispatch", [None, "off"])
+def test_with_the_dispatch_master_off_or_absent_a_hold_runs_as_before(dispatch: str | None) -> None:
+    executor, plant = _plant(dispatch=dispatch)
+    _now, results = _run(executor, plant, T0, 8, "hold")
+    reference, plain = _plant()
+    _now, expected = _run(reference, plain, T0, 8, "hold")
+    assert written(results) == written(expected) and plant.calls == plain.calls
+    assert plant.reg[43135] == 1 and executor.state.phase == "active"
+
+
+def test_a_remote_dispatch_turned_on_under_spotnavs_force_hands_back_and_starts_nothing_more() -> None:
+    executor, plant = _plant(bms_kw=10.0)
+    now, _results = _run(executor, plant, T0, 8, "grid_charge", 2.0)
+    assert plant.reg[43135] == 1 and executor.state.phase == "active"
+    plant.dispatch = "on"
+    now, results = _run(executor, plant, now, 6, "grid_charge", 2.0)
+    assert executor.state.phase != "active" and plant.reg[43135] == 0
+    assert ("rc_force", SOLIS_RC_STOP) in written(results)
+    _now, later = _run(executor, plant, now, 10, "grid_charge", 2.0)
+    assert written(later) == [] and plant.reg[43135] == 0
 
 
 @pytest.mark.parametrize("offset", range(14))
@@ -587,6 +665,139 @@ def test_a_near_fuse_stops_the_force_first_and_a_holds_peak_is_covered_by_self_u
     covered = written(results)[written(results).index(("rc_force", SOLIS_RC_STOP)):]
     assert ("rc_force", "charge:0") not in covered, "a covered hold renews no force"
     assert plant.reg[43135] == 0 and plant.power_kw() == -1.8
+
+
+# --- a hand-back just after SpotNav's own change of power (issue 33) --------------------------------------------------
+
+
+def _lowered(lose_stop: bool = False, **plant_kwargs: Any) -> tuple[Executor, Hybrid, datetime]:
+    """A grid charge at 3 kW lowered to 2 kW one look ago, as the fuse clamp lowers it: only the power's number has
+    gone out (one role a look), so the force reads `charge:2000` while its own last call was `charge:3000`."""
+    executor, plant = _plant(bms_kw=10.0, **plant_kwargs)
+    now, _results = _run(executor, plant, T0, 10, "grid_charge", 3.0)
+    assert executor.state.phase == "active" and executor.state.wrote["rc_force"] == "charge:3000"
+    now, results = _run(executor, plant, now, 1, "grid_charge", 2.0)
+    assert written(results) == [("charge_power", 2000.0)] and plant.reg[43135] == 1 and plant.reg[43136] == 200
+    assert executor.state.wrote["rc_force"] == "charge:3000" and executor.state.target["rc_force"] == "charge:2000"
+    plant.lose_next = "all" if lose_stop else None
+    return executor, plant, now
+
+
+@pytest.mark.parametrize(
+    ("action", "rate_kw", "overrides", "reason"),
+    [
+        # The tester's case: the clamp lowered the charge, and the next look the headroom was under the mark.
+        ("grid_charge", 2.0, {"headroom_a": 0.5}, "fuse_headroom"),
+        # The same a look after any change of rate: the plan ends the charge.
+        ("self_consume", 0.0, {}, "plan_self_consume"),
+    ],
+)
+def test_a_hand_back_one_look_after_a_lowered_charge_stops_spotnavs_own_force(
+    action: str, rate_kw: float, overrides: dict[str, Any], reason: str,
+) -> None:
+    """The hand-back's own values replace the target, and the force then reads the lowered power, which is neither
+    the value written with the force's last call nor the hand-back's: it was read as another system's command, given
+    up with its powers, and the charge ran on until the inverter's own five minutes ended it, near the fuse."""
+    executor, plant, now = _lowered()
+    now, results = _run(executor, plant, now, 1, action, rate_kw, **overrides)
+    assert events(results, "hand_back")[0]["reason"] == reason
+    assert written(results)[0] == ("rc_force", SOLIS_RC_STOP), "the stop goes out in the look that hands back"
+    assert executor.state.handed_command == {"rc_force": "charge:2000"}
+    assert plant.reg[43135] == 0 and plant.power_kw() <= 0.0
+    _now, more = _run(executor, plant, now, 6, action, rate_kw, **overrides)
+    results += more
+    # SpotNav's own value by the list it keeps, not by the safety net under it; nothing given up, nothing left.
+    for kind in ("external", "left_alone", "own_command"):
+        assert not events(results, kind), kind
+    assert executor.state.phase == "idle" and not executor.state.given_up
+    assert events(results, "handed_back")[0]["clean"] is True
+    assert plant.reg[43136] == 0 and plant.reg[43129] == 0, "the powers are handed back at 0, not left as someone else's"
+    assert executor.state.handed_command == {} and "handed_command" not in executor.state.as_dict()
+
+
+@pytest.mark.parametrize("stored_before_the_fix", [False, True])
+def test_a_restart_in_that_hand_back_still_knows_its_own_force(stored_before_the_fix: bool) -> None:
+    """The stop is lost on its way (the link drops the call) and Home Assistant restarts before it is sent again: the
+    command the action last wanted is stored with the hand-back, so the restarted one still reads the lowered force as
+    its own and stops it. A state stored by a release that did not keep it loads, and the force is then stopped as
+    one of SpotNav's own kind (the safety net)."""
+    executor, plant, now = _lowered(lose_stop=True)
+    now, results = _run(executor, plant, now, 1, "grid_charge", 2.0, headroom_a=0.5)
+    assert ("rc_force", SOLIS_RC_STOP) in written(results) and plant.reg[43135] == 1, "sent, and lost"
+    stored = executor.as_dict()
+    assert stored["state"]["phase"] == "restoring" and stored["state"]["handed_command"] == {"rc_force": "charge:2000"}
+    if stored_before_the_fix:
+        del stored["state"]["handed_command"]
+    again = Executor(
+        SOLIS_CONTROL, Ledger.from_dict(stored["ledger"]), Monitor.from_dict(stored["monitor"]),
+        state=ExecState.from_dict(stored["state"]),
+    )
+    again.restart(now)
+    assert again.state.phase == "restoring"
+    assert again.state.handed_command == ({} if stored_before_the_fix else {"rc_force": "charge:2000"})
+    _now, results = _run(again, plant, now, 12, None, stopping="restart", headroom_a=0.5)
+    assert ("rc_force", SOLIS_RC_STOP) in written(results) and plant.reg[43135] == 0
+    assert not events(results, "external") and not events(results, "left_alone")
+    assert bool(events(results, "own_command")) == stored_before_the_fix
+    assert again.state.phase == "idle" and plant.reg[43136] == 0
+
+
+def test_a_hand_back_stops_a_force_of_spotnavs_own_kind_at_a_power_it_does_not_know() -> None:
+    """The safety net: in a hand-back a force of the kind SpotNav started is never given up, whatever power it reads
+    (here the power's register moved after the stop was lost). Giving it up ends the hand-back with nothing written
+    and nothing watching the plant after it, while SpotNav's own charge runs on. A force of the other kind is
+    another system's, as before."""
+    executor, plant, now = _lowered(lose_stop=True)
+    now, results = _run(executor, plant, now, 1, "self_consume")
+    assert ("rc_force", SOLIS_RC_STOP) in written(results) and plant.reg[43135] == 1, "sent, and lost"
+    plant.reg[43136] = 123  # none of SpotNav's values: 3 000 W written, 2 000 W wanted, the stop awaited
+    _now, results = _run(executor, plant, now, 12, "self_consume")
+    assert len(events(results, "own_command")) == 1 and not events(results, "left_alone")
+    assert ("rc_force", SOLIS_RC_STOP) in written(results) and plant.reg[43135] == 0
+    # The power itself is judged on its own: a value SpotNav never wrote is someone else's, and stays.
+    assert executor.state.phase == "idle" and plant.reg[43136] == 123
+    assert [event["reason"] for event in events(results, "external")] == ["charge_power"]
+    # A discharge where SpotNav charged: someone else's command, nothing written to it or to its powers.
+    executor, plant, now = _lowered(lose_stop=True)
+    now, _results = _run(executor, plant, now, 1, "self_consume")
+    plant.outside_force("discharge", 3000)
+    _now, results = _run(executor, plant, now, 12, "self_consume")
+    assert written(results) == [] and events(results, "left_alone") and plant.reg[43135] == 2
+
+
+def test_a_hand_back_that_leaves_the_force_as_someone_elses_says_so_in_the_log_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The state kept after a hand-back no longer names a role given up, so a force left running was invisible."""
+
+    def told() -> list[str]:
+        return [record.getMessage() for record in caplog.records if "left the rc force" in record.getMessage()]
+
+    def left(executor: Executor) -> None:
+        """Another system's discharge lands while the hand-back's stop is on its way: left as it is."""
+        plant = Hybrid(SOLIS_CONTROL, {"grid_charge_allowed": "on"}, idle_kw=-1.8, bms_kw=10.0)
+        executor.state, executor.ledger = ExecState(), Ledger()
+        now, _results = _run(executor, plant, T0, 10, "grid_charge", 3.0)
+        plant.lose_next = "all"
+        now, _results = _run(executor, plant, now, 1, "self_consume")
+        plant.outside_force("discharge", 3000)
+        _now, results = _run(executor, plant, now, 3, "self_consume")
+        assert events(results, "left_alone") and executor.state.phase == "idle" and not executor.state.given_up
+
+    executor = Executor(SOLIS_CONTROL)
+    with caplog.at_level("WARNING"):
+        left(executor)
+        assert len(told()) == 1 and "another system's command" in told()[0]
+        left(executor)
+        assert len(told()) == 1, "not at every hand-back of a plant another system commands"
+        # One that leaves nothing in between, and it is said again.
+        plant = Hybrid(SOLIS_CONTROL, {"grid_charge_allowed": "on"}, idle_kw=-1.8, bms_kw=10.0)
+        executor.state, executor.ledger = ExecState(), Ledger()
+        now, _results = _run(executor, plant, T0, 10, "grid_charge", 3.0)
+        _run(executor, plant, now, 6, "self_consume")
+        assert executor.state.phase == "idle" and len(told()) == 1
+        left(executor)
+        assert len(told()) == 2
 
 
 # --- a force that lapses by itself -----------------------------------------------------------------------------------
@@ -805,6 +1016,39 @@ def test_a_force_standing_while_spotnav_acts_on_nothing_is_a_foreign_command() -
     assert not seen({"RS485 control": "on"}, brand="marstek")
 
 
+def test_a_force_left_standing_after_a_hand_back_is_spotnavs_own_until_its_dead_man_has_shown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A stop that did not reach the inverter leaves SpotNav's own force running for the RC Timeout's five minutes,
+    and its switch shows off only at the integration's next poll after that. The time the plant's changes count as
+    SpotNav's own after a hand-back was those same five minutes, so the force was read as a foreign command 13 s
+    before the inverter cleared it (issue 33), which locks control for two days."""
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+    from custom_components.spotnav.battery.commands import FOXESS_CONTROL, SOLIS_RC_WINDOW_S  # noqa: PLC0415
+    from custom_components.spotnav.battery.control import ACTING_GRACE_S, ACTING_POLL_MARGIN_S  # noqa: PLC0415
+    from custom_components.spotnav.battery.control.exec_inputs import Inputs, acting_grace_s  # noqa: PLC0415
+
+    assert acting_grace_s(SOLIS_CONTROL) == SOLIS_RC_WINDOW_S + ACTING_POLL_MARGIN_S == 420.0
+    # A shorter dead-man (FoxESS's sale, 120 s) and a recipe whose state alone is never a foreign command keep the
+    # five minutes: a longer time only delays the finding of a real outside change.
+    assert acting_grace_s(FOXESS_CONTROL) == acting_grace_s(SIGENERGY_CONTROL) == ACTING_GRACE_S == 300.0
+    # A recipe with own command states but no timed command of the device keeps the five minutes too.
+    untimed = replace(SOLIS_CONTROL, expiry=type(SOLIS_CONTROL.expiry)(), expiry_by_action={})
+    assert acting_grace_s(untimed) == ACTING_GRACE_S
+
+    def acting(control: Any, after_s: float) -> bool:
+        executor = Executor(control, state=ExecState(released_at=T0))
+        shell = SimpleNamespace(tou_owner=None, executor=executor, export_executor=None)
+        monkeypatch.setattr(dt_util, "now", lambda: T0 + timedelta(seconds=after_s))
+        return Inputs.acting(shell)  # type: ignore[arg-type]
+
+    # The tester's timing: seen 307 s after the hand-back, the inverter's own stop shown 13 s later.
+    assert acting(SOLIS_CONTROL, 307.0) and acting(SOLIS_CONTROL, 419.0)
+    assert not acting(SOLIS_CONTROL, 421.0)
+    assert acting(SIGENERGY_CONTROL, 299.0) and not acting(SIGENERGY_CONTROL, 301.0)
+
+
 # --- SpotNav's own changes are never someone else's (review round 2) ------------------------------------------------
 
 
@@ -884,6 +1128,50 @@ def test_a_hand_back_after_a_restart_waits_for_a_reading_and_leaves_a_force_it_d
     _now, results = _run(again, plant, now, 40, None, stopping="restart")
     assert ("rc_force", SOLIS_RC_STOP) not in written(results) and again.state.phase in ("idle", "blocked")
     assert not any(role in ("charge_power", "discharge_power", "rc_timeout") for role, _value in written(results))
+
+
+def test_a_restart_in_a_house_cover_with_the_force_unread_writes_no_power_blind() -> None:
+    """A cover of the house is the inverter's own self use: SpotNav wrote no force and no power for it, yet its
+    hand-back sets both powers to 0 (`restored` off). After a restart with 43135 unread those writes could land under
+    another system's force, so the hand-back waits for the force to read (as for a force of SpotNav's own; the FoxESS
+    skip of that wait for a command never written does not apply), hands back once it reads, and leaves everything
+    as it is if it never reads within the command's window."""
+
+    def restarted(plant: Hybrid) -> tuple[Executor, datetime]:
+        executor = Executor(SOLIS_CONTROL)
+        now, results = _run(executor, plant, T0, 8, "discharge_house", 1.8)
+        assert written(results) == [] and executor.state.phase == "active"
+        stored = executor.as_dict()
+        again = Executor(
+            SOLIS_CONTROL, Ledger.from_dict(stored["ledger"]), Monitor.from_dict(stored["monitor"]),
+            state=ExecState.from_dict(stored["state"]),
+        )
+        again.restart(now)
+        return again, now
+
+    plant = Hybrid(SOLIS_CONTROL, {"grid_charge_allowed": "on"}, idle_kw=-1.8)
+    again, now = restarted(plant)
+    plant.unread = True
+    now, results = _run(again, plant, now, 6, None, stopping="restart")
+    assert written(results) == [] and again.state.phase == "restoring" and again.command_wait_since is not None
+    plant.unread = False
+    _now, results = _run(again, plant, now, 6, None, stopping="restart")
+    assert written(results) == [("charge_power", 0.0), ("discharge_power", 0.0)] and again.state.phase == "idle"
+    # Another system's force found once it reads: left as it is, nothing written.
+    plant = Hybrid(SOLIS_CONTROL, {"grid_charge_allowed": "on"}, idle_kw=-1.8)
+    again, now = restarted(plant)
+    plant.unread = True
+    now, _results = _run(again, plant, now, 3, None, stopping="restart")
+    plant.unread = False
+    plant.outside_force("discharge", 3000)
+    _now, results = _run(again, plant, now, 6, None, stopping="restart")
+    assert written(results) == [] and plant.reg[43135] == 2
+    # Never read within the command's window: nothing written blind.
+    plant = Hybrid(SOLIS_CONTROL, {"grid_charge_allowed": "on"}, idle_kw=-1.8)
+    again, now = restarted(plant)
+    plant.unread = True
+    _now, results = _run(again, plant, now, 40, None, stopping="restart")
+    assert written(results) == [] and again.state.phase in ("idle", "blocked")
 
 
 def test_a_power_set_from_outside_under_spotnavs_own_force_is_left_to_the_timeout_or_stopped_for_the_fuse() -> None:

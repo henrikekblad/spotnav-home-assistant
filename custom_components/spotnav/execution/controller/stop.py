@@ -7,11 +7,18 @@ import logging
 from typing import TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 
-from ...const import DEFAULT_MIN_CURRENT_A
+from ...const import DEFAULT_MIN_CURRENT_A, DOMAIN
 from ..chargers.base import STOP_HELD_AT_FLOOR
 from ...core.ownership import SENT_STOP
-from .const import EXECUTION_STOP_HELD_AT_FLOOR, EXECUTION_STOP_NOT_EXECUTED, STOP_NOT_DONE_CODES, STOP_RETRY_S
+from .const import (
+    BOOST_STOP_SETTLE_S,
+    EXECUTION_STOP_HELD_AT_FLOOR,
+    EXECUTION_STOP_NOT_EXECUTED,
+    STOP_NOT_DONE_CODES,
+    STOP_RETRY_S,
+)
 from .decide import stop as decide
 from .results import ChargingExecutionError
 
@@ -22,12 +29,22 @@ else:
 
 _LOGGER = logging.getLogger(__name__)
 
+#: The chargers already told that their integration has no service to end a boost (`_tell_missing_boost_stop`): once
+#: per charger for each run of Home Assistant, also when the charger's entry is loaded again meanwhile.
+_MISSING_BOOST_STOP_TOLD: HassKey[set[str]] = HassKey(f"{DOMAIN}_missing_boost_stop_told")
+
 
 class Stop(ChargerHost):
     """A mixin of `ChargingController`, on its state (see the module)."""
 
     async def async_stop(
-        self, *, clear_schedule: bool = False, balancing: bool = False, urgent: bool = True, by_person: bool = False
+        self,
+        *,
+        clear_schedule: bool = False,
+        balancing: bool = False,
+        urgent: bool = True,
+        by_person: bool = False,
+        hard: bool = False,
     ) -> None:
         """Stop charging, optionally removing the saved schedule. Takes the operation lock and
         delegates to `_stop_locked`. A person's Stop is the execution boundary's: it pauses Auto for the
@@ -37,10 +54,13 @@ class Stop(ChargerHost):
         Any stop but load balancing's pause (`balancing`) ends a top-off, and with it the plan whose
         windows are all past: a person's Stop, a pause, solar standing it down. A stop through here goes out
         even while another settles (`urgent`, a person's): an automatic decision passes `urgent=False`.
+
+        On a charger that has learnt to rest, the stop is carried out as a rest in its own solar mode (`_stop_locked`),
+        unless it must end the draw whatever it costs (`hard`: load balancing's stop for an overload).
         """
         async with self._lock:
             request = self._stop_request_locked(
-                clear_schedule=clear_schedule, balancing=balancing, urgent=urgent, by_person=by_person
+                clear_schedule=clear_schedule, balancing=balancing, urgent=urgent, by_person=by_person, hard=hard
             )
             if self._runner.depth:
                 await request
@@ -55,6 +75,7 @@ class Stop(ChargerHost):
         urgent: bool = False,
         defer_unready: bool = False,
         by_person: bool = False,
+        hard: bool = False,
     ) -> None:
         """`async_stop` itself, with the operation lock held."""
         if decide.ends_top_off(top_off_running=self._top_off_until is not None, balancing=balancing):
@@ -66,6 +87,7 @@ class Stop(ChargerHost):
             urgent=urgent,
             defer_unready=defer_unready,
             by_person=by_person,
+            hard=hard,
         )
 
     async def _stop_locked(
@@ -75,6 +97,7 @@ class Stop(ChargerHost):
         urgent: bool = False,
         defer_unready: bool = False,
         by_person: bool = False,
+        hard: bool = False,
     ) -> None:
         """The stop itself, with the operation lock held: stop charging, optionally removing the saved
         schedule.
@@ -95,10 +118,35 @@ class Stop(ChargerHost):
 
         A stop the charger answers by holding the charge at its floor (`STOP_HELD_AT_FLOOR`) did not end the charge:
         like one not executed it forgets nothing and raises, as `EXECUTION_STOP_HELD_AT_FLOOR`.
+
+        A charger that has learnt to rest (`StartStopPath.rests`: its stop ends a session of its own that no command
+        begins again) is put in its own solar mode instead, where it draws the surplus only and keeps that session:
+        the same stop for everything here, carried out as a rest and told as one (`_stop_rested`, for the core). One
+        already resting has nothing more to be sent, unless it runs a boost of its own there (a zappi's manual, smart
+        or timer boost in Eco+: `boosts_on_own_solar`). That is a charge, from the grid, which a reached target or a
+        person's Stop has to end as any: the service the charger's profile names ends the boost and leaves the mode
+        (`ChargerAdapter.async_end_boost`). Where the charger's integration, as installed, does not have that
+        service (an ha-myenergi from before it), it is not called and nothing is sent, as to any charger at rest: the
+        boost runs on, which the log says once (`_tell_missing_boost_stop`). Only a `hard` stop (load balancing's,
+        for an overload) selects the charger's stop there: the fuse comes before the session.
         """
         if by_person:
             self._set_own_stop(False)
-        stop_needed = self._stop_needed
+        rest = self.adapter.rests and not hard
+        resting = rest and self.in_rest_mode
+        boosting = resting and self.boosts_on_own_solar
+        if boosting:
+            self._tell_missing_boost_stop()
+        boost_stop_at = self._boost_stop_at
+        end_boost = decide.ends_boost(
+            resting=resting,
+            boosting=boosting,
+            can_end=self.adapter.ends_boost,
+            since_last_s=None if boost_stop_at is None else (dt_util.utcnow() - boost_stop_at).total_seconds(),
+            settle_s=BOOST_STOP_SETTLE_S,
+        )
+        self._stop_rested = False
+        stop_needed = self._stop_needed and (not resting or end_boost)
         if decide.stop_deferred(
             defer_unready=defer_unready, stop_needed=stop_needed, control_observation=self._control_observation
         ):
@@ -137,6 +185,8 @@ class Stop(ChargerHost):
             was_sent_at = self._stop_sent_at
             self._stop_sent_at = dt_util.utcnow()
             self._last_switch_command = ("off", self._stop_sent_at)
+            # A rest leaves the charger on its own solar regulation: no edge to learn a switched current from.
+            self._last_switch_own_solar = rest or self.on_own_solar
             self._stop_in_flight = True
             failure: Exception | None = None
             try:
@@ -144,7 +194,12 @@ class Stop(ChargerHost):
                 # cannot lift the stop after it (Easee pauses by its limit). The stop waits for that one write
                 # at most: every regulator write behind it sees `_stop_in_flight` and sends nothing.
                 async with self._assign_lock:
-                    executed = await self.adapter.async_stop()
+                    if end_boost:
+                        executed = await self.adapter.async_end_boost()
+                    elif rest:
+                        executed = await self.adapter.async_rest()
+                    else:
+                        executed = await self.adapter.async_stop()
             except Exception as err:  # noqa: BLE001 - a command that failed outright did not execute either
                 failure = err
                 executed = False
@@ -175,7 +230,15 @@ class Stop(ChargerHost):
                     EXECUTION_STOP_NOT_EXECUTED, "the stop command was not executed"
                 ) from failure
             self._cancel_stop_retry()
-            self._stop_settle_since = self._stop_sent_at
+            # A rest is answered by the mode it selected, not by a control that reads off: nothing settles.
+            self._stop_settle_since = None if rest else self._stop_sent_at
+            self._stop_rested = rest
+            if end_boost:
+                self._boost_stop_at = self._stop_sent_at
+                _LOGGER.info(
+                    "SpotNav charger %s: the charger's own boost was ended; it stays at rest in its own solar mode",
+                    self.entry_id,
+                )
             self._seen_charging = self.charging
             self._command_unfed = SENT_STOP
             session = self._runner.session
@@ -184,7 +247,7 @@ class Stop(ChargerHost):
                 held_off_by_person=session.held_off_by_person,
                 span_pause=session.span_pause is not None,
             )
-            if own is not None:
+            if own is not None and not rest:
                 # A stop of SpotNav's own decision, unless it holds the charger off for a person's Stop or pause.
                 self._set_own_stop(own)
             if start_on_its_way:
@@ -197,6 +260,9 @@ class Stop(ChargerHost):
                 self._seen_charging = None
         elif plan.send == "unfed":
             self._command_unfed = SENT_STOP
+        if resting:
+            # Nothing was sent and nothing was owed: the charger rests already, and the stop's result says so.
+            self._stop_rested = True
         # Whatever start was on its way is over: its share of the site's margin is free for another.
         self._reserve_start(None)
         if self._core_owner != was_owner and not clear_schedule:
@@ -209,6 +275,25 @@ class Stop(ChargerHost):
             self._async_disarm_target_listener()
             await self._async_save()
         self._notify()
+
+    def _tell_missing_boost_stop(self) -> None:
+        """A boost of the charger's own runs at rest in its own solar mode, and SpotNav would end it now. Where the
+        charger's profile names the service for that and the charger's integration, as installed, does not have it
+        (`ChargerAdapter.missing_boost_stop`: an ha-myenergi from before its stop-boost service), the service is
+        never called: the call would fail, and an automatic stop would try it again every `STOP_RETRY_S` with a
+        warning each time. Said instead once per charger for each run of Home Assistant, at warning level, whatever
+        decides the stop again after that."""
+        missing = self.adapter.missing_boost_stop
+        told = self.hass.data.setdefault(_MISSING_BOOST_STOP_TOLD, set())
+        if missing is None or self.entry_id in told:
+            return
+        told.add(self.entry_id)
+        _LOGGER.warning(
+            "SpotNav charger %s: this version of the charger's integration has no service %s, so a boost at the "
+            "charger cannot be ended and the car may charge past its target; update the charger's integration",
+            self.entry_id,
+            missing,
+        )
 
     async def _automatic_stop_locked(
         self, what: str, *, clear_schedule: bool = False, request: bool = False
@@ -270,6 +355,7 @@ class Stop(ChargerHost):
                 )
             return False
         sent_at = self._stop_sent_at
-        if sent_at is not None and sent_at != sent_before:
+        if sent_at is not None and sent_at != sent_before and not self._stop_rested:
+            # A rest is not checked as a stop is: the charger may go on charging, on the surplus.
             self._arm_stop_check(sent_at, what)
         return True

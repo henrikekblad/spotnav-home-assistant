@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import math
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -20,20 +20,54 @@ from ..commands import ACTION_CURTAIL_EXPORT, BrandControl, Phases, control_for
 from ..executor import ExecInputs, Executor, RoleRead
 from ..export_curtail import curtails
 from ..facts import BatteryFacts
-from ..plan_model import ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME
-from ..runtime import read_battery_facts, read_export_facts, read_role_reads, site_phase_total, site_signed_w
-from .const import ACTING_GRACE_S, _UNSET
+from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME
+from ..power_freeze import BatteryCommand, BatteryFreezeWatch, BatteryLook
+from ..runtime import (
+    package_plants, read_battery_facts, read_export_facts, read_role_reads, site_phase_total, site_signed_w,
+)
+from .const import ACTING_GRACE_S, ACTING_POLL_MARGIN_S, _UNSET
 from .helpers import _answer_seen, _float, _state_of
 from .io import stored_reads
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
 
+def acting_grace_s(control: BrandControl) -> float:
+    """How long after a hand-back the plant's changes still count as SpotNav's own for this recipe (s):
+    `ACTING_GRACE_S`, and for a recipe whose own command states read as another system's command while SpotNav acts
+    on nothing (`BrandControl.command_role` with `own_states`: Solis's force, `runtime._foreign_command`) at least
+    the longest time such a command ends in by itself (a device's dead-man or lease, `Expiry.window_s`) and a poll
+    margin past it (`ACTING_POLL_MARGIN_S`). A stop that did not reach the plant leaves SpotNav's own command
+    standing for that long at most, and one sighting of it as a foreign command locks the control for two days.
+    Every other recipe keeps the shorter time: a longer one only delays the finding of a real outside change, and
+    nothing of theirs is read as a foreign command by its mere state."""
+    if control.command_role is None or not control.own_states:
+        return ACTING_GRACE_S
+    windows = [
+        expiry.window_s for expiry in (control.expiry, *control.expiry_by_action.values())
+        if expiry.kind in ("device_deadman", "device_lease") and expiry.window_s
+    ]
+    return max([ACTING_GRACE_S, *(window + ACTING_POLL_MARGIN_S for window in windows)])
+
+
 class Inputs:
     """The reads and an executor's inputs. A mixin of `BatteryControl`, on its state."""
 
+    if TYPE_CHECKING:
+        # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
+        tou_owner: Any
+
+        def _tou_facts(self, facts: BatteryFacts) -> BatteryFacts: ...
+
+        # `BatteryControl`'s site and its look failures (`look.py`).
+        site: Any
+
+        def _look_failed(self, kind: str) -> None: ...
+
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
+    #: The frozen battery-reading rule (`battery/power_freeze.py`).
+    battery_freeze: BatteryFreezeWatch
 
     # ---- reads
 
@@ -47,15 +81,75 @@ class Inputs:
         return self.executor
 
     def _battery_power(self) -> tuple[float | None, float | None]:
-        reading = self.site.battery_aggregate_power()
+        """The battery's power (kW, + charge) and how old the reading is (s): its value's age or its last report's,
+        whichever is newer. The age is `None` (never fresh) while the reading is taken for frozen
+        (`battery/power_freeze.py`)."""
+        host: Any = self  # `BatteryControl`, whose site and look record this mixin reads
+        reading = host.site.battery_aggregate_power()
         if reading is None or reading.value is None:
             return None, None
+        power_kw = reading.value / 1000.0
         ages = [age for age in (reading.age_s, reading.report_age_s) if age is not None]
-        return reading.value / 1000.0, min(ages) if ages else None
+        try:
+            frozen = self._observe_battery_freeze(power_kw)
+        except Exception:  # noqa: BLE001 - the rule only ever takes a reading away, never holds a look up
+            host._look_failed("battery_freeze")
+            frozen = False
+        return power_kw, None if frozen or not ages else min(ages)
+
+    def _battery_command(self) -> BatteryCommand | None:
+        """SpotNav's command to the battery as power (`power_freeze.BatteryCommand`): a grid charge's rate or a
+        sale's, run and read back, bounded by the limits the plant reads that way; `None` for anything else."""
+        executor = self.executor
+        state = None if executor is None else executor.state
+        if state is None or state.phase != "active" or state.pending is not None or state.rate_kw <= 0:
+            return None
+        facts = self.facts
+        if state.action == ACTION_GRID_CHARGE:
+            limits = (facts.rated_charge_kw, facts.bms_charge_kw, facts.inverter_charge_kw, facts.plant_max_kw)
+            kw = state.rate_kw
+        elif state.action == ACTION_EXPORT_DISCHARGE:
+            limits = (facts.rated_discharge_kw, facts.inverter_discharge_kw, facts.plant_max_kw)
+            kw = -state.rate_kw
+        else:
+            return None
+        known = [limit for limit in limits if limit is not None and math.isfinite(limit) and limit > 0]
+        return BatteryCommand(kw, min(known) if known else None)
+
+    def _observe_battery_freeze(self, power_kw: float) -> bool:
+        """Feed the frozen battery-reading rule one look (`battery/power_freeze.py`); whether the reading is frozen."""
+        watch = self.battery_freeze
+        host: Any = self
+        site = host.site
+        entity_ids = site.battery_entity_ids()
+        changed, reports = site.reading_instants(entity_ids)
+        was = watch.frozen
+        frozen = watch.observe(
+            dt_util.utcnow(),
+            BatteryLook(
+                changed_at=changed,
+                reports=reports,
+                power_kw=power_kw,
+                command=self._battery_command(),
+                soc_pct=self.facts.soc_pct,
+                floor_pct=self.facts.reserve_soc_pct,
+            ),
+        )
+        if frozen and not was:
+            watch.log.note({"entities": list(entity_ids), "brand": self.facts.brand})
+            _LOGGER.warning(
+                "SpotNav battery: its power reading (%s) has not changed while SpotNav's command moved; it is taken "
+                "as stale until it changes (episode %d)", ", ".join(entity_ids), watch.episodes,
+            )
+        elif was and not frozen:
+            _LOGGER.info("SpotNav battery: its power reading changes again; used again")
+        return frozen
 
     def _read_facts(self) -> BatteryFacts:
         power_kw, _age = self._battery_power()
-        return self._with_outside(read_battery_facts(self.hass, self.site.config, power_kw, self.found_states()))
+        return self._tou_facts(
+            self._with_outside(read_battery_facts(self.hass, self.site.config, power_kw, self.found_states()))
+        )
 
     def _with_outside(self, facts: BatteryFacts) -> BatteryFacts:
         """A battery the site's outside-control watch marks is another system's: every look refuses it. A level or
@@ -70,15 +164,25 @@ class Inputs:
 
     def acting(self) -> bool:
         """Whether this path acts on the battery or the export limit now (its writes are no one else's), and for
-        `ACTING_GRACE_S` after a hand-back: a plant's sensors can show SpotNav's own last writes a poll or two late."""
+        a while after a hand-back (`acting_grace_s`: `ACTING_GRACE_S`, longer for a recipe whose own command can
+        stand until its dead-man ends it): a plant's sensors can show SpotNav's own last writes a poll or two late; and
+        while a snapshot is still held (a hand-back that failed), whose leftover command is SpotNav's own.
+        A Deye's time-of-use table SpotNav owns (`tou.py`) is its own acting too: its grid charges and sales are no
+        one else's behaviour."""
         now = dt_util.now()
+        owner = self.tou_owner
+        if owner is not None and owner.phase == "owning":
+            return True
         for executor in (self.executor, self.export_executor):
             if executor is None:
                 continue
             state = executor.state
-            if state.phase in ("active", "restoring"):
+            if state.phase in ("active", "restoring") or state.holds_snapshot:
+                # A snapshot still held: a hand-back that could not write the plant back, whose command left standing
+                # is SpotNav's own (as `export_inputs`' `sibling_active` counts it).
                 return True
-            if state.released_at is not None and 0 <= (now - state.released_at).total_seconds() < ACTING_GRACE_S:
+            grace_s = acting_grace_s(executor.control)
+            if state.released_at is not None and 0 <= (now - state.released_at).total_seconds() < grace_s:
                 return True
         return False
 
@@ -162,6 +266,8 @@ class Inputs:
             reads[name] = RoleRead(entity_id=entity_id, state=_state_of(executor.control, name, state),
                                    found=state is not None, enabled=state is not None,
                                    step=None if state is None else _float(state.attributes.get("step")),
+                                   minimum=None if state is None else _float(state.attributes.get("min")),
+                                   maximum=None if state is None else _float(state.attributes.get("max")),
                                    device_id=executor.state.device_id,
                                    answer_seen=_answer_seen(executor.control, name, state))
 
@@ -202,6 +308,18 @@ class Inputs:
             if cap is not None and slot[1] > cap:
                 slot = (slot[0], cap, slot[2]) if cap >= gate.MIN_RATE_KW else (ACTION_SELF_CONSUME, 0.0, slot[2])
                 phase_caps = phase_caps if cap >= gate.MIN_RATE_KW else None
+            soft = self._soft_charge_kw(now, grid_import_kw, facts.power_kw)
+            if slot[0] == ACTION_GRID_CHARGE and soft is not None and slot[1] > soft:
+                # Don't add's live guard (plan power_tariff_3_1_design §3.7): the grid charge never lifts the running
+                # hour (or quarter) above the soft level; below the least rate it stops, as under the cap above.
+                # A plant that charges at its own fixed rate cannot be lowered: it stops.
+                runs = soft >= gate.MIN_RATE_KW and not control.fixed_charge
+                slot = (slot[0], soft, slot[2]) if runs else (ACTION_SELF_CONSUME, 0.0, slot[2])
+                if not runs:
+                    phase_caps = None
+                elif phase_caps is not None:
+                    share = soft / max(sum(phase_caps), soft)
+                    phase_caps = (phase_caps[0] * share, phase_caps[1] * share, phase_caps[2] * share)
         # A recipe whose targets per phase are the grid's reads the plant's power per phase at its own point: the
         # load behind the point less the power at it.
         grid_phases = self._grid_phases()
@@ -248,7 +366,27 @@ class Inputs:
             other_writes_today=self._export_writes_today(now),
             takeover=options.ai_takeover_ack,
             own_import_a=self._own_import_a(control_for(self.facts.control_brand), live=True),
+            plants=package_plants(self.hass, config, control),
         )
+
+    def _soft_charge_kw(
+        self, now: datetime, grid_import_kw: float | None, battery_kw: float | None
+    ) -> float | None:
+        """The most the battery's grid charge may take under don't add's soft level now (kW): what the rest of the
+        period may still import on average (`SiteCapacityController.soft_level_rate_kw`) less what the site imports
+        without the battery (the grid's import less the battery's own power, charging positive; a sun surplus leaves it
+        more, so the sun's surplus may still be stored). `None` where the soft level holds nothing, or the grid or
+        the battery is not read now (the fuse's caps alone then, as before)."""
+        if grid_import_kw is None or battery_kw is None:
+            return None
+        try:
+            rate = self.site.soft_level_rate_kw(now)
+        except Exception:  # noqa: BLE001 - the soft level is money, never safety: no guard rather than no charge
+            self._look_failed("soft_level")
+            return None
+        if rate is None:
+            return None
+        return max(0.0, rate - (grid_import_kw - battery_kw))
 
     def _shedding(self, now: datetime, config: dict[str, Any]) -> tuple[bool, bool]:
         """`(car_first, car_held)` for the executor: whether the battery's grid charge yields to a held car, and

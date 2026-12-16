@@ -1,5 +1,6 @@
 """The stop's pure decisions (`execution/controller/decide/stop.py`), table by table: the settle, the deferral of an
-automatic stop, the stop's route, whose the stopped state is, the top-off it ends, and an automatic stop not done."""
+automatic stop, the stop's route, the boost a stop ends on a charger at rest, the boost that begins under a person's
+Stop, whose the stopped state is, the top-off it ends, and an automatic stop not done."""
 
 from __future__ import annotations
 
@@ -78,6 +79,74 @@ def test_plan_stop(
         settling=settling,
     )
     assert plan == decide.StopPlan(send, start, unobserved)
+
+
+@pytest.mark.parametrize(
+    ("resting", "boosting", "can_end", "since_last_s", "ends"),
+    [
+        (True, True, True, None, True),
+        (False, True, True, None, False),  # not at rest: the stop itself ends what runs
+        (True, False, True, None, False),  # at rest on the surplus, or waiting for it
+        (True, True, False, None, False),  # no service named for it
+        (True, True, True, 30.0, False),  # ended a moment ago: the status may still read the boost
+        (True, True, True, 120.0, True),
+        (True, True, True, -5.0, True),  # the clock stepped back
+    ],
+)
+def test_ends_boost(resting: bool, boosting: bool, can_end: bool, since_last_s: float | None, ends: bool) -> None:
+    assert (
+        decide.ends_boost(
+            resting=resting, boosting=boosting, can_end=can_end, since_last_s=since_last_s, settle_s=120.0
+        )
+        is ends
+    )
+
+
+@pytest.mark.parametrize(
+    ("held", "start_pending", "ended", "resting", "boosting", "can_end", "since_last_s", "ends"),
+    [
+        # A boost seen at rest under a person's Stop is ended, also long after a stop last ended one.
+        (True, False, False, True, True, True, None, True),
+        (True, False, False, True, True, True, 3600.0, True),
+        # Not a second time in the plug-in: a boost that begins after the one ending is the person's.
+        (True, False, True, True, True, True, None, False),
+        (True, False, True, True, True, True, 3600.0, False),
+        # With no person's Stop a boost at rest is left alone, as before.
+        (False, False, False, True, True, True, None, False),
+        # The person's Start is on its way: it replaces their Stop.
+        (True, True, False, True, True, True, None, False),
+        # A boost the Stop itself just ended may still read as one until the charger's next report.
+        (True, False, False, True, True, True, 30.0, False),
+        (True, False, False, True, True, True, 120.0, True),
+        # Not at rest (the charger's stop holds it), nothing boosting, or no service to end one with.
+        (True, False, False, False, False, True, None, False),
+        (True, False, False, True, False, True, None, False),
+        (True, False, False, True, True, False, None, False),
+    ],
+)
+def test_ends_boost_under_stop(
+    held: bool,
+    start_pending: bool,
+    ended: bool,
+    resting: bool,
+    boosting: bool,
+    can_end: bool,
+    since_last_s: float | None,
+    ends: bool,
+) -> None:
+    assert (
+        decide.ends_boost_under_stop(
+            held_off_by_person=held,
+            start_pending=start_pending,
+            ended_this_plug_in=ended,
+            resting=resting,
+            boosting=boosting,
+            can_end=can_end,
+            since_last_s=since_last_s,
+            settle_s=120.0,
+        )
+        is ends
+    )
 
 
 @pytest.mark.parametrize(

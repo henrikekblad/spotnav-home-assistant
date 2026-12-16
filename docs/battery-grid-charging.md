@@ -29,7 +29,8 @@ Home Assistant stops and the command stays? It is the fuse, less a margin, less 
 house's peak; what is left is spread over the plant's phases. The house's peak is what SpotNav has to learn. While
 Home Assistant runs, the charge is also kept under the phase with the least room now, counted the same way: on a
 plant not known to balance its charge, all of it on that one phase. On a Marstek a grid charge, planned or running,
-is also never more than the battery's own *Set Charge Power* takes (its maximum in Home Assistant).
+is also never more than the battery's own *Set Charge Power* takes (its maximum in Home Assistant), and on a Sungrow
+never more than the Modbus package's *Battery forced charge discharge power* takes.
 
 * **The first week: a cautious rule.** With fewer than seven days learned, the house is taken to draw the house
   forecast's high figure for the hour, at least a figure that follows the main fuse, all of it on one phase: 4 kW

@@ -133,9 +133,30 @@ describe("the battery's words", () => {
     expect(batteryNeed("en", "strategy_ack")).toBe(
       "Accept that SpotNav's commands override the strategy the battery runs in its own cloud.",
     );
+    expect(batteryNeed("en", "planner_takeover_ack")).toBe("Accept that SpotNav's plan goes before the battery's own planner.");
+    expect(batteryNeed("en", "emaldo_firmware_update:0.9.0")).toBe(
+      "Update the box's firmware, Local control for Emaldo, to 0.9.0 or newer: SpotNav does not control earlier releases from 0.7 on. It still reads the battery and shows what it would do.",
+    );
+    expect(batteryNeed("sv", "emaldo_firmware_update:0.9.0")).toContain("Local control for Emaldo, till 0.9.0 eller senare");
+    expect(batteryNeed("sv", "emaldo_firmware_update:0.9.0")).not.toContain("integration");
     expect(batteryNeed("en", "hardware_test_first")).toContain("until it has passed once on this battery");
     expect(batteryNeed("en", "hardware_test_again")).toContain("Run the hardware test again");
     expect(batteryNeed("sv", "hardware_test_again")).toContain("Kör hårdvarutestet igen");
+    // Only the kinds a recipe revision added wait: their own text, the rest of the control runs on.
+    expect(batteryNeed("en", "hardware_test_again:sale")).toBe(
+      "Selling waits for a hardware test on this battery (Support → Run hardware test); the rest of the control runs on.",
+    );
+    expect(batteryNeed("sv", "hardware_test_again:sale")).toBe(
+      "Försäljning väntar på ett hårdvarutest av batteriet (Support → Kör hårdvarutest); resten av styrningen fortsätter.",
+    );
+    expect(batteryNeed("en", "hardware_test_again:charge,sale")).toBe(
+      "Grid charging and selling wait for a hardware test on this battery (Support → Run hardware test); the rest of the control runs on.",
+    );
+    for (const language of ["da", "de", "es", "fi", "fr", "nb", "nl"] as const) {
+      const text = batteryNeed(language, "hardware_test_again:charge");
+      expect(text).not.toContain("{");
+      expect(text).not.toBe(batteryNeed(language, "hardware_test_again"));
+    }
     expect(batteryNeed("de", "recipe_blocked")).toContain("pausiert");
     expect(batteryNeed("en", "integration_update:solax_modbus:2026.11.04")).toBe(
       "Update the solax_modbus integration to 2026.11.04 or newer: earlier releases have a known problem with this battery's control.",
@@ -192,6 +213,10 @@ describe("the popover from the house card", () => {
     preheat?: Record<string, unknown>;
     /** Merged into the battery status. */
     status?: Record<string, unknown>;
+    /** The answer to `spotnav/send_debug_info`, awaited as the backend's slow build and upload. */
+    send?: () => Promise<unknown>;
+    /** Awaited before the site's settings view is answered: a slow read. */
+    viewGate?: () => Promise<void>;
   }
 
   function fakeHass(options: Options = {}) {
@@ -213,6 +238,7 @@ describe("the popover from the house card", () => {
           case "spotnav/get_house":
             return read("house", "villa_battery_sun.json");
           case "spotnav/get_site_settings_view":
+            await options.viewGate?.();
             return options.view ?? read("site_view", "villa.json");
           case "spotnav/get_heat":
             return options.heat ?? read("heat_card", "villa.json");
@@ -244,6 +270,8 @@ describe("the popover from the house card", () => {
             return { api_version: 1, ok: true, error: null, site: null, restore: null };
           case "spotnav/disconnect_phones":
             return { api_version: 1, ok: true, error: null, chargers: 0, sites: 1 };
+          case "spotnav/send_debug_info":
+            return options.send === undefined ? { api_version: 1, ok: true, error: null, ref: "SN-7KQ4", retry_after_s: null } : await options.send();
           case "spotnav/beta":
             return JSON.parse(
               readFileSync(join(__dirname, "..", "..", "tests", "fixtures", "beta", "on_done_failed.json"), "utf-8"),
@@ -511,6 +539,52 @@ describe("the popover from the house card", () => {
     expect(messages.filter((message) => message["type"] === "spotnav/disconnect_phones")).toEqual([
       { type: "spotnav/disconnect_phones", api_version: 1 },
     ]);
+  });
+
+  it("sends a report once: says it is sending, keeps the dialog through a repaint, and leaves no Send behind", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const send = () => new Promise<unknown>((resolve) => { answer = resolve; });
+    let gate: Promise<void> = Promise.resolve();
+    let release: () => void = () => undefined;
+    const { root, messages } = await mount({ send, viewGate: () => gate });
+    await open(root);
+    root.querySelector<HTMLButtonElement>(".spotnav-dialog-close")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    // Opened again: the page is drawn at once from the last read while the next read is slow.
+    gate = new Promise<void>((resolve) => { release = resolve; });
+    const popover = await open(root);
+    popover.querySelector<HTMLButtonElement>("[data-section='support'] [data-debug='send']")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const form = root.querySelector<HTMLFormElement>("[data-send-debug='form']")!;
+    form.querySelector<HTMLTextAreaElement>("[data-send-debug-field='message']")!.value = "It stopped";
+    form.querySelector<HTMLInputElement>("[data-send-debug-field='consent']")!.checked = true;
+    // Send anywhere in the dialog: in the form, or moved under it.
+    const sendButton = () =>
+      root.querySelector<HTMLButtonElement>(`[data-send-debug='form'] button[type='submit'], button[type='submit'][form='${form.id}']`);
+    const sends = () => messages.filter((message) => message["type"] === "spotnav/send_debug_info");
+    sendButton()!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sends()).toHaveLength(1);
+    // While it is sent: the button says so, and the fields cannot be changed.
+    expect(sendButton()!.disabled).toBe(true);
+    expect(sendButton()!.textContent).toBe(translate("sv", "sendDebug.sending"));
+    expect(form.querySelector<HTMLTextAreaElement>("[data-send-debug-field='message']")!.disabled).toBe(true);
+    // The slow read comes back: it draws nothing over the open dialog.
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root.querySelector("[data-send-debug='form']")).toBe(form);
+    expect(form.isConnected).toBe(true);
+    answer({ api_version: 1, ok: true, error: null, ref: "SN-7KQ4", retry_after_s: null });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root.querySelector("[data-send-debug-ref]")?.textContent).toBe("SN-7KQ4");
+    // Only Close is left: no Send under the reference that would send the same report again.
+    expect(sendButton()).toBeNull();
+    form.requestSubmit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sends()).toHaveLength(1);
+    root.querySelector<HTMLButtonElement>("[data-send-debug-close]")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root.querySelector("[data-popover='site']")).not.toBeNull();
   });
 
   it("goes back to the page from an editor by the cross, and closes from the page itself", async () => {
@@ -952,6 +1026,27 @@ describe("the popover from the house card", () => {
     battery.querySelector<HTMLButtonElement>("button[data-edit='battery_control_ai_takeover_ack']")!.click();
     const form = root.querySelector<HTMLFormElement>("form[data-battery-ack]")!;
     expect(form.textContent).toContain("SpotNav kan inte se vilken strategi batteriet kör i sitt eget moln");
+    expect(form.textContent).not.toContain("Sigenergy");
+    form.requestSubmit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(messages.filter((message) => message["changes"] !== undefined).map((message) => message["changes"])).toEqual([
+      { battery_control_ai_takeover_ack: true },
+    ]);
+  });
+
+  it("explains that SpotNav's blocks go before a battery's own planner, which runs every other quarter, and writes the acknowledgement", async () => {
+    const { root, messages } = await mount({ battery: "needs_planner_ack.json" });
+    const popover = await open(root);
+    const battery = popover.querySelector<HTMLElement>("[data-section='battery']")!;
+    expect(battery.querySelector("[data-help='battery_control_enabled']")!.textContent).toBe(
+      "Styr inget än: batteriets egen planerare styr det tills du godkänner övertagandet.",
+    );
+    expect(battery.querySelector("[data-need='planner_takeover_ack']")!.textContent).toContain(
+      "Godkänn att SpotNavs plan går före batteriets egen planerare",
+    );
+    battery.querySelector<HTMLButtonElement>("button[data-edit='battery_control_ai_takeover_ack']")!.click();
+    const form = root.querySelector<HTMLFormElement>("form[data-battery-ack]")!;
+    expect(form.textContent).toContain("SpotNav ändrar aldrig batteriets läge");
     expect(form.textContent).not.toContain("Sigenergy");
     form.requestSubmit();
     await vi.advanceTimersByTimeAsync(0);

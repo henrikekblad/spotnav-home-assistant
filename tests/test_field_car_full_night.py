@@ -7,7 +7,8 @@ half hour until the departure at 06:00 and then showed an execution error.
 
 Now: the estimate from the delivered energy survives the card listing both cars and reads the car's 100 %; five
 minutes after the car stopped drawing the plan ends as reached, the car is asked once for a fresh reading, and the
-planner plans nothing more.
+planner plans nothing more. A target at the car's own limit is the car's to end, so the charger is left on for what the
+car draws on its own (`left_on.py`), not stopped.
 """
 
 from __future__ import annotations
@@ -129,10 +130,9 @@ async def test_the_car_full_at_its_limit_ends_the_plan_and_nothing_more_is_plann
     await night.later(PLAN_CAR_IDLE_S + 60)
 
     assert controller.plan is None, "the plan ends: nothing is chased"
-    record = controller.target_stop_record
-    assert record is not None and record["basis"] == "estimate" and record["car_ended"] is True
+    assert controller.target_stop_record is None
     assert controller.completion_record is not None and controller.completion_record["reason"] == "vehicle_full"
-    assert night.switch_calls[-1] == "turn_off"
+    assert night.switch_calls[-1] == "turn_on" and controller.left_on, "left on for the car, not stopped"
     assert night.refreshed and night.soc_entity in night.refreshed[0], "the car is asked once for a fresh reading"
     asked = len(night.refreshed)
 
@@ -145,8 +145,8 @@ async def test_the_car_full_at_its_limit_ends_the_plan_and_nothing_more_is_plann
         await night.later(30 * 60, step=300)
         night.show_the_card()
         await preview.async_recalculate()
-    assert controller.plan is None and night.switch_calls[-1] == "turn_off"
+    assert controller.plan is None and night.switch_calls[-1] == "turn_on" and controller.left_on
     assert preview.snapshot().state == "nothing_to_charge"
     assert len(night.refreshed) == asked
     shadow = controller._runner.diagnostics()["coverage"]["kinds"]  # noqa: SLF001 - what the field report shows
-    assert shadow["car_ended"]["events"] == 1 and shadow["target_reached"]["events"] == 1
+    assert shadow["car_ended"]["events"] == 1 and shadow["leave_on"]["events"] == 1

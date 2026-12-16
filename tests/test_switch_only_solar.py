@@ -17,7 +17,7 @@ V = 230.0
 def _config(amps: float):
     coordinator = SolarExecutionCoordinator.__new__(SolarExecutionCoordinator)
     coordinator._controller = SimpleNamespace(  # noqa: SLF001
-        is_switch_only=True, switched_current=lambda: SwitchedCurrentValue(amps, "measured")
+        is_switch_only=True, own_solar_regulation=False, switched_current=lambda: SwitchedCurrentValue(amps, "measured")
     )
     coordinator._charger_entry_id = "fixed"  # noqa: SLF001
     return coordinator._solar_config(SimpleNamespace(config={}))  # noqa: SLF001

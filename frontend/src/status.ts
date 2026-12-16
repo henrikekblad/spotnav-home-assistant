@@ -193,8 +193,10 @@ export const STATUS_WORDING: Readonly<Record<StatusCode, TranslationKey>> = {
   planning_error: "issue.error",
   paused: "control.pausedUntil",
   stop_unplug_unseen: "status.stopUnplugUnseen",
+  stop_rests: "status.stopRests",
   charging_now: "status.chargingNow",
   topping_off: "status.toppingOff",
+  left_on_full: "status.leftOnFull",
   charging_after_departure: "status.chargingAfterDeparture",
   not_reached_after_departure: "status.notReachedAfterDeparture",
   charging_without_prices: "issue.chargingWithoutPrices",
@@ -221,6 +223,8 @@ export const STATUS_WORDING: Readonly<Record<StatusCode, TranslationKey>> = {
   solar_no_reading_stopped: "strategy.status.solar.noReadingStopped",
   solar_no_reading_waiting: "strategy.status.solar.noReadingWaiting",
   solar_waiting_for_sun: "strategy.status.solar.waitingForSun",
+  solar_own_regulation: "strategy.status.solar.ownRegulation",
+  solar_own_regulation_refused: "strategy.status.solar.ownRegulationRefused",
   solar_vehicle_full: "strategy.status.solar.vehicleFull",
   solar_no_car: "strategy.status.solar.noCar",
   solar_no_car_surplus: "strategy.status.solar.noCarSurplus",
@@ -252,6 +256,7 @@ export const STATUS_WORDING: Readonly<Record<StatusCode, TranslationKey>> = {
   import_target_at_risk: "status.importTargetAtRisk",
   load_balancing_limited: "status.loadBalancingLimitedTo",
   load_balancing_unavailable: "issue.loadBalancing",
+  fuse_exceeded_lb_off: "issue.fuseExceededLbOff",
   held_by_charger: "issue.heldByCharger",
   car_start_made: "status.carStartMade",
   car_refuses: "issue.carRefuses",
@@ -491,7 +496,9 @@ function ownModeFix(entity: string, value: string, words?: EntityWords): IssueFi
  */
 function ownModeParams(language: Language, p: StatusLine["params"], words?: EntityWords): Record<string, string> {
   const entity = typeof p["entity"] === "string" ? p["entity"] : "";
-  const name = entity === "" ? null : (words?.name(entity) ?? null);
+  // A mode read from a sensor (a zappi's boost, from its status) is not the entity: its label names it.
+  const named = entity !== "" && !entity.startsWith("sensor.");
+  const name = named ? (words?.name(entity) ?? null) : null;
   const state = entity === "" ? null : (words?.state(entity) ?? null);
   return {
     label: name === null ? (typeof p["label"] === "string" ? p["label"] : "") : inSentence(language, name),
@@ -644,6 +651,17 @@ function loadBalancingLimitKey(cause: StatusParam | undefined): TranslationKey {
 }
 
 /** A current a status line names, as the card shows the charger's current: amperes, or kW for a DC charger. */
+/** The main fuse notice's figures, always in amperes (a fuse is rated in amperes, whatever the card shows a
+ * charger's current in). */
+function fuseExceededParams(language: Language, p: Readonly<Record<string, StatusParam>>): Record<string, string> {
+  const amps = (value: StatusParam | undefined): string => `${formatNumber(language, num(value) ?? 0, 1)} A`;
+  return {
+    phase: typeof p["phase"] === "string" ? p["phase"] : "",
+    peak: amps(p["peak_a"]),
+    fuse: amps(p["fuse_a"]),
+  };
+}
+
 function limitText(language: Language, amps: number, format?: FormatContext): string {
   return currentText(language, amps, format?.kwPerA);
 }
@@ -1014,6 +1032,8 @@ export function lineText(
     }
     case "charger_circuit_limited":
       return say("issue.circuitLimited", { limit: limitText(language, num(p["limit_a"]) ?? 0, format) });
+    case "fuse_exceeded_lb_off":
+      return say("issue.fuseExceededLbOff", fuseExceededParams(language, p));
     case "load_balancing_limited": {
       const limit = num(p["limit_a"]);
       return limit === null
@@ -1310,7 +1330,8 @@ export function issuesOf(
         textKey: "issue.ownMode",
         params: ownModeParams(language, line.params, words),
         technical: null,
-        hintKey: "issue.ownMode.where",
+        // A mode read from a sensor has no setting on the device page to change.
+        ...(entity.startsWith("sensor.") ? {} : { hintKey: "issue.ownMode.where" }),
         ...(value === null || entity === ""
           ? {}
           : { fix: ownModeFix(entity, value, words) }),
@@ -1336,6 +1357,16 @@ export function issuesOf(
     if (line.code === "charger_circuit_limited") {
       const limit = limitText(language, num(line.params["limit_a"]) ?? 0, format);
       issues.push({ code: line.code, severity, textKey: "issue.circuitLimited", params: { limit }, technical: null });
+      continue;
+    }
+    if (line.code === "fuse_exceeded_lb_off") {
+      issues.push({
+        code: line.code,
+        severity,
+        textKey: STATUS_WORDING[line.code],
+        params: fuseExceededParams(language, line.params),
+        technical: null,
+      });
       continue;
     }
     if (line.code === "duplicate_charger") {

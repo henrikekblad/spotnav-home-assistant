@@ -137,7 +137,9 @@ What SpotNav hands back, and when:
 - **Removing or disabling a charger in SpotNav.** The charger is started again only if the stop was SpotNav's own
   and its control still reads off: waiting for a cheap hour, held by load balancing, the sun gone, a target
   reached. A stop by you, the charger's app or anything else stays. The current the charger had before SpotNav first
-  set one is written back, where SpotNav knows it. Nothing else is changed. While a charger is disabled, load
+  set one is written back, where SpotNav knows it. A zappi that rests in its Eco+ in place of a stop (one that
+  needs a PIN or a charge card for each session, see [Solar](strategies.md#solar)) is set to Stopped. Nothing else
+  is changed. While a charger is disabled, load
   balancing leaves it out; enabled again, SpotNav takes it on afresh, with your settings, as a new charger.
   A charger removed while it is still disabled is not written to again: it was handed back when it was disabled.
 - **Reloading a charger, and restarting Home Assistant.** The charger is left as it is, and SpotNav takes it up

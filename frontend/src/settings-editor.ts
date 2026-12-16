@@ -25,7 +25,7 @@ import { VISUAL_CLASSES as C, summaryValueClass } from "./visual-styles";
 import { settingRow } from "./value-editors";
 import { infoButton, type InfoButton } from "./info-button";
 import { floorSegment, placeMarks, targetTicks } from "./percent-slider";
-import { chargeCeiling, effectiveTarget, targetNeedKwh } from "./target-need";
+import { aboveLimit, chargeCeiling, effectiveTarget, targetCeiling, targetNeedKwh } from "./target-need";
 import type { DepartureCalendarBlock, Soc, Vehicle } from "./validate";
 import { element } from "./dom";
 
@@ -855,13 +855,15 @@ export function settingsEditorBody(
         arrangeMarks();
         return;
       }
-      // The charge is the resolved vehicle's; another vehicle picked here has no reading until saved, so
-      // its need is unknown, never the other vehicle's number.
+      // The charge is the resolved vehicle's (the car the charger plans for); another vehicle picked here is not
+      // at the charger and a Save does not make it so, so its need is unknown, never the other vehicle's number.
       const picked = pickedVehicle();
       const other = picked !== "" && picked !== (soc.vehicle_id ?? "");
       const own = other ? form.vehicles.find((entry) => entry.id === picked) : undefined;
       const now = other ? null : soc.value;
       const limit = other ? (own?.max_percent ?? null) : soc.vehicle_max_percent;
+      // The highest SpotNav raises that limit to for a target above it; `null` when it cannot write it.
+      const raiseMax = other ? (own?.charge_limit_range?.max ?? null) : soc.raise_max_percent;
       const capacity = other ? (own?.capacity_kwh ?? null) : soc.capacity_kwh;
       const draft = Number(targetValue.trim().replace(",", "."));
       const draftKnown = targetValue.trim() !== "" && Number.isFinite(draft);
@@ -898,15 +900,27 @@ export function settingsEditorBody(
       limitMark.style.setProperty("--spotnav-mark", String(ticks.limit ?? 0));
       nowMark.textContent = translate(language, soc.estimated ? "settings.soc.markNowEstimated" : "settings.soc.markNow");
       arrangeMarks();
-      // As the app: a target already met says so and no "0.0 kWh" under it; one at or above the car's own
-      // limit says the charge ends there, once.
+      // As the app: a target already met says so and no "0.0 kWh" under it; one above the car's own limit says
+      // SpotNav raises the limit for this charge, or, for a limit it cannot write, that the limit caps it; one at
+      // the car's own limit says the charge ends there, once.
       let met = false;
       if (draftKnown) {
-        if (now !== null && effectiveTarget(draft, limit) <= now) {
+        const ceiling = targetCeiling(draft, limit, raiseMax);
+        if (now !== null && effectiveTarget(draft, ceiling) <= now) {
           verdict.textContent = translate(language, "settings.soc.noNeed");
           verdict.dataset["verdict"] = "none";
           verdict.hidden = false;
           met = true;
+        } else if (limit !== null && aboveLimit(draft, limit)) {
+          const raised = raiseMax !== null;
+          verdict.textContent = raised
+            ? translate(language, "settings.soc.raiseLimit", {
+                limit: percent(chargeCeiling(limit)),
+                value: percent(effectiveTarget(draft, ceiling)),
+              })
+            : translate(language, "settings.soc.limitCaps", { limit: percent(chargeCeiling(limit)) });
+          verdict.dataset["verdict"] = raised ? "raise" : "capped";
+          verdict.hidden = false;
         } else if (limit !== null && effectiveTarget(draft, limit) === chargeCeiling(limit)) {
           verdict.textContent = translate(language, "settings.soc.toLimit", { value: percent(chargeCeiling(limit)) });
           verdict.dataset["verdict"] = "limit";
@@ -924,6 +938,7 @@ export function settingsEditorBody(
                 capacityKwh: capacity,
                 targetPercent: draft,
                 maxPercent: limit,
+                raiseMaxPercent: raiseMax,
                 efficiency: soc.efficiency,
               });
       }
@@ -936,8 +951,12 @@ export function settingsEditorBody(
           ),
         );
       }
-      if (other) {
-        need.append(element(doc, "p", C.settingsNote, translate(language, "settings.soc.needAfterVehicle")));
+      if (other && (soc.vehicle_id ?? "") !== "") {
+        // Whose target this is, and what a Save does with it: the picked car's own, the plan left as it is. With
+        // no car planned for there is nothing to say: the picked one becomes the plan's.
+        const note = element(doc, "p", C.settingsNote, translate(language, "settings.soc.needAfterVehicle"));
+        note.dataset["soc"] = "other-vehicle";
+        need.append(note);
       }
     };
 
@@ -1244,8 +1263,9 @@ export function settingsEditorBody(
     if (form.kind === "plan") {
       values.driver = socMode ? "target_soc" : "manual_kwh";
       values.targetPercent = targetValue;
-      // The picked vehicle, else the record's, else the resolved one: what a target-mode Save writes as
-      // `target.vehicle_id`.
+      // The picked vehicle, else the record's, else the resolved one: the car a target-mode Save is for. The
+      // plan's car is written as `target.vehicle_id` as it was; another car gets the target as its own
+      // (`replacementFor`).
       const picked = vehicleSelect === null ? "" : (vehicleSelect as HTMLSelectElement).value;
       values.vehicleId = picked !== "" ? picked : values.vehicleId !== "" ? values.vehicleId : (form.soc?.vehicle_id ?? "");
     }

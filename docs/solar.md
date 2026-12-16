@@ -33,10 +33,10 @@ setting, off by default, and only some chargers can do it. See [Charging strateg
 
 ## The solar forecast correction
 
-**Background, used by the battery plan.** A forecast is often off in the same way every day: shade, a wrong tilt,
-an optimistic provider. SpotNav learns one factor for clear hours and one for cloudy hours, and corrects the
-forecast with them. It needs at least three days. The battery plan uses the corrected forecast once it has learned.
-The Hybrid strategy still uses the raw one.
+**Used by the Hybrid strategy and the battery plan.** A forecast is often off in the same way every day: shade, a
+wrong tilt, an optimistic provider. SpotNav learns one factor for clear hours and one for cloudy hours, and corrects the
+forecast with them. It needs at least three days. The Hybrid strategy and the battery plan use the corrected forecast
+once it has learned, and the raw one until then.
 
 Details: [Forecasts](forecasts.md#the-solar-forecast-correction).
 

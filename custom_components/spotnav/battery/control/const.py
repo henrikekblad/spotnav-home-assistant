@@ -31,6 +31,11 @@ START_RETRY_MAX_S: Final = 600.0
 #: How long after a hand-back the plant's changes still count as SpotNav's own (s): the outside-control watch
 #: (`acting`) must not take a sensor that shows the hand-back late for someone else's change.
 ACTING_GRACE_S: Final = 300.0
+#: What that time is at least past the expiry window of a recipe whose own command, left standing, reads as another
+#: system's (`acting_grace_s`): a poll or two of the plant's integration (s). A command that ended by its own
+#: dead-man shows as ended only at the next poll, and a window with no margin took SpotNav's own force for a foreign
+#: command 13 s before the inverter's five minutes cleared it (issue 33).
+ACTING_POLL_MARGIN_S: Final = 120.0
 #: What a heat raise held drives the compressor above anything the learned house peak saw (kW, one phase): taken
 #: off each phase's HA-down cap while the raise stands (`_heat_standing_a`).
 HEAT_RAISE_KW: Final = 1.0

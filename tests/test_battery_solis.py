@@ -172,3 +172,69 @@ def test_solis_ratings_are_capped_by_the_inverter_rating_the_integration_states(
 
     bare = replace(number, attributes={})
     assert battery_facts(battery, [*entities, bare], manufacturer=brand["manufacturer"], power_kw=-1.0).plant_max_kw is None
+
+
+# --- someone else's Remote Dispatch (44100) ------------------------------------------------------------------------
+
+
+def _with_dispatch(state: str | None, *, disabled: bool = False, without: tuple[str, ...] = ()):
+    """The fixture with the integration's "Dispatch Active" sensor (44100, raw 0/1, v4.2.0 on) reading `state`, and
+    without the entities `without`."""
+    from custom_components.spotnav.battery.facts import EntityFact
+
+    brand = BRANDS["solis"]
+    entities = [entity for entity in _entities(brand) if entity.entity_id not in without]
+    entities.append(EntityFact(
+        entity_id="sensor.solis_s6_eh3p_dispatch_active", platform=brand["platform"],
+        unique_id=f"{SERIAL}solis_modbus_inverter_dispatch_active", device_id="inverter", config_entry_id="entry",
+        disabled=disabled, state=state,
+    ))
+    battery = next(entity for entity in entities if entity.entity_id == brand["battery"])
+    return battery_facts(battery, entities, manufacturer=brand["manufacturer"], power_kw=-1.0)
+
+
+@pytest.mark.parametrize("state", ["1", "1.0", "2"])
+def test_a_remote_dispatch_master_on_is_not_the_free_state(state: str) -> None:
+    facts = _with_dispatch(state)
+
+    assert facts.management.state == "self_managed"
+    assert facts.management.reason == f"remote dispatch:{'on' if state != '2' else '2'}"
+
+
+@pytest.mark.parametrize("state", ["0", "0.0"])
+def test_a_remote_dispatch_master_off_is_free(state: str) -> None:
+    facts = _with_dispatch(state)
+
+    assert facts.management.state == "free"
+    assert facts.management.settings["remote dispatch"] == "off"
+
+
+@pytest.mark.parametrize(("state", "disabled"), [("unavailable", False), ("unknown", False), (None, False),
+                                                  ("1", True)])
+def test_firmware_without_remote_dispatch_is_free_as_before(state: str | None, disabled: bool) -> None:
+    # The integration keeps the sensor but leaves it unavailable where the firmware has no 44100 block: no dispatch.
+    facts = _with_dispatch(state, disabled=disabled)
+
+    assert facts.management.state == "free"
+    assert "remote dispatch" not in facts.management.settings
+
+
+def test_without_the_dispatch_sensor_the_mode_is_as_before() -> None:
+    facts = _facts("solis")
+
+    assert facts.management.state == "free" and "remote dispatch" not in facts.management.settings
+
+
+def test_an_unread_dispatch_sensor_never_hides_an_unknown_storage_mode() -> None:
+    facts = _with_dispatch("unavailable", without=("select.solis_s6_eh3p_storage_mode",))
+
+    assert facts.management.state == "unknown"
+
+
+def test_spotnavs_own_rc_force_never_writes_the_dispatch_master() -> None:
+    # Nothing SpotNav writes on a Solis is a dispatch service or 44100, so its own force can never read as a dispatch.
+    roles = [*commands.SOLIS_CONTROL.roles, *commands.SOLIS_EXPORT_CONTROL.roles]
+    services = {service for role in roles for service in (role.services or {}).values()}
+    assert not any("dispatch" in service for service in services)
+    assert not any("dispatch" in repr(role.match) for role in roles)
+    assert "remote dispatch" not in commands.SOLIS_CONTROL.own_states

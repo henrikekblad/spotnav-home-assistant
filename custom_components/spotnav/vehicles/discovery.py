@@ -40,6 +40,7 @@ from ..execution.charger_entities import control_scope, EntityMatcher
 from ..execution.charger_profiles import device_profile
 from ..site.measurement_source import PhaseMeasurementSource
 from ..site.site_capacity import normalized_ampere_unit, PhaseName, PHASES
+from ..site.site_detection import SETTING_WORDS
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -121,6 +122,20 @@ _QUANTITY_CONFLICT_WORDS = frozenset(
         "va",
     }
 )
+
+
+
+def _names_other_quantity(source_type: SourceType, *names: str | None) -> bool:
+    """A site-current candidate whose name is about another quantity or a setting, not a measured grid current.
+
+    Only ever removes candidates (this feeds fuse protection). Whole word tokens only, so "max" never hits
+    "maxwell"; "fuse" and "min" are deliberately not listed ("Fuse box", "1 min avg").
+    """
+    if source_type != "site_current":
+        return False
+    words = _QUANTITY_CONFLICT_WORDS | SETTING_WORDS
+    return any(token in words for name in names if name for token in _tokenize(name))
+
 
 # Words marking a name as specifically about current (tier 1); see `_attribute_name_tier`.
 _CURRENT_QUALIFIER_WORDS = frozenset({"current", "amps", "amp", "ampere", "amperes"})
@@ -718,6 +733,10 @@ def _score_attribute_candidate(
     as is, at `"low"`: it describes the entity, and `observed_at` tells live from
     historical.
     """
+    if _names_other_quantity(
+        source_type, state.entity_id, state.attributes.get("friendly_name")
+    ):
+        return None
     device_class = state.attributes.get("device_class")
     unit = state.attributes.get("unit_of_measurement")
     signal = _entity_current_signal(device_class, unit)
@@ -763,6 +782,8 @@ def _discover_separate_entity_candidates(
             if entry.device_id != only_device_id:
                 continue
         elif entry.device_id is not None and entry.device_id in excluded_device_ids:
+            continue
+        if _names_other_quantity(source_type, entry.entity_id, entry.original_name):
             continue
         phase = _phase_indicator_in_text(entry.entity_id) or _phase_indicator_in_text(
             entry.original_name or ""

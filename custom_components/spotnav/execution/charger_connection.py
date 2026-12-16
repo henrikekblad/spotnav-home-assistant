@@ -246,6 +246,15 @@ PLATFORM_STATUS: Final[dict[str, dict[str, str]]] = {
         "busy-scheduled": PAUSED,
         "error": ERROR,
     },
+    # myenergi zappi's `plug_status` (pymyenergi's `PLUG_STATES`, the pilot's IEC 61851 states as Alfen's are read).
+    "myenergi": {
+        "ev disconnected": DISCONNECTED,
+        "ev connected": CONNECTED,
+        "waiting for ev": CONNECTED,
+        "ev ready to charge": PAUSED,
+        "charging": CHARGING,
+        "fault": ERROR,
+    },
     # NexBlue's `charging_state` (core `nexblue`, `CHARGING_STATE_MAP`).
     "nexblue": {
         "idle": DISCONNECTED,

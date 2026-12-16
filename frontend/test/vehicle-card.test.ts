@@ -163,26 +163,48 @@ describe("the Plan popover's target editor", () => {
     expect(needText(element)).toContain("0.9 kWh");
   });
 
-  it("says the charge stops at the vehicle's limit when the target is at or above it, and counts only up to it", async () => {
+  it("says the charge stops at the vehicle's limit at it, that the limit caps a target above it, and counts only up to it", async () => {
     const { element } = await openPlan(twoVehicles());
     drag(element, 79);
     expect(verdict(element).hidden).toBe(true);
     drag(element, 80);
     expect(verdict(element).textContent).toBe("Charging to the vehicle's limit, 80 %");
+    // A limit SpotNav cannot write: a warning only, and the need stops at the limit.
     drag(element, 81);
-    expect(verdict(element).textContent).toBe("Charging to the vehicle's limit, 80 %");
+    expect(verdict(element).textContent).toBe("The vehicle's own limit of 80 % caps this target");
+    expect(verdict(element).dataset["verdict"]).toBe("capped");
     expect(needText(element)).toContain("34.2 kWh");
     drag(element, 100);
-    expect(verdict(element).textContent).toBe("Charging to the vehicle's limit, 80 %");
+    expect(verdict(element).textContent).toBe("The vehicle's own limit of 80 % caps this target");
     expect(needText(element)).toContain("34.2 kWh");
     // Said once: no note under the slider that the car ends the charge at its limit as well.
     expect(q(element, "[data-soc='car-ends']")).toBeNull();
   });
 
+  it("says a target above a limit SpotNav writes is raised to for this charge, and counts up to the target", async () => {
+    const payload = twoVehicles();
+    Object.assign(payload["soc"], { raise_max_percent: 95 });
+    const { element } = await openPlan(payload);
+    drag(element, 80);
+    expect(verdict(element).textContent).toBe("Charging to the vehicle's limit, 80 %");
+    drag(element, 90);
+    expect(verdict(element).textContent).toBe(
+      "Above the vehicle's limit of 80 %: SpotNav raises it to 90 % for this charge and puts it back when the car is unplugged",
+    );
+    expect(verdict(element).dataset["verdict"]).toBe("raise");
+    expect(needText(element)).toContain("42.8 kWh");
+    // Never above what the limit can be written to.
+    drag(element, 100);
+    expect(verdict(element).textContent).toContain("raises it to 95 %");
+    expect(needText(element)).toContain("47.1 kWh");
+  });
+
   it("says it in Swedish, with a decimal comma", async () => {
     const { element } = await openPlan(twoVehicles(), aRecord(), "sv");
-    drag(element, 100);
+    drag(element, 80);
     expect(verdict(element).textContent).toBe("Laddar till bilens gräns, 80 %");
+    drag(element, 100);
+    expect(verdict(element).textContent).toBe("Bilens egen gräns på 80 % begränsar det här målet");
     drag(element, 30);
     expect(verdict(element).textContent).toBe("Ingen laddning behövs nu");
     drag(element, 60);
@@ -206,17 +228,119 @@ describe("the Plan popover's target editor", () => {
     expect(select.value).toBe("vehicle_ev6");
     select.value = "vehicle_niro";
     select.dispatchEvent(new Event("change"));
-    // The other vehicle's charge is not known until the choice is saved: no figure of the first vehicle's is used.
+    // The other vehicle is not at the charger: no figure of the first vehicle's is used, and the dialog says whose
+    // target this is and that the plan stays.
     expect(q(element, "[data-soc='facts']")?.hidden).toBe(true);
     expect(needText(element)).toContain("Unknown");
-    expect(q(element, "[data-part='soc']")?.textContent).toContain(translate("en", "settings.soc.needAfterVehicle"));
-    q<HTMLButtonElement>(element, ".spotnav-settings-save")!.click();
-    await settle();
-    const update = hass.messages.find((message) => message.type === "spotnav/update_settings")!;
-    expect(((update["settings"] as Record<string, any>)["target"] as Record<string, unknown>)["vehicle_id"]).toBe("vehicle_niro");
+    expect(q(element, "[data-soc='other-vehicle']")?.textContent).toBe(
+      "Not the car at the charger: Save stores this car's own target, and the plan stays as it is. Its need is calculated when it charges here.",
+    );
+    select.value = "vehicle_ev6";
+    select.dispatchEvent(new Event("change"));
+    expect(q(element, "[data-soc='other-vehicle']")).toBeNull();
+    expect(hass.messages.some((message) => message.type === "spotnav/update_settings")).toBe(false);
   });
 
-  it("shows the target the chosen car keeps here, and sends it with the car", async () => {
+  describe("a Save with another car picked than the one the charger plans for", () => {
+    const vehicleWrites = (hass: FakeHass) => hass.entityMessages.filter((message) => message["type"] === "spotnav/update_vehicle");
+    const settingsWrites = (hass: FakeHass) => hass.messages.filter((message) => message["type"] === "spotnav/update_settings");
+    const pick = (element: Element, id: string): void => {
+      const select = q<HTMLSelectElement>(element, "select[data-soc='vehicle-choice']")!;
+      select.value = id;
+      select.dispatchEvent(new Event("change"));
+    };
+    const save = (element: Element): void => q<HTMLButtonElement>(element, ".spotnav-settings-save")!.click();
+    /** `update_vehicle` answered at once with `answer`; every other entity command stays unanswered. */
+    const answering = (hass: FakeHass, answer: unknown): void => {
+      hass.entityHandler = async (message) =>
+        message["type"] === "spotnav/update_vehicle" ? answer : new Promise<unknown>(() => undefined);
+    };
+
+    it("stores that car's own target and writes no settings: the car at the charger stays", async () => {
+      const { hass, element } = await openPlan(twoVehicles());
+      answering(hass, vehicleAnswer("success"));
+      pick(element, "vehicle_niro");
+      drag(element, 70);
+      const reads = hass.messages.filter((message) => message["type"] === "spotnav/get_dashboard").length;
+      save(element);
+      await settle();
+      expect(vehicleWrites(hass)).toHaveLength(1);
+      expect(vehicleWrites(hass)[0]).toMatchObject({
+        charger_id: "soc_charger",
+        vehicle_id: "vehicle_niro",
+        changes: { target_percent: 70 },
+        expected: {},
+      });
+      expect(settingsWrites(hass)).toHaveLength(0);
+      // Closed, and the dashboard read again for the car's row.
+      expect(openDialog(element)).toBeNull();
+      expect(hass.messages.filter((message) => message["type"] === "spotnav/get_dashboard").length).toBe(reads + 1);
+    });
+
+    it("saves the charger's own fields as before, with the plan's car and its target as they were", async () => {
+      const { hass, element } = await openPlan(twoVehicles());
+      answering(hass, vehicleAnswer("success"));
+      pick(element, "vehicle_niro");
+      drag(element, 70);
+      const toggle = q<HTMLInputElement>(element, "input[type='checkbox']")!;
+      toggle.checked = !toggle.checked;
+      toggle.dispatchEvent(new Event("change", { bubbles: true }));
+      save(element);
+      await settle();
+      expect(vehicleWrites(hass)).toHaveLength(1);
+      expect(settingsWrites(hass)).toHaveLength(1);
+      const body = settingsWrites(hass)[0]!["settings"] as Record<string, any>;
+      expect(body["target"]).toEqual({ vehicle_id: "vehicle_ev6", target_percent: 80 });
+      expect(body["departure_enabled"]).toBe(true);
+    });
+
+    it("sends nothing for a car that already has that target", async () => {
+      const payload = twoVehicles();
+      payload["vehicles"][1]["target_percent"] = 65;
+      const { hass, element } = await openPlan(payload);
+      pick(element, "vehicle_niro");
+      expect(q(element, "[data-part='target-value']")?.textContent).toContain("65");
+      save(element);
+      await settle();
+      expect(vehicleWrites(hass)).toHaveLength(0);
+      expect(settingsWrites(hass)).toHaveLength(0);
+      expect(openDialog(element)).toBeNull();
+    });
+
+    it("keeps the dialog open with the reason when the car's target is refused, and writes no settings", async () => {
+      const { hass, element } = await openPlan(twoVehicles());
+      answering(hass, vehicleAnswer("not_admin"));
+      pick(element, "vehicle_niro");
+      const toggle = q<HTMLInputElement>(element, "input[type='checkbox']")!;
+      toggle.checked = !toggle.checked;
+      toggle.dispatchEvent(new Event("change", { bubbles: true }));
+      save(element);
+      await settle();
+      expect(vehicleWrites(hass)).toHaveLength(1);
+      expect(settingsWrites(hass)).toHaveLength(0);
+      expect(dlg(element).querySelector(".spotnav-settings-notice")).not.toBeNull();
+    });
+
+    it("is saved by a user who may plan, whose answer carries no entity configuration", async () => {
+      const payload = twoVehicles();
+      payload["settings"]["users_change_plan"] = true;
+      const { hass, element } = await mounted(payload, "en", false);
+      shadow(element).querySelector<HTMLButtonElement>(".spotnav-settings-trigger[data-setting='plan']")!.click();
+      await settle();
+      hass.resolveNext(settingsAnswer(aRecord()));
+      await settle();
+      answering(hass, { ...vehicleAnswer("success"), config: null });
+      pick(element, "vehicle_niro");
+      drag(element, 70);
+      save(element);
+      await settle();
+      expect(vehicleWrites(hass)).toHaveLength(1);
+      expect(settingsWrites(hass)).toHaveLength(0);
+      expect(openDialog(element)).toBeNull();
+    });
+  });
+
+  it("shows the target the chosen car keeps here", async () => {
     const payload = twoVehicles();
     payload["vehicles"][0]["target_percent"] = 80;
     payload["vehicles"][1]["target_percent"] = 65;
@@ -226,10 +350,11 @@ describe("the Plan popover's target editor", () => {
     select.value = "vehicle_niro";
     select.dispatchEvent(new Event("change"));
     expect(q(element, "[data-part='target-value']")?.textContent).toContain("65");
-    q<HTMLButtonElement>(element, ".spotnav-settings-save")!.click();
-    await settle();
-    const update = hass.messages.find((message) => message.type === "spotnav/update_settings")!;
-    expect((update["settings"] as Record<string, any>)["target"]).toEqual({ vehicle_id: "vehicle_niro", target_percent: 65 });
+    // And the plan's car's again when that one is picked back.
+    select.value = "vehicle_ev6";
+    select.dispatchEvent(new Event("change"));
+    expect(q(element, "[data-part='target-value']")?.textContent).toContain("80");
+    expect(hass.messages.some((message) => message.type === "spotnav/update_settings")).toBe(false);
   });
 
   it("has no picker with one vehicle, just its name, and no link to Settings anywhere", async () => {

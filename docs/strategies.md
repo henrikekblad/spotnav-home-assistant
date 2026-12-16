@@ -207,6 +207,13 @@ the car's onboard phases are not set), and never lowers the current SpotNav send
 plug-in does not count as another plug-in. A change of the phases the charge uses, the voltage between phases or the
 charging current starts the learning again. There is no setting.
 
+**The end of a charge near full is counted at half the power.** Above 90 % a car slows down by itself (a Tesla at
+11 kW took 57 % of that from 93 % on, and less towards 100 %). For a target above 90 % on a level the car reported,
+the plan counts the part of the need above 90 % at half the power, so its periods are longer by the time that part
+takes. The part below 90 % stays at full power, and so does a need in kWh and a level nobody read (a full charge is
+then planned). At equal prices the latest quarter-hours are still chosen: the block starts earlier and still ends at
+the departure. The plan's cost counts what each quarter-hour delivers. There is no setting.
+
 **A site's import target.** Where the charger's site has an
 [import target](site-and-load-balancing.md#holding-the-chargers-under-the-import-target) and load balancing is on,
 the plan counts on no more than the target leaves the car: the target less the house's mean over its last 24
@@ -257,6 +264,22 @@ period's end would have, with no warning that it stopped. A Stop, a pause or the
 it at once, load balancing still limits and pauses it, and a car that has already stopped drawing when
 the period ends is not kept on. A target below the car's limit, or an amount the battery has room for,
 still ends with its last period.
+
+**A full car is left on.** When such a charge ends with the car having stopped drawing by itself (it
+finished in the top-off, it had already drawn nothing for two minutes when the last period ended, or it
+stopped inside a period with its state of charge read full), SpotNav does not stop the charger: it stays on, so what the car draws
+on its own afterwards, such as cabin preconditioning before the departure or the cell balancing some cars
+do at 98–99 %, comes from the grid and not the car's battery. The status says *The car is full. The
+charger is left on, so preconditioning and balancing draw from the grid.* It stays on until the car is
+unplugged, you press Stop, the charger is turned off, or the next plan's period takes the charge over;
+load balancing still limits and pauses it. When the car is unplugged, or the charger has said nothing about
+the car for a while and then reports one again, SpotNav stops the charger once, as the end of the plan
+would have, so the next car charges only when a plan or you start it. A car that only paused when the last
+period ended is given the top-off's hour instead. A car still drawing when the hour after the last period runs
+out is stopped as before, and so is a charge on a charger that cannot tell whether the car draws (no
+current, power or status), a target below the car's limit and an amount the battery has room for. A
+restart of Home Assistant forgets that the charger was left on: the charge is then treated as one the
+charger began by itself.
 
 A daily departure whose morning lies beyond the last published price (before the afternoon
 publication) waits for the publication when that is safe. The history only explains that wait
@@ -332,6 +355,90 @@ cannot, and for a direct site without the total it says the meter's total grid p
   once. To a strategy with a plan, inside one of its periods: the plan keeps the charge. Outside the
   plan's periods with no sun to carry it, the charge is stopped once, and the status names the next
   period.
+- **Solar charging by the charger itself** (a myenergi zappi, with no setting for it): a zappi cannot be given a
+  current, so switched whole it would start on the sun only at a surplus that covers its whole charging power,
+  where its own Eco+ follows the surplus from 1.4 kW. SpotNav therefore hands the sun to the zappi and only
+  chooses its mode: Eco+ for the sun, Fast for the grid, Stopped. This holds on a site with no home battery (the
+  charger and a battery would take the same surplus, each by its own reckoning); beside a home battery the zappi
+  is switched whole, as any charger without a current is (but a zappi that has learnt to rest in Eco+, below, rests
+  there beside a home battery too). The rules:
+  - Under Solar, and under Hybrid outside a planned period, SpotNav selects Eco+ as soon as a car may charge on
+    the sun, whatever the surplus. The charger then starts, follows and pauses by itself, and SpotNav sends
+    nothing more: no start delay, no stop for want of surplus, no current, no phase switching of SpotNav's. Only
+    after a stop does the usual five minutes pass before Eco+ is selected again. Under Solar the status says
+    *Solar · the charger follows the surplus itself*, charging or waiting; Hybrid shows its plan's line.
+  - A planned period selects Fast, also when the car already charges on the sun, and at its end the charger goes
+    back to Eco+ with no stop in between. The car's [minimum charge level](target-soc.md#minimum-charge-level)
+    selects Fast too.
+  - Stopped is selected when the car has what it needs, when the car ends the charge by itself, when you press
+    Stop, and when load balancing pauses the charger. A pause by load balancing comes back to Eco+ by load
+    balancing itself, once there is room for the zappi's whole charging current: in Eco+ it may draw all of it
+    (its boost, a Minimum Green Level below 100 %). Until then the sun selects nothing, so an overload is never
+    answered by Eco+ again two minutes later.
+  - **A zappi that needs a PIN or a charge card for each session learns to rest in Eco+.** On a zappi whose
+    sessions a charge point operator authorises (OCPP), Stopped ends the session, and no command begins another:
+    it leaves Stopped only when the PIN is entered or the card is held at the charger. SpotNav finds that out by
+    itself. When such a zappi refuses two starts out of Stopped in a row (the mode that was asked for shows, and
+    Stopped reads again at the zappi's next report, twice within half an hour), SpotNav remembers it for that
+    charger, and from then on puts it in Eco+ wherever it would have selected Stopped, under every strategy: Eco+
+    draws the surplus only and keeps the session open. It costs one restart at the charger, once. There is no setting for
+    it, most zappis never learn it, and adding the charger again forgets it. The log says it as a warning when it
+    is learnt. It is unlearnt when the zappi later takes two starts out of Stopped in a row (it charges, or the
+    mode asked for still shows three minutes on): what read as two refusals was something else, such as Stopped
+    chosen twice in the myenergi app, and the zappi is stopped with Stopped again. A start in the first quarter
+    of an hour after a plug-in does not count: a PIN typed at the charger just then looks the same.
+    - A planned period still selects Fast, and its end goes back to Eco+. So does your own Start.
+    - Your Stop rests it in Eco+ too, and the card says the session stays open and the charger may still charge on
+      surplus sun. To end a charge on the sun as well, choose Stopped at the charger.
+    - A stop ends the zappi's own boost. If a boost (manual, smart or its timer) charges the car when the target
+      is reached or you press Stop, SpotNav ends the boost through the myenergi integration and leaves the zappi
+      in Eco+. A boost that begins later, while the zappi rests, is not ended, except under your Stop.
+    - Under your Stop the first boost that begins is ended too, once, when SpotNav first sees it. A boost you
+      start at the charger after that is yours and stays, until the car is unplugged. The zappi's boost timer
+      reads the same as a boost started at the charger: once one boost was ended, a timer boost stays as well.
+      After a restart of Home Assistant a boost seen under your Stop is ended once more.
+    - Ending a boost needs a version of the myenergi integration that has its stop-boost service. With an older
+      one SpotNav cannot end a boost, so the car may charge past its target, and the log says so once.
+    - Only a pause by load balancing for an overload still selects Stopped: in Eco+ a zappi with a Minimum Green
+      Level below 100 % can still import, and the fuse comes before the session. Load balancing puts Eco+ back
+      itself when there is room for the whole charging current, and nothing else does before that, also after a
+      restart of Home Assistant. The PIN is needed after it.
+    - Under Cheapest and after a reached target such a zappi still takes surplus, and a grid share too with a
+      Minimum Green Level below 100 %.
+    - **Beside a home battery, fit the zappi's storage CT.** Such a zappi rests in Eco+ there too, since a lost
+      session is worse. Eco+ then follows what the zappi itself measures: without its own CT on the battery, set
+      as storage in the zappi, it takes the battery's discharge for surplus and may drain the house battery into
+      the car.
+    - Removing or disabling the charger in SpotNav selects Stopped on a zappi that rests in Eco+. A restart of
+      Home Assistant leaves it in Eco+.
+  - A zappi that does not take Eco+ is asked again after two minutes, then at twice the wait each time, up to
+    every half hour, and the status says *Solar · the charger does not take its solar mode. It may first need a
+    PIN or a charge card at the charger.* Entering it there puts the charger on Eco+ by itself.
+  - A full car is told by the zappi's own status (Completed), which its plug status alone does not say.
+  - A mode you choose at the charger is not kept: Fast, Eco or Stopped chosen there is put back to Eco+ while the
+    sun has the charger. Start a charge from the grid with **Start** or **Charge now** in SpotNav, and stop one
+    with **Stop** there.
+  - **Turn off the charger's own boost timers.** In Eco+ a zappi's boost timer charges at full power from the
+    grid. SpotNav cannot switch it off (the integration has no entity for it), so the card names it as one of
+    the charger's own modes working against SpotNav while it runs. Only on a zappi that has learnt to rest does a
+    stop of SpotNav's end a boost that runs then (above); on any other zappi the stop selects Stopped, which ends
+    it too.
+  - The energy the car took and the share of it that was the sun's are counted from the charger's own power.
+    A charge the zappi's boost timer begins while nothing charges is an entry of its own in the charge history,
+    started by nothing of SpotNav's, and so is the sun's next charge after it. A boost that begins while the car
+    already charges on the sun joins that entry, and after a restart of Home Assistant the sun's next charge joins
+    the boost's.
+  - Load balancing reckons the charger at its whole switched current while it charges, as before, so it may
+    pause it sooner than its draw in Eco+ asks for. The charger's own fuse protection stays in charge of what
+    it draws on each phase.
+  - **Keep the zappi's Minimum Green Level at 100 % beside an import target.** Below 100 % the zappi starts in
+    Eco+ on less surplus than its lowest power and takes the rest from the grid, which the
+    [import target](site-and-load-balancing.md#demand-charge-and-import-target) counts. The charger's settings in
+    the card say so then.
+  - If Home Assistant stops, the charger stays in Eco+ and goes on charging on the sun, past the target.
+  - A zappi added before this stores no Eco+ option, and one added before its plug status was read has no status
+    sensor: remove it from SpotNav and add it again.
+  - A home battery added to the site later ends it: the sun is SpotNav's again, and the zappi is switched whole.
 - **Phase switching for solar** (a charger setting, *Off* by default): a three-phase charge cannot go
   below three times the minimum current (about 4.1 kW at 6 A), so with less sun it either draws the rest
   from the grid until the stop or does not run at all. Set to *Automatic*, SpotNav lets such a charge go on
@@ -407,6 +514,16 @@ forecast sources on the site (any integration that feeds the Energy dashboard's 
 for example Forecast.Solar or Solcast). Without a forecast source, hybrid plans exactly like
 cheapest.
 
+- The sun it counts on is the forecast above what the charger needs to start: 6 A on the charger's phases, about
+  4.1 kW on three. For a zappi on [its own Eco+](#solar) whose phase setting is one phase or automatic, it is one
+  phase's 1.4 kW, so a day of moderate sun counts too.
+- What the house is expected to use comes off the forecast first, hour by hour: the house's own learnt load where
+  the site knows it (the figure behind the [expected solar surplus](forecasts.md#the-expected-solar-surplus)), and
+  500 W in an hour it does not.
+- It counts on half of that sun, and on 70 % once the site's
+  [solar forecast correction](forecasts.md#the-solar-forecast-correction) has learnt and corrects the forecast.
+  The site's diagnostics name what a plan counted on, per charger under `hybrid`: `sun` (`raw` or `corrected`),
+  `house` (`learnt` or `assumed`) and `confidence`.
 - It never holds back more energy than it could still buy before the deadline if the sun failed
   completely, so hoping for sun can make charging more expensive but never late.
 - It holds back energy only when the expected solar saving is worth the price risk.

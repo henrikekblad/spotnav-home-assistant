@@ -1,5 +1,5 @@
 {
- "_source": "nathanmarlor/foxess_modbus 94252f0, entities/entity_descriptions.py: the keys, names and units of the entities of the 1KOMMA5 '1K5-HI-<kW>-V1' profile, which the integration maps to the H3-Smart register set (inverter_profiles.py); the battery per input only. Hand-picked, not every entity of the family.",
+ "_source": "nathanmarlor/foxess_modbus 94252f0, entities/entity_descriptions.py: the keys, names and units of the entities of the 1KOMMA5 '1K5-HI-<kW>-V1' profile, which the integration maps to the H3-Smart register set (inverter_profiles.py); the battery per input only. Hand-picked, not every entity of the family; the remote control's Force Discharge Power (entities/modbus_remote_control_config.py).",
  "manufacturer": "FoxESS",
  "model": "1K5-HI-10-V1 - TCP",
  "prefix": "",
@@ -626,6 +626,14 @@
    "name": "Max Discharge Current",
    "unit": "A",
    "device_class": "current",
+   "enabled": true
+  },
+  {
+   "domain": "number",
+   "key": "force_discharge_power",
+   "name": "Force Discharge Power",
+   "unit": "kW",
+   "device_class": "power",
    "enabled": true
   },
   {

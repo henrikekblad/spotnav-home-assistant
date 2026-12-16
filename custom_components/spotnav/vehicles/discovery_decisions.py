@@ -45,13 +45,17 @@ DECISION_DOMAIN_VEHICLE_IDENTIFICATION = "vehicle_identification"
 # What charges showed about the phases they used, per vehicle and per charger. Written only by
 # `planning/phases.py`.
 DECISION_DOMAIN_PHASE_OBSERVATIONS = "phase_observations"
-# A car's last wake for a reading (`{"at", "integration", "occasion", "result"}`), kept so a restart cannot wake it
-# again inside the interval. Written only by `vehicles/vehicle_wake.py`.
+# A car's last wake for a reading, or fresh read at a plug-in (`{"at", "integration", "occasion", "result"}`), kept
+# so a restart cannot wake it again inside the interval. Written only by `vehicles/vehicle_wake.py`.
 DECISION_DOMAIN_VEHICLE_WAKE = "vehicle_wake"
 # A car's last start of the charge in the car (`{"at", "integration", "entity_id", "plug_in", "result"}`) and the
 # plug-in whose "the car takes no current" notice was told (`notice_plug_in`), kept so a restart repeats neither.
 # Written only by `vehicles/vehicle_charge_start.py`.
 DECISION_DOMAIN_VEHICLE_CHARGE_START = "vehicle_charge_start"
+# A car's own charge limit raised to a target above it (`{"entry_id", "plug_in", "replaced", "written", "at",
+# "result", "active", "let_go", "put_back", "put_back_at"}`), kept so a restart neither raises it twice nor forgets
+# to put it back. Written only by `vehicles/vehicle_limit_raise.py`.
+DECISION_DOMAIN_VEHICLE_LIMIT_RAISE = "vehicle_limit_raise"
 # The guest car's amount (`{"amount_kwh": 10.0}` under `"guest"`), the one for the whole installation. Written only by
 # `vehicles/guest.py`.
 DECISION_DOMAIN_GUEST = "guest"

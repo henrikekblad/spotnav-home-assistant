@@ -2,9 +2,10 @@
 
 The policy is pure (`site/solar_correction.py`), and so is the log (`site/forecast_log.py`, the site's one forecast
 log, kept by the house forecast, kinds `sun_kwh` and `sun_kwh_corrected`); this is the thin shell around them. One per site, owned by its `SiteCapacityController`, and only busy on a site that names a solar
-forecast (`CONF_SOLAR_FORECAST_ENTRIES`, the Hybrid strategy's). Nothing here is a setting, and nothing here decides
-what a charger is told: the Hybrid strategy keeps reading the raw forecast (the battery plan, in shadow, reads
-the corrected one: `battery/plan_runtime.py`). The corrected forecast is logged beside
+forecast (`CONF_SOLAR_FORECAST_ENTRIES`, the Hybrid strategy's). Nothing here is a setting. The Hybrid strategy
+and the battery plan (in shadow) read the corrected forecast once it has learnt, each from the forecast as it reads it
+itself (`battery/plan_runtime.py` `corrected_solar_wh`); nothing else here decides what a charger is told. The
+corrected forecast is logged beside
 the raw one, both are reviewed each night, and all of it is shown in the site's diagnostics (and so in the debug
 bundle).
 
@@ -575,8 +576,8 @@ class SiteSolarCorrection:
         state = self.state.as_dict()
         state.pop("meta", None)
         return {
-            # The Hybrid strategy reads the raw forecast; this is logged and reviewed beside it, and the battery plan
-            # (itself shadow) counts on it once learnt.
+            # Logged and reviewed beside the raw forecast; the Hybrid strategy and the battery plan (itself shadow)
+            # count on it once learnt.
             "status": self.status,
             "curtailed": self.state.curtailed,
             "sources": self.sources,

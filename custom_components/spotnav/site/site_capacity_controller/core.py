@@ -13,11 +13,13 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from ...const import (
     DOMAIN,
     CONF_CHARGER_ENTRY_IDS,
+    CONF_MAIN_FUSE_A,
 )
 from ..phase_peaks import SitePhasePeaks
 from ..decision_recorder import DecisionRecorder
@@ -26,6 +28,7 @@ from ..demand_tracker import SiteDemand
 from ..house_forecast import SiteHouseForecast
 from ..sun_review import SiteSunReview
 from ..overload_episodes import OverloadEpisodes
+from ..fuse_exceeded import FuseExceededWatch
 from ...pricing.period_prices import period_price_slots
 from ..demand_ceiling import SiteDemandCeiling
 from ..shed_order import ShedOrder
@@ -40,6 +43,7 @@ from ...hardware_test import HardwareTest
 from ...battery.runtime import BatteryShadow
 from ...loads.runtime import SwitchLoadShadow
 from ..meter_cadence import ReportCadence
+from ..meter_freeze import MeterFreezeWatch
 from ..charger_test_hold import ChargerTestHold
 from ...heat.control import HeatControl
 from ...heat.water_heater_control import WaterHeaterControl
@@ -76,6 +80,7 @@ from .helpers import _home_zone, _log_membership_conflicts, _log_regulator_decis
 from .life import Life
 from .readings import Readings
 from .phases import Phases
+from .split_phase import SplitPhase
 from .regulation import Regulation
 from .credits import Credits
 from .apply import Apply
@@ -98,7 +103,7 @@ _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichev
 
 
 class SiteCapacityController(
-    Life, Readings, Phases, Regulation, Credits, Apply, Lowering, MeasurementLost, Unread, BatteryRules, Resume,
+    Life, Readings, Phases, SplitPhase, Regulation, Credits, Apply, Lowering, MeasurementLost, Unread, BatteryRules, Resume,
     ActiveControl,
     Stepping, ImportTarget, TargetRelease, TargetStatus, GridSign, Switched, House, Diagnostics,
 ):
@@ -205,6 +210,12 @@ class SiteCapacityController(
         self._phase_conflict_config: str | None = None
         self._phase_conflict_issue_raised = False
         self._phase_conflict_issue_settings: str | None = None
+        # A leg read 120 V (`split_phase.py`): when (`_yield_now`) last, which; Home Assistant's country that holds the
+        # site; and what its issue says as raised by this run (`False`: none; `None` until the first judgement).
+        self._split_seen_at: float | None = None
+        self._split_leg: str | None = None
+        self._split_country: str | None = None
+        self._split_issue_raised: str | bool | None = None
         # Each "Automatic" single-phase charger's followed phase (`site/auto_phase.py`), by `_yield_now`.
         self._auto_phases: dict[str, AutoPhaseTracker] = {}
         # Starts on their way, per charger: the amps a start was given, the phases it draws from, and until
@@ -300,6 +311,10 @@ class SiteCapacityController(
         # The fuse's overload episodes for the year's review (`site/overload_episodes.py`): counted only, never read
         # by a decision; the year review sets its listener (`year_review/runtime.py`).
         self.overload_episodes = OverloadEpisodes()
+        # The main fuse exceeded for a while with load balancing off: one notice on the card's status
+        # (`site/fuse_exceeded.py`), kept in its own small store so a restart neither repeats nor forgets it.
+        self.fuse_exceeded = FuseExceededWatch()
+        self._fuse_exceeded_store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.fuse_exceeded.{entry_id}")
         self._demand_zone: tuple[float, str] | None = None
         # Each part of `_observe_demand` failing now (the hour's feed, the house forecast, the sun review, the demand
         # ceiling) -> how many recomputes in a row it failed: told once at WARNING, again once it works.
@@ -316,6 +331,11 @@ class SiteCapacityController(
         # The running hour's hold only: plans and the later hours of the departure's check count on the target as set.
         self._target_effective: EffectiveTarget | None = None
         self._target_effective_key: tuple[Any, ...] | None = None
+        # The hold keeps the running hour under don't add's soft level (`SiteDemandCeiling.soft_level_kw`), not an
+        # import target or power level: nothing is told, asked or set aside for it (`ImportTargetHold.hold`). Per
+        # charger the departure its plan needs that the soft level gave way to, until it passes or moves.
+        self._target_soft = False
+        self._soft_released: dict[str, str] = {}
         self._target_not_applied: str | None = None
         self._target_shares: dict[str, TargetShare] = {}
         self._target_lowered: set[str] = set()
@@ -391,6 +411,10 @@ class SiteCapacityController(
         # How often each measurement entity reports (`site/meter_cadence.py`): fed from every state
         # write Home Assistant reports, changed or not, and sampled on each recompute.
         self._cadence = ReportCadence()
+        # A meter that keeps reporting the same values while SpotNav's own loads move is taken as stale
+        # (`site/meter_freeze.py`); when it was last told as a warning. Not persisted.
+        self._meter_freeze = MeterFreezeWatch()
+        self._meter_freeze_warned_at: datetime | None = None
         self._report_listener_cancel: Callable[[], None] | None = None
         # Per charger load balancing governs, since when (`_yield_now`) the site's measurement has been lost on a
         # phase it may draw on (`_update_measurement_lost`); and how often, and when last (wall clock), a charger was
@@ -524,6 +548,33 @@ class SiteCapacityController(
         except Exception:  # noqa: BLE001 - a count must never disturb the regulator
             _LOGGER.debug("SpotNav site %s: an overload episode could not be counted", self.entry_id, exc_info=True)
 
+    def _observe_fuse_exceeded(self) -> None:
+        """This recompute's phase currents to the main fuse's watch (`site/fuse_exceeded.py`), on a site with a
+        charger. A notice only: it never decides anything."""
+        if not self.config.get(CONF_CHARGER_ENTRY_IDS):
+            return
+        result = self.result
+        currents: dict[str, float | None] | None = (
+            {str(phase): value for phase, value in result.measured_phase_current_a.items()}
+            if result.state == "observing" else None
+        )
+        raw = self.config.get(CONF_MAIN_FUSE_A)
+        try:
+            fuse_a = None if raw is None else float(raw)
+        except (TypeError, ValueError):
+            fuse_a = None
+        if self.fuse_exceeded.observe(dt_util.utcnow(), currents, fuse_a, self.active_control_enabled):
+            self._fuse_exceeded_store.async_delay_save(self.fuse_exceeded.as_dict, 5.0)
+
+    async def _async_load_fuse_exceeded(self) -> None:
+        try:
+            self.fuse_exceeded.load(await self._fuse_exceeded_store.async_load())
+        except (HomeAssistantError, OSError, ValueError, TypeError):  # a notice's memory: never fails a start
+            _LOGGER.debug("SpotNav site %s: the main fuse notice could not be read", self.entry_id, exc_info=True)
+
+    async def _async_save_fuse_exceeded(self) -> None:
+        await self._fuse_exceeded_store.async_save(self.fuse_exceeded.as_dict())
+
     def _import_overload_now(self) -> bool:
         """Whether the last recompute found an import overload: a decision that must lower (`_must_lower`)."""
         return any(_must_lower(decision) for decision in self.regulator_decisions.values())
@@ -559,6 +610,7 @@ class SiteCapacityController(
         previous_conflicts = self._last_logged_conflicts
         current_conflicts = self.membership_conflicts
         self._observe_reports()
+        self._recompute_part("watching for a frozen grid meter", self._observe_meter_freeze)
         # The site's phases judged once a recompute, the dead phases' hold moved on here only.
         self._site_phases = self._judge_site_phases()
         self.result = self._calculate()
@@ -575,6 +627,7 @@ class SiteCapacityController(
         # A notice and a memory only: never in the way of a decision or a lowering.
         self._recompute_part("noting a charger's unusable reading", self._update_unread)
         self._sync_phase_conflict_issue()
+        self._sync_split_phase_issue()
         previous_decisions = self.regulator_decisions
         self.regulator_decisions = self._compute_regulator_decisions()
         self._unread_judged = True
@@ -585,6 +638,7 @@ class SiteCapacityController(
             self.entry_id, previous_decisions, self.regulator_decisions
         )
         self._count_overload_episode()
+        self._recompute_part("watching the main fuse", self._observe_fuse_exceeded)
         self._last_logged_conflicts = current_conflicts
         self.evaluation = self._build_evaluation()
         # The only path from a regulator decision to a charger command: queued, never awaited

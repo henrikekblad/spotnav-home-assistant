@@ -1,7 +1,8 @@
 """Which car was plugged in: evidence from the cars, then a question, never a car woken.
 
 The judgement is pure (`judge`, `decide`, `ordered`, `buttons`); the runtime (`VehicleIdentifier`) runs on
-a real charger entry: the plug-in edge, the 3-minute ask, the 30-minute listen, at most one automatic switch,
+a real charger entry: the plug-in edge, the 3-minute ask, the 30-minute listen, the one automatic switch that only
+the chosen car's own report that its plug went out follows with another,
 the person's answer that always wins, the question on the phones and its retirement, the card's and the
 app's answer, and the session record of how the vehicle was decided. Identification only ever writes the
 settings' target vehicle; it never starts, stops or owns a charge.
@@ -34,6 +35,7 @@ from custom_components.spotnav.vehicles.identification import (
     METHOD_LOCATION,
     METHOD_MANUAL,
     METHOD_ONLY_CANDIDATE,
+    OUT_HOLDS_S,
     METHOD_PLUG_SENSOR,
     NEGATIVE_ELSEWHERE,
     ordered,
@@ -325,7 +327,10 @@ async def test_with_nothing_to_go_on_it_asks_after_three_minutes_and_the_first_a
     assert world.settings.target.vehicle_id == world.cars["Tesla"], "a person's answer always wins"
 
 
-async def test_decisive_evidence_after_the_question_switches_once_and_retires_it(world: World) -> None:
+@pytest.mark.usefixtures("plug_moves_unreported")
+async def test_decisive_evidence_after_the_question_switches_and_retires_it_and_only_the_chosen_cars_own_out_switches_again(
+    world: World,
+) -> None:
     await world.start(cars=3)
     await world.plug_in()
     await world.later(ASK_AFTER_S + 5)
@@ -336,10 +341,15 @@ async def test_decisive_evidence_after_the_question_switches_once_and_retires_it
     assert world.settings.target.vehicle_id == world.cars["Tesla"]
     assert world.identifier.method == METHOD_PLUG_SENSOR
     assert world.sent()[-1]["message"] == "Tesla selected automatically."
-    world.car_says("Tesla", "plug", "off")
     world.car_says("Volvo", "plug", "on")
     await world.later(60)
-    assert world.settings.target.vehicle_id == world.cars["Tesla"], "at most one automatic switch"
+    assert world.settings.target.vehicle_id == world.cars["Tesla"], "another car's in alone switches nothing"
+    # The chosen car saying itself that its plug went out does (`tests/test_chosen_car_plug_out.py`).
+    world.car_says("Tesla", "plug", "off")
+    await world.later(OUT_HOLDS_S - 5)
+    assert world.settings.target.vehicle_id == world.cars["Tesla"], "not before the out has held"
+    await world.later(5)
+    assert world.settings.target.vehicle_id == world.cars["Volvo"], "the car whose plug sensor changed to in"
 
 
 async def test_a_car_away_from_home_leaves_the_other(world: World) -> None:
@@ -424,7 +434,10 @@ async def test_unplugging_before_an_answer_clears_the_question(world: World) -> 
     assert world.sent()[-1] == {"message": "clear_notification", "data": {"tag": tag}}
 
 
-async def test_a_cable_moved_to_the_other_car_is_a_new_plug_in_with_its_own_one_switch(world: World) -> None:
+@pytest.mark.usefixtures("plug_moves_unreported")
+async def test_a_cable_moved_to_the_other_car_is_a_new_plug_in_and_only_the_chosen_cars_own_out_switches_again(
+    world: World,
+) -> None:
     await world.start()
     await world.plug_in()
     world.car_says("Tesla", "plug", "on")
@@ -438,10 +451,13 @@ async def test_a_cable_moved_to_the_other_car_is_a_new_plug_in_with_its_own_one_
     world.car_says("Kia", "plug", "on")
     await world.later(5)
     assert world.settings.target.vehicle_id == world.cars["Kia"], "the other car is here now"
-    world.car_says("Kia", "plug", "off")
     world.car_says("Tesla", "plug", "on")
     await world.later(60)
-    assert world.settings.target.vehicle_id == world.cars["Kia"], "at most one automatic switch for that car"
+    assert world.settings.target.vehicle_id == world.cars["Kia"], "another car's in alone switches nothing"
+    # The chosen car saying itself that its plug went out does (`tests/test_chosen_car_plug_out.py`).
+    world.car_says("Kia", "plug", "off")
+    await world.later(OUT_HOLDS_S)
+    assert world.settings.target.vehicle_id == world.cars["Tesla"], "the car whose plug sensor changed to in"
 
 
 async def test_a_switch_mid_charge_changes_the_plan_never_the_charger(world: World, hass: HomeAssistant) -> None:
@@ -455,6 +471,29 @@ async def test_a_switch_mid_charge_changes_the_plan_never_the_charger(world: Wor
     await world.later(60)
     assert world.settings.target.vehicle_id == world.cars["Tesla"]
     assert (len(world.switch_on), len(world.switch_off)) == (on, off), "no start or stop for a change of car"
+
+
+async def test_another_cars_own_target_is_no_choice_of_the_car_at_the_charger(world: World) -> None:
+    """What the Plan dialog saves with another car picked (`update_vehicle`, that car's target): the car at the
+    charger, how it was identified and its target stay, and nothing is told."""
+    from custom_components.spotnav.api.entity_config import async_update_vehicle
+    from custom_components.spotnav.vehicles.vehicle_properties import stored_properties
+
+    await world.start()
+    await world.plug_in()
+    await world.later(40)
+    world.car_says("Tesla", "plug", "on")
+    await world.hass.async_block_till_done()
+    settings, block, told = world.settings, world.identifier.dashboard(), len(world.sent())
+    assert settings.target.vehicle_id == world.cars["Tesla"] and world.identifier.method == METHOD_PLUG_SENSOR
+    await async_update_vehicle(
+        world.hass, world.entry.entry_id, vehicle_id=world.cars["Kia"], changes={"target_percent": 70}, expected={}
+    )
+    await world.later(60)
+    assert stored_properties(world.hass, world.cars["Kia"]).target_percent == 70.0
+    assert world.settings == settings, "no settings write: the same revision, car and target"
+    assert world.identifier.method == METHOD_PLUG_SENSOR and world.identifier.dashboard() == block
+    assert len(world.sent()) == told
 
 
 async def test_choosing_the_car_in_the_settings_meanwhile_is_the_answer(world: World) -> None:

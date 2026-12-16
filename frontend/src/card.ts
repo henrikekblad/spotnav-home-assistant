@@ -1404,7 +1404,14 @@ export class SpotnavCard extends HTMLElement {
       this.showEditorNotice(kind, check.errorKey, null);
       return;
     }
-    if (!check.changed) {
+    // Another car than the plan's is picked in the Vehicle select: the target is that car's own, written to the
+    // car (`spotnav/update_vehicle`) and left out of the settings, so the car at the charger, how it was
+    // identified and its plan stay as they are. Nothing is sent for a car that already has that target.
+    const carTarget =
+      check.carTarget !== undefined && this.vehicleTargets()[check.carTarget.vehicleId] !== check.carTarget.percent
+        ? check.carTarget
+        : null;
+    if (!check.changed && carTarget === null) {
       this.closeEditor();
       return;
     }
@@ -1414,6 +1421,28 @@ export class SpotnavCard extends HTMLElement {
     editor.saving = true;
     this.view?.setSettingsEditorPending(true);
     try {
+      if (carTarget !== null) {
+        // The car's target first: a refusal keeps the dialog open with nothing else written. No `expected`: the
+        // slider's value is what the person asks for, whatever the car's target was a moment ago.
+        const refusal = await this.performValueWrite(hass, config.charger, {
+          kind: "vehicle",
+          vehicleId: carTarget.vehicleId,
+          changes: { target_percent: carTarget.percent },
+          expected: {},
+        });
+        if (!this.editorIsCurrent(generation, operation)) {
+          return;
+        }
+        if (refusal !== null) {
+          this.showEditorNotice(kind, refusal, null);
+          return;
+        }
+        if (!check.changed) {
+          // Only the car's target was saved: close, and read the dashboard again for the car's row.
+          await this.adoptSettings(base, null);
+          return;
+        }
+      }
       const raw: unknown = await updateSettings(hass, config.charger, base.revision, check.body);
       if (!this.editorIsCurrent(generation, operation)) {
         return;

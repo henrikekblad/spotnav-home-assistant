@@ -54,11 +54,17 @@ class CoreFeed(ChargerHost):
         plan = self.plan
         return {"solar_holds": bool(probe()), "plan_auto_owned": plan is not None and plan.auto_owned}
 
+    def _price_waits(self) -> bool:
+        """Whether Auto waits for prices still to be published, with no plan installed (`set_price_wait_probe`)."""
+        probe = self._price_wait_probe
+        return probe is not None and bool(probe())
+
     def _core_windows(self) -> tuple[datetime | None, bool]:
         """The start of the plan's window open now (`None`: none), and whether one is ahead outside every window."""
         plan = self.plan
         if plan is None:
-            return None, False
+            # Auto waits for prices still to be published: its windows are ahead, only not known yet.
+            return None, self._price_waits()
         try:
             windows = plan.windows
         except ValueError:
@@ -71,7 +77,7 @@ class CoreFeed(ChargerHost):
         open_start, _ahead = self._core_windows()
         return {
             "open_window_start": open_start,
-            "control_on": self._control_on,
+            "control_on": self._plan_start_in_effect,
             "connected": self.adapter.vehicle_connected(),
             # A charger that says the car finished, with no stop of SpotNav's behind it: the car ended the charge.
             "finished": self._finished_repeat(),
@@ -117,10 +123,13 @@ class CoreFeed(ChargerHost):
 
     def _core_stop_outcome(self, executed: bool) -> CommandOutcome:
         """What became of a stop: it went out (or the charger was known stopped), or not; one that sent nothing
-        because the charge control said nothing is `unobserved`, and one a stop of ours still on its way answered
-        for is `settled`."""
+        because the charge control said nothing is `unobserved`, one a stop of ours still on its way answered
+        for is `settled`, and one carried out as a rest in the charger's own solar mode is `rested`."""
         return CommandOutcome(
-            executed, unobserved=executed and self._core_unobserved, settled=executed and self._stop_settled
+            executed,
+            unobserved=executed and self._core_unobserved,
+            settled=executed and self._stop_settled,
+            rested=executed and self._stop_rested,
         )
 
     def _core_start_outcome(self, executed: bool) -> CommandOutcome:
@@ -162,8 +171,17 @@ class CoreFeed(ChargerHost):
             self._car_ended_holds_window()
         car_facts = self._core_take_car_facts()
         commanded = what in (core_events.RECHECK_HOLD, core_events.RECHECK_PERSON_HOLD)
+        if what == core_events.RECHECK_LEFT_ON:
+            # The stop of a charge left on whose car left: anything the stop may still have to do (a control not known
+            # off; one that cannot say, such as Easee's pause and resume once the car has gone).
+            control_on = self._stop_needed
+        else:
+            control_on = self._control_on if commanded else self._control_observation is True
+            if commanded and self.in_rest_mode:
+                # The hold's and a person's Stop's stops find nothing to stop on a charger at rest in its own mode.
+                control_on = False
         return {
-            "control_on": self._control_on if commanded else self._control_observation is True,
+            "control_on": control_on,
             "window_ahead_outside": ahead,
             "window_open": self.plan_window_active_now,
             "in_window": open_start is not None,
@@ -217,6 +235,7 @@ class CoreFeed(ChargerHost):
                     stop_recent=self._core_stop_recent(),
                     owned=self._hold_state.owned,
                     hold_stop_overdue=self._hold_stop_overdue(),
+                    rest_mode=self.in_rest_mode,
                     **self._core_hold_facts(),
                     **self._core_car_facts.facts(),
                 )

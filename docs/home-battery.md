@@ -44,14 +44,16 @@ in the table is also read for the battery plan in shadow. Brand by brand in deta
 | GoodWe (ET, EH) | GoodWe (HACS, mletenay) | Hold, grid charge, cover the house | No: mapped, waiting for a first tester | Core's `goodwe` is read only. The hold is not confirmed on a device. |
 | Tesla Powerwall | Tesla Fleet or Teslemetry (core, Tesla's cloud) | Hold, grid charge, cover the house: the plan's own actions only | No: mapped, waiting for a first tester | Slow: no hold for a car, no peak cover, at most 24 writes a day. |
 | Ferroamp (EnergyHub) | Ferroamp (HACS) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | Overrides the hub's EnergyCloud strategy once you accept it. |
-| FoxESS (H1, KH, H3, AC; 1KOMMA5) | FoxESS Modbus (HACS) | Hold, cover the house: limits only | No: mapped, waiting for a first tester | No grid charge and no sale. Only in *Self Use*. |
-| Deye, Sunsynk, Sol-Ark | Solarman (HACS) or the Sunsynk add-on | Hold, cover the house: limits only | No: mapped, waiting for a first tester | No grid charge and no sale. Only with Time of Use off. |
+| FoxESS (H1, KH, H3, AC; 1KOMMA5) | FoxESS Modbus (HACS) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | Grid charge in *Back-up* with the max charge current at the rate, so it stays capped if Home Assistant stops. The sale has its own hardware-test step. Only from *Self Use*; not on the H1 LAN, EVO, Kuara H3 or AIO-H3 (hold and house only). |
+| Deye, Sunsynk, Sol-Ark | Solarman (HACS) or the Sunsynk add-on | Hold, cover the house; grid charge and sale through the time-of-use table, once the hardware test's time-of-use steps passed (Solarman only) | No: mapped, waiting for a first tester | The table is SpotNav's while it runs it and handed back as found; it lapses by itself within two days if Home Assistant stops. LV models only; sale on single phase only. |
 | Solis (hybrids) | Solis Modbus (HACS) | Hold, grid charge, cover the house, sell | Yes: a tester's plant in November-December 2026, field-tested | The inverter's remote-control force, which ends by itself after 5 minutes. Needs Solis Modbus 4.6.0 or later: an older release, or one whose version cannot be read, keeps control in test mode. |
 | Marstek (Venus E, C, D, A) | Marstek Venus Modbus (HACS); the Local API is read only | Hold, grid charge, cover the house | No: mapped, waiting for a first tester | No dead-man: a grid charge is capped. |
 | EcoFlow PowerOcean | EF-PowerOcean-TcpModbus (HACS) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | The EcoFlow app is locked while SpotNav controls. |
 | Kostal Plenticore | Kostal Plenticore Battery Control (HACS) | Hold, grid charge, cover the house | No: mapped, waiting for a first tester | Needs the installer setting *External via protocol (Modbus TCP)*. |
-| Fronius Gen24 (BYD, Reserva) | Fronius (core, Home Assistant 2026.11 or later) | Hold, grid charge, cover the house | No: mapped, waiting for a first tester | No sale yet. |
-| Sofar, Growatt, Sungrow, Enphase, SMA, E3/DC, SENEC, GivEnergy, SAJ, Alpha ESS, sonnen, Emaldo, Sessy, RCT Power, VARTA, LuxPower, Zonneplan, Homevolt, Zendure, Anker Solix, Omnibattery | See [Supported hardware](supported.md#hybrid-inverters-and-home-batteries-overview) | Read only: plan in shadow and the signal, no control | Not yet confirmed on a battery | Tell us how yours reads. |
+| Fronius Gen24 (BYD, Reserva) | Fronius (core, Home Assistant 2026.11 or later) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | Sale only after its own hardware-test step passed. With a grid operator's export cap, dynamic power reduction must outrank Modbus. |
+| Sungrow (SH-RS, SH-RT, SH-T) | mkaiser's Sungrow Modbus YAML package (not the `sungrow` integration) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | No dead-man: a grid charge is capped. Sale only after its own hardware-test step passed. Not with several inverters, nor while an aggregator or another system runs the battery. |
+| Emaldo Power Core | Local control for Emaldo (community firmware, driver role 0.5.5 to 0.6.x or 0.9.x) over MQTT | Hold, grid charge, cover the house (no sale yet) | No: mapped, waiting for a first tester | One-shot tables that end by themselves within 30 minutes. Needs the box to cover the house by itself in auto (your own daily table, or the setting `override_default` of 101), or from 0.9.0 the box's own planner once you accept the takeover. No sale yet: the box would discharge at its own limit, which SpotNav cannot bound by an export cap. Emaldo's cloud integration stays read only. |
+| Sofar, Growatt, Enphase, SMA, E3/DC, SENEC, GivEnergy, SAJ, Alpha ESS, sonnen, Emaldo, Sessy, RCT Power, VARTA, LuxPower, Zonneplan, Homevolt, Zendure, Anker Solix, Omnibattery | See [Supported hardware](supported.md#hybrid-inverters-and-home-batteries-overview) | Read only: plan in shadow and the signal, no control | Not yet confirmed on a battery | Tell us how yours reads. |
 
 "Mapped" means SpotNav has the commands, read from the integration's source, behind the same switch and the same
 check: nothing is written until a hardware test has passed on your plant and its result was approved with a control
@@ -118,7 +120,8 @@ administrators can confirm, and never over the webhook. The entities per brand a
 
 **Switching on starts a check, not control.** SpotNav first checks that the battery obeys, each step through the
 same write path control uses: hold (the battery stops discharging), charge 2 kW from the grid, cover the house, and
-hand back (every setting back as found). Each step waits up to 5 minutes for the writes, 5 minutes to settle and
+hand back (every setting back as found; a value found outside what its setting takes, such as 0 on a setting of
+1 to 30, goes back as the nearest value it takes). Each step waits up to 5 minutes for the writes, 5 minutes to settle and
 takes three readings a minute apart: about 40 minutes in all. It runs at a suitable moment: the battery between 30
 and 80 % and discharging (so a hold can be seen), no car charging, room under the fuse; a weekday evening is
 typical. A step the battery cannot show at the moment (nothing to stop, nearly full) is tried again at a later
@@ -127,7 +130,8 @@ suitable moment, not counted as a failure; after five runs without an answer the
 **The check decides what SpotNav may do.** Hold and the hand-back must pass for any control; grid charging only if the
 charge step passed, covering the house only if that step passed. Selling from the battery needs the house step;
 on a battery whose one power target both charges and discharges by its sign (SolaX, Solinteg) it needs the charge
-step too, since only that step shows which sign charges. A failed step leaves control off, with one line
+step too, since only that step shows which sign charges. On FoxESS, whose sale is a command of its own (Force
+Discharge), the hardware test and the check run a short sale step, and only that step opens selling. A failed step leaves control off, with one line
 saying what did not work (for example "the battery did not stop discharging when held"); turning the switch off and
 on again runs the check again. The result is kept per firmware and integration version.
 
@@ -173,7 +177,8 @@ are never shown by the plan, only by the check.
 
 The firmware is the integration's firmware entity, or, where the brand has none or it reads nothing, the software version
 of the battery's device (SolaX Modbus keeps its firmware registers internal and has only that), so control never waits
-on a firmware it cannot read.
+on a firmware it cannot read. An integration that states no firmware at all (Ferroamp) is kept under its own version
+alone: there is no firmware sensor to turn on, and a firmware update of the plant is not seen.
 
 **What control does.** It follows the battery plan's running quarter hour, and holds the battery when the car
 charges from the grid in a quarter hour the plan leaves to the battery. Every write is read back; every command's
@@ -244,10 +249,8 @@ Assistant runs is unchanged. When it is shown, what it changes and when it turns
 
 ### Becoming a tester
 
-Control of every brand but Sigenergy and Solis (SolarEdge, Huawei, SolaX, Solinteg, Victron, GoodWe, Tesla Powerwall,
-Ferroamp, FoxESS, EcoFlow, Marstek, Kostal Plenticore, Fronius and Deye / Sunsynk) has not yet been tested on a real
-plant. It is tested together with users, one plant at a time, so an untried recipe is never switched on by mistake
-and every early plant is known and looked at. Sigenergy needs none of this.
+Control of a brand not marked field-tested in the table above has not yet been tested on a real plant. It is tested together with users, one plant at a time, so an untried recipe is never switched on by mistake
+and every early plant is known and looked at. A field-tested brand needs none of this.
 
 **Control that already runs stays on.** A plant of SolarEdge, Huawei, SolaX, Solinteg, Victron, GoodWe, Tesla
 Powerwall or Ferroamp where SpotNav's check had ever passed for the brand when this release came counts as tested and
@@ -446,7 +449,10 @@ system runs.
 
 * **A planner or CheckWatt set up in Home Assistant**: the battery is watch-only while it is there.
 * **A command SpotNav did not write, seen standing** where a recipe holds the whole command in one place (Solis's RC
-  force): marked watch-only at once, since SpotNav never leaves one of its own standing. It ends as the next point
+  force): marked watch-only at once, since SpotNav never leaves one of its own standing. For a while after SpotNav
+  hands the battery back, a command still standing counts as SpotNav's own: five minutes, and where the command ends
+  by itself (Solis's force, five minutes after the last call) that time and two minutes more, so a stop that did not
+  reach the inverter is never taken for another system. It ends as the next point
   does (48 hours after the last sign, or **It was me – clear**).
 * **The battery's settings change three times within 24 hours without SpotNav writing them, or in plain
   self-consumption it charges from the grid or discharges into export by more than 1 kW for ten minutes in a

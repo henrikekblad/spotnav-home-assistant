@@ -20,7 +20,7 @@
 //   legend. Its planned charge (`car_planned_kw`, the hours ahead) is stacked on top of that in a lighter shade of the
 //   same colour, as the forecast bars are lighter; the median line and its band stay the house without the car.
 // * The sun: a soft area, the production in the past and the corrected forecast ahead (the raw one where there is
-//   none); the raw forecast as a dotted line from the running hour on, since the Hybrid strategy reads that one.
+//   none); the raw forecast as a dotted line from the running hour on.
 // * The battery (price view only, where its axis is labelled): its charge level on 0-100 % over the plot's height,
 //   measured in the past and as the plan expects it ahead (dashed); the hours the plan charges from the grid are
 //   tinted, the hours it sells lightly.

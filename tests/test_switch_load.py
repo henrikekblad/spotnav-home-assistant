@@ -15,6 +15,7 @@ from custom_components.spotnav.loads.switch_load import (
     REASON_DEADLINE,
     REASON_FLOOR,
     REASON_FUSE,
+    REASON_HEADROOM_UNKNOWN,
     REASON_MET,
     REASON_NO_PRICES,
     WINDOW,
@@ -35,6 +36,8 @@ from custom_components.spotnav.planning.planner import FiscalChoice, PlanningSlo
 UTC = timezone.utc
 NOW = datetime(2026, 11, 14, 13, 0, tzinfo=UTC)
 HEATER = SwitchLoadConfig("switch.water_heater", rated_kw=3.0, runtime_h=3.0)
+#: Room enough on the fuse for any load here (A).
+ROOM = 40.0
 
 
 def _hour(start: datetime) -> datetime:
@@ -219,7 +222,7 @@ def test_no_prices_means_no_plan_but_the_deadline_still_runs_it() -> None:
     # 1 h 15 min to the first deadline's need of 1 quarter: slack; at 3 h before the last, none.
     assert decide(SwitchInputs(NOW, HEATER, plan, history)).reason == REASON_NO_PRICES
     late = NOW + timedelta(hours=1, minutes=15)
-    assert decide(SwitchInputs(late, HEATER, plan, history)).reason == REASON_DEADLINE
+    assert decide(SwitchInputs(late, HEATER, plan, history, headroom_a=ROOM)).reason == REASON_DEADLINE
 
 
 def test_priced_slots_stop_at_a_gap_and_need_the_running_quarter() -> None:
@@ -241,7 +244,7 @@ def test_on_in_a_chosen_quarter_and_off_between() -> None:
 
     config = SwitchLoadConfig("switch.x", 3.0, 1.0)
     assert plan.starts == {NOW + QUARTER * index for index in range(4)}
-    assert decide(SwitchInputs(NOW, config, plan, _met())).reason == REASON_CHEAP
+    assert decide(SwitchInputs(NOW, config, plan, _met(), headroom_a=ROOM)).reason == REASON_CHEAP
     off = decide(SwitchInputs(NOW + timedelta(hours=2), config, plan, _met()))
     assert off.on is False and off.reason == REASON_MET
 
@@ -250,9 +253,9 @@ def test_the_floor_runs_it_at_any_price_until_above_the_band() -> None:
     config = SwitchLoadConfig("switch.x", 3.0, 1.0, "sensor.tank", 45.0)
     plan = _plan([1.0] * 24, config=config)
 
-    cold = decide(SwitchInputs(NOW, config, plan, _met(), temperature_c=44.0))
+    cold = decide(SwitchInputs(NOW, config, plan, _met(), temperature_c=44.0, headroom_a=ROOM))
     assert cold.on and cold.reason == REASON_FLOOR and cold.floor_active
-    warming = decide(SwitchInputs(NOW, config, plan, _met(), temperature_c=45.5, floor_active=True))
+    warming = decide(SwitchInputs(NOW, config, plan, _met(), temperature_c=45.5, floor_active=True, headroom_a=ROOM))
     assert warming.on and warming.reason == REASON_FLOOR
     warm = decide(SwitchInputs(NOW, config, plan, _met(), temperature_c=45 + FLOOR_HYSTERESIS_C, floor_active=True))
     assert not warm.on and not warm.floor_active
@@ -267,6 +270,19 @@ def test_the_fuse_comes_before_the_floor_and_counts_the_switch_already_on() -> N
     assert not tight.on and tight.reason == REASON_FUSE and tight.detail["wanted"] == REASON_FLOOR
     running = decide(SwitchInputs(NOW, config, None, _met(), temperature_c=30.0, headroom_a=1.0, switch_on=True))
     assert running.on
+
+
+@pytest.mark.parametrize("headroom_a", [None, float("nan")])
+def test_unknown_headroom_keeps_it_off_also_for_the_floor_and_a_deadline(headroom_a: float | None) -> None:
+    """No meter, or its measurement lost or frozen: nothing says the fuse can take the load, so it stays off."""
+    config = SwitchLoadConfig("switch.x", 3.0, 1.0, "sensor.tank", 45.0)
+    cold = decide(SwitchInputs(NOW, config, None, _met(), temperature_c=30.0, headroom_a=headroom_a))
+    assert not cold.on and cold.reason == REASON_HEADROOM_UNKNOWN and cold.detail["wanted"] == REASON_FLOOR
+    overdue = RunHistory(tracked_since=NOW - timedelta(days=2))
+    due = decide(SwitchInputs(NOW, SwitchLoadConfig("switch.x", 3.0, 1.0), None, overdue, headroom_a=headroom_a))
+    assert not due.on and due.reason == REASON_HEADROOM_UNKNOWN and due.detail["wanted"] == REASON_DEADLINE
+    on = decide(SwitchInputs(NOW, config, None, _met(), temperature_c=30.0, headroom_a=headroom_a, switch_on=True))
+    assert not on.on, "one already on is switched off"
 
 
 def test_a_met_need_says_so() -> None:
@@ -297,4 +313,4 @@ def test_an_overdue_need_runs_now() -> None:
     steps = deadlines(history, NOW, 1.0)
 
     assert steps == ((NOW + QUARTER, 4),) and no_slack(steps, NOW)
-    assert decide(SwitchInputs(NOW, SwitchLoadConfig("switch.x", 3.0, 1.0), None, history)).reason == REASON_DEADLINE
+    assert decide(SwitchInputs(NOW, SwitchLoadConfig("switch.x", 3.0, 1.0), None, history, headroom_a=ROOM)).reason == REASON_DEADLINE

@@ -61,8 +61,9 @@ class Event:
 class PlugIn(Event):
     """The charger stated a car is plugged in. `previous` is the connection it last stated (`None`: none since a
     restart, so this is the first known, not necessarily a new plug-in). `source` is `car_plug` when the car's own
-    plug sensor said it in place of a charger that could not (`execution/car_plug_fallback.py`), else `None`; it is
-    decided the same."""
+    plug sensor said it in place of a charger that could not (`execution/car_plug_fallback.py`), the signal of an
+    unplug the charger never reported when that unplug and the plug-in after it are told
+    (`execution/controller/decide/missed_unplug.py`: `session_register`), else `None`; it is decided the same."""
 
     kind: ClassVar[str] = "plug_in"
     previous: bool | None = False
@@ -288,7 +289,9 @@ class ChargerReportedOn(Event):
     `was_on` is the control the hold last saw (`None`: nothing yet), `owned` whether SpotNav started the charge
     as the hold remembers it (`None`: read it from the owner). `hold_stop_overdue`: the task of the stop under a
     person's Stop ended at least `PERSON_HOLD_STOP_GAP_S` ago and none is running, so a stop still awaited is one
-    whose decision never came back (its re-check could not be fed)."""
+    whose decision never came back (its re-check could not be fed). `rest_mode`: the control reads the charger's
+    own solar mode and the charger has learnt to rest there (`OWNER_RESTING`): on, with nothing running that anybody
+    asked for."""
 
     kind: ClassVar[str] = "charger_reported_on"
     charging: bool = True
@@ -312,6 +315,7 @@ class ChargerReportedOn(Event):
     stop_recent: bool = False
     owned: bool | None = None
     hold_stop_overdue: bool = False
+    rest_mode: bool = False
 
 
 @dataclass(frozen=True)
@@ -467,6 +471,25 @@ class TopOffEnd(Event):
     valid: bool = True
 
 
+#: Where a charge to the car's own limit that the car ended by itself is left on (`LeaveOn.source`): the plan's last
+#: window ending with the car drawing nothing, a top-off the car ended, or the car ending the plan's charge inside a
+#: window with its level read full.
+LEAVE_ON_FINAL_WINDOW_END: Final = "final_window_end"
+LEAVE_ON_TOP_OFF_END: Final = "top_off_end"
+LEAVE_ON_CAR_ENDED: Final = "car_ended"
+
+
+@dataclass(frozen=True)
+class LeaveOn(Event):
+    """A plan that charges to the car's own limit ends with the car drawing nothing by itself
+    (`execution/left_on.py`): the charge is left on, not stopped, so the car can draw for its own needs
+    (preconditioning, cell balancing). Only the plan's own charge (or its top-off) is left on, and not under a pause;
+    else nothing changes and the shell ends the plan as before. `source` says where (`LEAVE_ON_*`)."""
+
+    kind: ClassVar[str] = "leave_on"
+    source: str = LEAVE_ON_FINAL_WINDOW_END
+
+
 @dataclass(frozen=True)
 class PlanInstalled(Event):
     """A new plan replaces the one in force: a top-off ends; with no window open now a balancing pause's wish
@@ -511,18 +534,22 @@ RECHECK_HOLD: Final = "hold"
 RECHECK_STRAY: Final = "stray"
 RECHECK_CLAIM: Final = "claim"
 RECHECK_PERSON_HOLD: Final = "person_hold"
-RECHECKS: Final = (RECHECK_HOLD, RECHECK_STRAY, RECHECK_CLAIM, RECHECK_PERSON_HOLD)
+#: The one stop of a charge left on (`LeaveOn`) whose car was unplugged, or may have been (a gap in the connection).
+RECHECK_LEFT_ON: Final = "left_on"
+RECHECKS: Final = (RECHECK_HOLD, RECHECK_STRAY, RECHECK_CLAIM, RECHECK_PERSON_HOLD, RECHECK_LEFT_ON)
 
 
 @dataclass(frozen=True)
 class Recheck(Event):
     """A background task a report or a timer spawned (the hold's stop, a stray charge's stop, the claim of a window
-    charge, the stop under a person's Stop) has the boundary's lock and decides again whether its command is still
-    due, on the session as it is now: a window may have opened, a plan been installed, a person acted meanwhile.
+    charge, the stop under a person's Stop, the stop of a charge left on whose car left) has the boundary's lock and
+    decides again whether its command is still due, on the session as it is now: a window may have opened, a plan
+    been installed, a person acted meanwhile.
 
     `what` is the command's reason. The facts are read again under the lock, as at a report: `control_on` is the
     one the task's own rule reads (the charge control on as commanded for the hold and the stop under a person's
-    Stop, the control reported on for a claim and a stray charge's stop)."""
+    Stop, the control reported on for a claim and a stray charge's stop, and for the stop of a charge left on whether
+    the stop has anything to do: the control not known off)."""
 
     kind: ClassVar[str] = "recheck"
     what: str = RECHECK_HOLD
@@ -554,7 +581,10 @@ class CommandResult(Event):
     stop that sent nothing because one of ours was still on its way (it answers for it) is `settled`. A command today's
     code decided in a plug-in that ended before its result (an unplug, also one followed by a new plug-in) is
     `earlier_plug_in`: load balancing holds nothing back on it, and a person's Start whose car is unplugged by then
-    ends with that plug-in (no pause of theirs, nobody's charge)."""
+    ends with that plug-in (no pause of theirs, nobody's charge). A stop the shell carried out as a rest, on a charger
+    that has learnt to rest in its own solar mode, is `rested`: the charge control stays on, and the charger rests
+    (`OWNER_RESTING`). So is load balancing's resume of such a charger it had stopped at rest: it selected that mode
+    again, and started no charge."""
 
     kind: ClassVar[str] = "command_result"
     command: str = "start"
@@ -564,6 +594,7 @@ class CommandResult(Event):
     unobserved: bool = False
     settled: bool = False
     earlier_plug_in: bool = False
+    rested: bool = False
 
 
 EVENT_TYPES: Final[dict[str, type[Event]]] = {
@@ -601,6 +632,7 @@ EVENT_TYPES: Final[dict[str, type[Event]]] = {
         PlanSuperseded,
         GuestMet,
         TopOffEnd,
+        LeaveOn,
         PlanInstalled,
         PlanDropped,
         Restart,

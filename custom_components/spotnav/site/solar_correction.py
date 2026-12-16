@@ -11,7 +11,7 @@ one factor per *kind of hour* and multiplies the forecast by it:
   `MIN_FORECAST_KWH`, and only once `MIN_DAYS` days have such hours of that kind. Once per local day the factor
   moves `STEP_SHARE` (a fifth) of the way towards that ratio; it stays within `FACTOR_MIN`-`FACTOR_MAX`.
 
-Guard rails (Predbat's, which it learned the hard way):
+Guard rails:
 
 * **Down days** are skipped: a day whose production was below `DOWN_SHARE` of its forecast had the system off,
   not a bad forecast.
@@ -29,7 +29,7 @@ Guard rails (Predbat's, which it learned the hard way):
 
 The result is logged beside the raw forecast and both are scored by the nightly review. The house battery plan,
 itself in shadow, counts on the corrected forecast once the factors have learnt (`battery/plan_runtime.py`
-`corrected_solar_wh`); nothing that controls a charger reads it.
+`corrected_solar_wh`), and so does a car's Hybrid plan (`execution/hybrid_execution.py` `hybrid_inputs`).
 """
 
 from __future__ import annotations

@@ -74,6 +74,10 @@ describe("the words", () => {
     expect(stepText("en", { part: "battery", step: "deadman", status: "passed", reason: null })).toBe(
       "Battery: stops by itself when Home Assistant goes quiet: OK",
     );
+    expect(stepText("sv", { part: "battery", step: "sale", status: "passed", reason: null })).toBe("Batteri: sälja: OK");
+    expect(stepText("en", { part: "battery", step: "sale", status: "failed", reason: null })).toBe(
+      "Battery: sell: failed",
+    );
     const idle = decodeBetaAnswer(fixture("off_idle.json"))!.test!;
     expect(blockedText("en", idle)).toBeNull();
     expect(blockedText("en", { ...idle, blocked: "nothing_to_test" })).toBe(translate("en", "test.blocked.nothing"));

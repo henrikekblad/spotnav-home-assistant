@@ -1,6 +1,6 @@
 """The confirmed-write ledger: which control values SpotNav owns, and when someone else changed one.
 
-The rule (Predbat's `control_ledger.py`, `plans/research_integrations/predbat_lowhanging_2026-11-13.md` item 1): a
+The rule (`plans/research_integrations/predbat_lowhanging_2026-11-13.md` item 1): a
 write proves nothing; a write that reads back proves the device took it, and only then can a later difference mean
 that somebody else changed it.
 

@@ -144,7 +144,9 @@ a vehicle integration, charge a fixed number of kWh instead.
   The status says *Charging until the car stops at its own limit (100 %)* while it runs. A car still
   drawing when the last planned period ends is let finish: the charge stays on until the car stops by
   itself, at most an hour past the period and never past the departure (*Charging until the car is full
-  (at most until 06:40)*). A target below the car's limit still ends with its last period.
+  (at most until 06:40)*). A target below the car's limit still ends with its last period. When the car
+  has stopped by itself at its limit, the charger is left on rather than stopped, so preconditioning and
+  cell balancing draw from the grid (see [A full car is left on](strategies.md)).
 - **After a missed departure.** A car still below its target (by the rule above: a reading more than 1
   percentage point short, an estimate more than 3) and plugged in when its departure passes is charged on
   at once, at most three hours, until the target's stop ends it as any plan's
@@ -224,14 +226,51 @@ answered; the last wake is stored, so a restart cannot wake it again sooner. A w
 estimate with its margin). A person's refresh from the app never wakes the car. The charger's diagnostics show each
 car's last wake (`vehicle_wake`: when, through which integration, for which charge end, and the result).
 
-The setting is offered only for a car whose integration has a wake SpotNav knows:
+The setting is offered only for a car whose integration has a wake, or a fresh read at a plug-in, that SpotNav
+knows:
 
-| Integration | Wake |
-| --- | --- |
-| Kia Uvo / Hyundai Bluelink (`kia_uvo`) | `kia_uvo.force_update` with the car's device. It asks every car on that account to report. |
-| Tesla Fleet (`tesla_fleet`) | The car's **Wake** button. |
-| Teslemetry (`teslemetry`) | The car's **Wake** button. |
-| Tessie (`tessie`) | The car's **Wake** button. |
+| Integration | Wake at a charge's end | Fresh read at a plug-in |
+| --- | --- | --- |
+| Kia Uvo / Hyundai Bluelink (`kia_uvo`) | `kia_uvo.force_update` with the car's device. It asks every car on that account to report. | None. |
+| Tesla Fleet (`tesla_fleet`) | The car's **Wake** button. | None. |
+| Teslemetry (`teslemetry`) | The car's **Wake** button. | None. |
+| Tessie (`tessie`) | The car's **Wake** button. | None. |
+| Tesla Custom Integration (`tesla_custom`) | The car's **Force data update** button. It wakes the car and reads it. | The same button. |
+
+### A fresh read at a plug-in
+
+The same setting covers one more moment. A car that was just plugged in is told by its own plug sensor
+([vehicle identification](vehicle-identification.md#what-happens-at-a-plug-in)), and an integration that polls
+seldom answers a re-read from what it has: the Tesla Custom Integration polls every 11 minutes, so the sensor that
+would decide can be that old and the question goes to your phone. That integration has a read of its own, the
+car's **Force data update** button, which reads the car now and wakes one that sleeps. SpotNav presses it when
+the charger reports a plug-in, at a charger more than one car can charge at, in the **Automatic** mode, while
+nothing has decided the car:
+
+- **A car with the setting on** is read, asleep or not. This can wake it.
+- **A car with the setting off** is read only while its asleep sensor says it is awake and its online sensor says it
+  answers, and SpotNav saw the asleep sensor go to "awake" since Home Assistant started. An "awake" that was already
+  there at the start, or that the integration wrote again after a reload, may be a sleeping car's old reading, so
+  it reads nothing. A car that reads asleep, or out of reach, is left alone. The asleep sensor is itself only as
+  new as the integration's last poll, up to eleven minutes old: a car that fell asleep in that time still reads
+  awake, so it can be read, and the read wakes it.
+
+Every car that can charge here and may be read is read, not only the one that arrived. The car that just left is
+pressed too, in the same second: its plug sensor still reads plugged in from the last poll, so nothing has ruled
+it out yet. That read is useful, since the car then says it is not plugged in and is ruled out at once. But it
+uses up that car's 30 minutes: it is not woken at a charge's end, nor read at another plug-in, until they have
+passed.
+
+It is pressed once per car per plug-in, and never within 30 minutes of the car's last wake or fresh read; the two
+share one record, so a wake at a charge's end counts against it and the other way round. A plug-in SpotNav sees
+only at a restart, or makes up for an unplug the charger never reported, reads no car. A read that fails or times
+out is only noted, and the question is asked as before. It shows in the diagnostics as the car's last wake, for
+`plug_in:` and the time of the plug-in.
+
+The cars are read the same way once more within a plug-in when the car SpotNav chose says itself that its plug
+went out ([vehicle identification](vehicle-identification.md#when-the-chosen-car-says-its-plug-went-out)): the
+chosen car and every other car that is not ruled out, each under the two rules above and the same 30 minutes. That
+read shows in the diagnostics for `plug_out:` and the time the car's plug sensor went out.
 
 ## Starting the charge in the car
 
@@ -283,10 +322,69 @@ A car with no such switch, or not confirmed to be here, keeps what it had: the p
 current, and the car's end. The charger's diagnostics show each car's last start (`vehicle_charge_start`: when, which
 switch, for which plug-in, the result, the starts of the last day, and the notice told for the plug-in).
 
+## A target above the car's own limit
+
+Most people keep the car's own charge limit at what its maker recommends for every day (80 % on a Tesla). A target
+above it is your own ask, so SpotNav reaches it rather than stop at the limit, for a car whose limit it can write
+(see below):
+
+- The target is planned as it stands, up to the highest the limit can be written to, while the car is plugged in
+  at the charger, confirmed to be the car there, and its raise can still come in this plug-in. Otherwise the limit
+  caps the target, as for any car.
+- While the plan's charge runs, once the car's level (read or estimated) comes within 5 points of its limit, SpotNav
+  raises the limit to the target, once per plug-in and at most three times a day. A car that already stopped at its
+  limit in the plan's charge is raised too, within ten minutes of the plan seeing it stop, while it is still awake.
+  A charge that does not get near the limit writes nothing, and nor does a charge that is not the plan's (the sun's,
+  a person's Start, a stop the plan did not see). Only the car confirmed to be at this charger is raised.
+- SpotNav calls no wake of its own for the raise, but the write goes through the car's own integration, and some
+  wake a sleeping car to deliver it (Tesla's do). A car already within 5 points of its limit when a window opens is
+  raised as soon as the window's charge starts, so a Tesla asleep at its limit is woken then. That is meant: at its
+  limit the car takes nothing until the limit is raised, and waiting for it to wake by itself would lose the window.
+- The target stays SpotNav's to reach, as one below the limit: the plan's need and stop use the raised limit from
+  the write on, also before the car reads it back, and a car that stops at the raised limit has reached the target.
+  The charge is stopped then, not left on as for a charge to the car's own limit. Once the raise is made it stands
+  until the charger reports the unplug: a location or plug reading of the car that drops out afterwards (a car
+  asleep, its cloud out) changes nothing.
+- If the limit has not read the raised value six minutes after SpotNav asked for the write (it reads nothing, or
+  still the old value), SpotNav no longer counts on the raise. The six minutes run from when the write was asked,
+  not from its answer, so a write that took a minute to answer has five left. Then the car's own limit caps the
+  target again, the status says *Charging until the car stops at its own limit (80 %)*, and the charge ends as any
+  charge to the car's limit does. The plan does not wait for energy the car will not take. If the limit reads the
+  raised value later, the raise counts again from then.
+- A raise whose write does not answer within two minutes is not counted as made, and the car's own limit caps the
+  target. If the limit reads the value SpotNav asked for later in the same plug-in, the car took it after all: the
+  target is planned to and stopped at again, and the unplug puts the limit back. SpotNav cannot tell that from you
+  setting the limit to exactly that value in the car's app in that plug-in, so that is put back at the unplug too.
+  The limit is looked at while a plan for the car is in force. A write that lands after the plan has ended with
+  the charger stopped starts nothing by itself: the car's limit reads the raised value, a later plan in the same
+  plug-in counts the raise at its first look, and the unplug puts the limit back either way.
+- When the car is unplugged (it is awake then), SpotNav puts the limit back to what it was, also when the unplug
+  comes while the raise is still on its way (it is put back once the raise answers). A write that fails is tried
+  again at the car's next plug-in.
+- If the limit has never read the raised value and still reads the old one at the unplug, the write has not landed
+  and nothing is written then. The raise stays owed in case it lands afterwards: at the car's next plug-in at a
+  charger the limit is put back if it reads the raised value by then. If it still reads the old value there,
+  nothing landed and SpotNav writes nothing and owes nothing more. A write that lands later still stays in the car.
+- If the limit reads anything else after SpotNav raised it (you moved it in the car or its app) for a minute, it is
+  yours: SpotNav raises nothing more in that plug-in and puts nothing back. A limit that still reads the old value
+  because it never read the raised one is not that: the write has not landed. A target moved up after the raise is
+  capped at the raised limit for the rest of the plug-in.
+
+Where the target is set, the card says so: *Above the vehicle's limit of 80 %: SpotNav raises it to 90 % for this
+charge and puts it back when the car is unplugged.* For a car whose limit SpotNav cannot write, the limit still caps
+the target and the card says *The vehicle's own limit of 80 % caps this target.*
+
+This applies to every target above the limit, also one stored before this version. A car unplugged while Home
+Assistant is not running keeps the raised limit until its next plug-in at a charger. The sun never raises the
+limit: under Solar and Hybrid it fills up to the limit the car reads, which is the raised one until the unplug.
+The charger's diagnostics show each car's last raise (`vehicle_limit_raise`: the limit replaced, the value
+written, when, at which charger and plug-in, the result, when the limit first read the value, whether it was let
+go, and how it was put back).
+
 ## Vehicle charge limit
 
 If the vehicle's own integration exposes a charge-limit entity, SpotNav shows the limit in the
-card's plan settings and plans up to it. An administrator can set it in the card (**Charge limit** in the car's
+card's plan settings and plans up to it, or, for a target above it, [raises it](#a-target-above-the-cars-own-limit). An administrator can set it in the card (**Charge limit** in the car's
 settings) and any paired SpotNav app can too: the editor is a slider over the range and step the car's
 integration takes (50 to 100 % in steps of 10 on a Kia, for example; 1 to 100 % when it does not say). SpotNav
 writes at most once a minute per car, and the car takes the new limit when its integration next reads it.
@@ -306,7 +404,8 @@ converted); remaining, available or added energy is never taken for it.
 Refreshing a vehicle (from the app) re-reads its Home Assistant entities: SpotNav only asks Home
 Assistant to update them, which is a request to the vehicle's own integration, and it never calls an
 integration's own force-update service, so SpotNav does not wake the car (only a car that
-[opted in](#waking-the-car-for-a-reading) is woken, and only at a charge's end). One integration does it by
+[opted in](#waking-the-car-for-a-reading) is woken, at a charge's end or by a
+[fresh read at a plug-in](#a-fresh-read-at-a-plug-in)). One integration does it by
 itself: Kia Uvo (`kia_uvo`) answers a re-read by asking the car when its last report is older than the
 integration's force-refresh interval, which can wake the car. A sleeping car keeps
 reporting what it last knew, and SpotNav asks at most once a minute per vehicle. Between readings

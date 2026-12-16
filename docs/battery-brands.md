@@ -14,7 +14,7 @@ The table of brands is at [Brands at a glance](home-battery.md#brands-at-a-glanc
 
 In short:
 
-- Only Sigenergy has run on a real plant. Every other brand is mapped from its integration's source and waits for a
+- Brands marked field-tested have run on real plants. Every other brand is mapped from its integration's source and waits for a
   first tester: nothing is written until a hardware test has passed on your plant and its result was approved with a
   control code ([Becoming a tester](home-battery.md#becoming-a-tester)).
 - Before you turn control on, note the values the page names under **Restore by hand** for your brand.
@@ -49,7 +49,8 @@ to enable them (see [Turning on the control entities](home-battery.md#turning-on
   Discharge, Set Charge Rate and Charge Start.
 * Ferroamp: nothing ships disabled; SpotNav reads the integration's "last request" sensor and calls its charge,
   discharge and autocharge services.
-* FoxESS (FoxESS Modbus; both enabled by default): Max Charge Current and Max Discharge Current.
+* FoxESS (FoxESS Modbus; all enabled by default): Work Mode, Max Charge Current, Max Discharge Current and Force
+  Discharge Power.
 * Deye / Sunsynk (Solarman: Battery Max Charging Current and Battery Max Discharging Current; the Sunsynk add-on:
   Battery Max Charge current and Battery Max Discharge current, which the add-on publishes only once its sensor group
   "battery" or "advanced" is in its SENSORS option).
@@ -59,6 +60,8 @@ to enable them (see [Turning on the control entities](home-battery.md#turning-on
   power L1, L2 and L3.
 * EcoFlow PowerOcean (the HACS EF-PowerOcean-TcpModbus integration; all enabled by default): Modbus Control, Battery
   Mode, and the Charge Battery and Discharge Battery power.
+* Sungrow (mkaiser's Sungrow Modbus YAML package; nothing is disabled there): EMS mode, Battery forced charge
+  discharge, Battery forced charge discharge power and Battery max discharge power.
 
 ## Sigenergy
 
@@ -236,10 +239,10 @@ integration (level and power, and what each states of its size and floor: see
 battery plan can run in shadow. It has no control for them and writes nothing to them. Both are read from the
 integration's source and not yet tested on a battery: [tell us](supported.md) how yours reads.
 
-## Emaldo (read only)
+## Emaldo
 
-**Read only: Emaldo.** SpotNav reads an Emaldo battery (Power Core, Power Store) these ways, and writes nothing to it on
-any of them:
+**Emaldo: read only through its cloud, controlled through Local control for Emaldo.** SpotNav reads an Emaldo battery
+(Power Core, Power Store) these ways:
 
 - **Through Emaldo's cloud**, with the HACS integration ha-emaldo (wertigpar/ha-emaldo) and your Emaldo login. SpotNav
   reads the level and the battery power; the size, the ratings and the round trip are learnt, as the integration
@@ -250,10 +253,49 @@ any of them:
   community project for a Power Core, for people who run servers): you run Emaldo's cloud endpoints yourself, and the
   project points the ha-emaldo integration above at them. It needs your own unit's identity, captured while Emaldo's
   servers still answer. SpotNav reads the battery through ha-emaldo as above; not tried on a unit with SpotNav.
-- **Locally, through emaldo-local** (johanneswilm/emaldo-local), a community driver on the unit's own module that
-  publishes to Home Assistant over MQTT. Its author calls it untested. SpotNav reads the level and the battery power
-  of the driver's device only; the rest is learnt. While the driver's own policy runs (optimize, charge, discharge or
-  idle) the battery is the driver's; in its hands-off mode (auto) it is free.
+- **Locally, through Local control for Emaldo** (formerly emaldo-local; johanneswilm/local-control-for-emaldo),
+  community firmware on the unit's own module that publishes to Home Assistant over MQTT. SpotNav reads the level,
+  the battery power and the box's charge and discharge power of the driver's device; the rest is learnt. In auto the
+  battery is free. In the box's own planner (Quick or Optimal; optimize before 0.9.0) it is the box's, and SpotNav
+  only watches until you accept the takeover (below). Charge, discharge or idle set on the box is someone else's
+  command: SpotNav shows the battery as run by someone else.
+
+**Control through Local control for Emaldo** (mapped, never run on a box: a hardware test and a control code first).
+SpotNav writes the box's override table with Home Assistant's `mqtt.publish`, to the command topic the box's own
+discovery names. It needs:
+
+- the driver role, version 0.5.5 to 0.6.x or 0.9.x (the device's software version; a newer release is only watched
+  until SpotNav names it), with its writes on (not read-only), and no bridge role publishing on the same MQTT prefix.
+  0.7.x and 0.8.x are not controlled: their two planners show as one mode and the box publishes no mode of its own,
+  so the card asks you to update to 0.9.0. From 0.9.0 the box's own mode topic must be there;
+- the work mode (the Optimizer) at auto, or, from 0.9.0, the box's own planner (Quick or Optimal) once you accepted
+  the takeover in the card. SpotNav never changes the mode: while it runs, its hold and grid charge go before the
+  planner for the quarter hours they run, and every other quarter hour, and everything after SpotNav hands back, is
+  the planner's again. In the planner SpotNav's table is all that is written: covering the house is the planner's
+  (the box gives the planner the cover-the-house slot), and nothing is written back but your empty table;
+- your own **daily table that covers the house**: 96 slots of 101, repeating. That is the box's normal under SpotNav
+  (it covers the house and stores the sun) and what every hand-back writes back. Set it once in Home Assistant
+  (Developer tools, Actions, `mqtt.publish`), with the topic `<your prefix>/cmd/set_override` (by default
+  `emaldo/powercore/cmd/set_override`) and the payload `{"slots": [101, 101, ...], "repeat": true}` with 101 written
+  96 times. From 0.9.0 the setting `override_default` (what an empty table runs in auto) at 101 with an empty table
+  does the same without the daily table (`{"value": 101}` to `<your prefix>/cmd/set_override_default`, or set it in
+  the box's own settings), and the hand-back is then a clear of SpotNav's table. SpotNav never changes that setting.
+  In the box's own planner an empty table is the normal (the planner runs it). SpotNav starts nothing over any other
+  table: someone else's schedule is never written over;
+- Max charge power set on the box: a grid charge runs at the box's charge power. SpotNav cannot set it, and refuses a
+  grid charge whose power does not fit under the fuse cap (counted on one phase).
+
+SpotNav does not sell from an Emaldo box yet: a discharge slot runs at the box's own discharge power, which SpotNav
+cannot bound by an export cap. A hold (the idle slot) and a grid charge (a charge slot) are one-shot tables: the action
+runs from the quarter now to a quarter boundary at least three minutes before the table's deadline, 30 minutes after
+it was sent; the box then drives the battery at 0 W (in its own planner: the planner's own power) and clears the
+table at the deadline. SpotNav sends the table again
+every five minutes while the action runs, so with Home Assistant down the action ends within 27 minutes. A write counts
+only when the box answered it ok and published the table back. From 0.9.0 every command carries an id and a reply counts only
+with SpotNav's own. The box's quarter must be Home Assistant's: a box whose clock or time zone differs is not
+controlled (in its own planner the box names no quarter, so SpotNav checks that the override it shows is the one due
+in Home Assistant's quarter). The hardware test times the deadline on your box (about 30 minutes
+of its 50).
 
 Which way the battery power counts is taken from each project's source and is not yet confirmed on a unit:
 [tell us](supported.md) how yours reads.
@@ -303,54 +345,74 @@ integration set up, SpotNav treats the battery as run by someone else: it plans 
 
 ## FoxESS
 
-**FoxESS (H1, KH, H3, H3-Pro, H3-Smart, AC1, AC3; also the 1KOMMA5 `1K5-HI` units): limits only, never run on a
-device.** SpotNav reads these through the FoxESS Modbus integration (`foxess_modbus`): the battery's power and level,
-its floor (*Min SoC (On Grid)*) and, on the three-phase H3 family, the grid per phase for the site's meter. The H3-Pro
-and H3-Smart (and 1KOMMA5's units, which the integration reads as an H3-Smart) report a level per battery pack and none
-for the whole battery: SpotNav combines the packs, weighted by the energy each holds. The size is learnt; the ratings
-are learnt too, except on the H1 and KH once you enable their two sensors *BMS Charge Rate* and *BMS Discharge Rate*
-(disabled in Home Assistant by default).
+**FoxESS (H1, KH, H3, H3-Pro, H3-Smart, AC1, AC3; also the 1KOMMA5 `1K5-HI` units): hold, grid charge, cover the
+house and sell, never run on a device.** SpotNav reads these through the FoxESS Modbus integration (`foxess_modbus`):
+the battery's power, level and voltage, its floor (*Min SoC (On Grid)*) and, on the three-phase H3 family, the grid per
+phase for the site's meter. The H3-Pro and H3-Smart (and 1KOMMA5's units, which the integration reads as an H3-Smart)
+report a level per battery pack and none for the whole battery: SpotNav combines the packs, weighted by the energy each
+holds. The size is learnt; the ratings are learnt too, except on the H1 and KH once you enable their two sensors *BMS
+Charge Rate* and *BMS Discharge Rate* (disabled in Home Assistant by default).
 
-Its control only lowers the battery's own current limits, read from the integration's source:
+What SpotNav writes, read from the integration's source:
 
 * **Hold:** *Max Discharge Current* to 0 A. The battery covers nothing; a sun surplus is still stored. When the house
   needs the battery to keep under the fuse, the limit is given back for that time.
 * **Cover the house:** *Max Charge Current* to 0 A. The battery covers the house and stores nothing (a sun surplus is
   exported).
-* **Hand back:** both limits to the values they had.
-* **No grid charge and no sale.** The integration's only way to charge from the grid is its remote control (*Force
-  Charge* in the work mode). Before it starts that, it sets the work mode to *Back-up*, and the inverter runs Back-up
-  once Home Assistant stops renewing the command (after 20 to 30 seconds). Back-up charges at full power, and the
-  integration does not set the mode back after a restart. A Home Assistant that stopped mid-charge could leave the plant
-  charging at full power from the grid, so SpotNav does not use it until a plant has shown what happens. The plan
-  therefore plans no grid charge on FoxESS.
+* **Grid charge:** *Max Charge Current* to the current of the rate (90 % of the rate divided by the battery's voltage,
+  never above your own value), then the work mode *Back-up*, which charges the battery from the grid at that current.
+  SpotNav does not use the integration's *Force Charge*: when Home Assistant stops, that falls back to *Back-up* anyway
+  (the integration sets it as the fallback), so what bounds a charge with Home Assistant down is always what bounds
+  Back-up. Charging in Back-up itself means the state left if Home Assistant stops is exactly the one SpotNav
+  commanded, at the rate it chose under the fuse cap for that case (the house at its peak, the chargers at their last
+  currents, the whole charge on one phase). On an H3-Pro with two battery packs the current is halved, since nobody
+  states whether the limit is per pack or for both.
+* **Sell:** *Max Discharge Current* to the current of the rate, the integration's *Force Discharge Power* to the rate,
+  then the work mode *Force Discharge* (the integration's remote control). If Home Assistant stops, the inverter falls
+  back to *Feed-in First* 20 to 30 seconds later: that costs money (the sun goes to the grid first) but never exports
+  more than the inverter's own rating; the discharge current still bounds the battery. The sale opens only once its own
+  step of the hardware test passed, and only in Balanced or Max profit.
+* **Hand back:** the work mode to *Self Use* first, and only once it reads back the limits to the values they had.
+  After a restart in the middle of a charge or a sale SpotNav does the same as soon as the work mode reads, and never
+  writes it blind: after a charge it waits for as long as the mode stays unread (Back-up never ends by itself), and after
+  ten minutes the card and the log say to set *Self Use* by hand; after a sale up to two minutes, by when the inverter
+  has left Force Discharge by itself.
 
 What to know before you turn it on:
 
 * **Run the hardware test first.** Nothing is written until a hardware test (Settings → Support → Hardware test) has
   passed once on this inverter and its result was approved with a control code (see
   [Becoming a tester](home-battery.md#becoming-a-tester)); until then control only logs what it would do,
-  whatever the test-mode setting says, and the checklist says so. After a firmware or integration update SpotNav checks the battery again by itself, and control runs on meanwhile; only
-  if that check fails does the checklist ask for the hardware test again (turning SpotNav's switch off and on also
-  lets the check run again, as for every brand).
-* **Only in Self Use.** SpotNav takes the battery only while its work mode reads *Self Use*. In *Feed-in First*,
-  *Back-up*, *Peak Shaving* or the integration's *Force Charge* and *Force Discharge* it only watches.
-* **If Home Assistant stops**, a limit SpotNav set stays: the battery then covers less of the house until Home Assistant
-  is back and hands it back. It never takes more from the grid because of it.
-* **Writes a day:** 96. Nobody states whether the inverter keeps these limits in flash.
-* **Restore by hand:** set *Max Charge Current* and *Max Discharge Current* back to your values (often the battery's
-  maximum).
+  whatever the test-mode setting says, and the checklist says so. The test holds, charges from the grid at about 2 kW
+  in Back-up, covers the house, sells about 1 kW and hands back (about 15 minutes). **A Back-up that charges far over
+  what was asked fails the charge step by name** (the inverter ignored *Max Charge Current*): SpotNav then never
+  charges from the grid on that firmware. After a firmware or integration update SpotNav checks the battery again by
+  itself, and control runs on meanwhile; only if that check fails does the checklist ask for the hardware test again.
+* **Only from Self Use.** SpotNav takes the battery only while its work mode reads *Self Use*. In *Feed-in First*,
+  *Peak Shaving* or the integration's *Force Charge* it only watches; found in *Back-up* or *Force Discharge* while
+  SpotNav runs nothing, the battery counts as run by another system. A mode someone else sets while SpotNav charges or
+  sells is left as they set it, and so are the current limits (set them back by hand). A mode changed during a hold
+  or a cover of the house is left too, but the limit SpotNav set there goes back to your value.
+* **Not every model:** the H1 LAN has no work mode, and the EVO, Kuara H3 and AIO-H3 have no remote control in the
+  integration: those get the hold and the cover of the house only.
+* **If Home Assistant stops**, a hold or a house cover leaves the battery covering less; a grid charge keeps charging
+  in Back-up at the rate SpotNav set until the battery is full; a sale falls back to Feed-in First. Set *Self Use* in
+  the Fox app if Home Assistant stays down.
+* **Writes a day:** 96. Nobody states whether the inverter keeps the work mode and these limits in flash.
+* **Restore by hand:** the work mode to *Self Use*, *Max Charge Current* and *Max Discharge Current* back to your values
+  (often the battery's maximum).
 
-Please [tell us](supported.md) what the hardware test says on yours. To help decide about a grid charge, a supervised
-script (`tools/foxess_watchdog_test.py` in the repository) shows what your inverter does when the remote control stops
-being renewed, with the charge current capped low first; ask before you run it.
+Please [tell us](supported.md) what the hardware test says on yours. A supervised script
+(`tools/foxess_watchdog_test.py` in the repository) shows what your inverter does in Back-up with the charge current
+capped low; ask before you run it.
 
 ## Deye, Sunsynk and Sol-Ark
 
-**Deye, Sunsynk and Sol-Ark hybrids: limits only, never run on a device.** SpotNav reads these through the Solarman
-integration (`solarman`, davidrapan/ha-solarman, the Deye profiles) or the Sunsynk add-on (kellerza/sunsynk) over
-MQTT, only on a device that names Deye or Sunsynk as its maker (see [supported](supported.md)). Its control only
-lowers the battery's own current limits:
+**Deye, Sunsynk and Sol-Ark hybrids: never run on a device.** SpotNav reads these through the Solarman integration
+(`solarman`, davidrapan/ha-solarman, the Deye profiles) or the Sunsynk add-on (kellerza/sunsynk) over MQTT, only on a
+device that names Deye or Sunsynk as its maker (see [supported](supported.md)). Control has two parts.
+
+**The current limits** (always, once control is on):
 
 * **Hold:** *Battery Max Discharging Current* to 0 A. The battery covers nothing; a sun surplus is still stored. When
   the house needs the battery to keep under the fuse, the limit is given back for that time.
@@ -360,31 +422,77 @@ lowers the battery's own current limits:
   app, Predbat, evcc), also while Home Assistant was down, is left as they set it, and control stops (the line under
   the switch says why); after a restart SpotNav waits for the integration's first reading before it writes a limit
   back.
-* **No grid charge and no sale.** The inverter has no power setpoint and nothing that ends a command by itself: a
-  grid charge is one of the six time-of-use programmes (its time, power, SoC and charge source), and SpotNav would
-  have to rewrite the programmes you set. It does not. The plan therefore plans no grid charge on a Deye.
+* **Writes a day:** at most 48, every write counted (putting a limit back too).
+
+**Grid charge and sale through the time-of-use table** (only through Solarman, only after the hardware test's
+time-of-use steps passed). The inverter has no power setpoint and nothing that ends a command by itself: a grid
+charge or a sale is one of the six time-of-use programmes (time, power, SoC and charge source), and the programmes
+**repeat every day** if nobody changes them. There is no separate setting: battery control on and the hardware test
+passed are the whole gate, and then:
+
+* **SpotNav owns the whole table while it runs it.** Before its first write it keeps your table, the Time of Use
+  weekdays, the grid charge current and max sell power, and writes them back exactly when it stops: control or the
+  opt-in turned off, a test, readings lost for ten minutes, errors three looks in a row, the day's write budget spent,
+  the inverter's clock more than five minutes off, or a day without anything to run. A write back that fails is tried
+  again: every few minutes while the inverter cannot be reached, but where the inverter does not keep a value as
+  written, after 2 minutes, 10 minutes and then hourly, at most six times a day. The log names the values to set by
+  hand if it never goes through. Outside SpotNav's windows each slot keeps what
+  your own table did at that hour (if your table was on), or covers the house down to the battery's floor.
+* **It lapses by itself.** SpotNav keeps Time of Use on for today and tomorrow only (by the inverter's clock) and
+  renews that each day. If Home Assistant stops, the last table runs at most until the end of tomorrow, then Time of
+  Use is off and the inverter runs its plain work mode. The weekdays repeat every week: after a whole week without
+  Home Assistant the same two weekdays come round again, until SpotNav runs and writes your table back.
+* **Bounded with Home Assistant down.** A grid charge's power is the grid charge current, set from the cap that
+  keeps the fuse safe with the house at its peak and the chargers at their last current (accepting the HA-down risk
+  does not raise it here, since a slot repeats); it is lowered at once when that cap falls. A sale's power is at most
+  what the export side's fuse allows now, and max sell power is lowered to the fuse while SpotNav sells (never
+  raised).
+* **Someone else's change wins.** If you change the work mode while SpotNav owns the table, SpotNav writes your
+  table back at once (nothing of anyone else's stands in it yet) and reads the table and the new work mode again before
+  it writes anything. If the table itself changes (the app, Predbat, evcc, Solar Assistant), SpotNav stops writing it
+  and says the battery is controlled from outside. It never writes over a part someone else touched, but it writes
+  your own charge sources, grid charge current, max sell power and Time of Use weekdays back wherever these are still
+  SpotNav's, so its grid charge and sale do not come back every week; the log names your whole table as it was, to set
+  by hand. What else SpotNav left lapses by the weekday rule above. Once the table has read the same for two days,
+  SpotNav may take it again, keeping it as it then reads as yours (if it then reads as SpotNav's own, your old table
+  is written back first).
+* **Writes:** by block and only what changed, each read back; at most 64 registers and 4 new plans a day (by the
+  inverter's date), else it hands back for the day. Nobody states how often the inverter's memory may be written.
+* **Not on every model.** Single phase LV (`SG0*LP1`) and three phase LV (`SG04LP3`, `SG05LP3` LV); HV three phase
+  models and a firmware whose table does not read as one are refused by name. Sale only on single phase, only in
+  *Selling First* with your own time-of-use table on. A grid charge needs the inverter's own *Battery Grid Charging*
+  switch on and a work mode other than *Selling First* (there every programme without grid charge sells the battery
+  down to its SoC, so what was just bought would be sold); SpotNav never turns the switch on, and never writes the
+  work mode or the clock.
+* **The hardware test checks the weekday rule first.** On a Deye read through Solarman, the hardware test adds two
+  steps after the battery's own (skipped on a model whose table is not mapped): *tou_mask* writes one small grid
+  charge slot over now, with only yesterday in the weekdays (the battery must not charge), then only today (it must,
+  and not much faster than asked, which shows the grid charge current holds), then only yesterday again (it must
+  stop); *tou_persist* checks the table still reads as written after five minutes. Without both passed
+  on your firmware there is no grid charge and no sale. Where a sale may run (single phase, *Selling First*, your own
+  table on), a *sale* step follows: one small sale slot (about 1 kW, under the fuse) must sell about that much and
+  stop when only yesterday is left in the weekdays; it is tried without the programme's sell flag, then with it, and
+  SpotNav uses the flag only where only that try sold. A sale through the table opens only once this step passed.
+  Then your table is written back. The test takes up to about 30 minutes longer.
 
 What to know before you turn it on:
 
-* **Only with Time of Use off.** With *Time of Use* on (any weekday choice in Solarman, *Use Timer* or *Prog Time Of
-  Use Enabled* in the add-on) the inverter runs its own programmes, and SpotNav only watches. SpotNav never writes
-  Time of Use, the programmes, the work mode, the grid charge settings or the export and peak shaving settings.
-* **Run the hardware test first.** Nothing is written until a hardware test (Settings → Support → Hardware test) has
+* **Reach out first, then run the hardware test.** Deye control is tested one plant at a time: get in touch before
+  you sign up. Nothing is written until a hardware test (Settings → Support → Hardware test) has
   passed once on this inverter and its result was approved with a control code (see
   [Becoming a tester](home-battery.md#becoming-a-tester)); until then control only logs what it would
-  do, and the checklist says so. The test holds, skips the grid charge, covers the house and hands back.
+  do, and the checklist says so.
 * **If Home Assistant stops**, a limit SpotNav set stays: the battery then covers less of the house until Home
-  Assistant is back and hands it back. It never takes more from the grid because of it.
-* **Writes a day:** at most 48, every write counted (putting a limit back too), and only when the plan changes what
-  the battery should do (a write of the value the inverter already holds is skipped). A hand-back always runs; once
-  the 48 are spent, nothing new starts until the next day. Nobody states how often these settings may be written; owners worry about the
-  inverter's flash memory, so SpotNav keeps to half of what it allows other brands' settings.
+  Assistant is back and hands it back. A time-of-use table SpotNav wrote runs until the end of tomorrow at most.
 * **Restore by hand:** set *Battery Max Charging Current* and *Battery Max Discharging Current* back to your values
-  (often the battery's maximum).
+  (often the battery's maximum); if you used the time-of-use part, set your programmes, *Time of Use* weekdays, *Battery
+  Grid Charging Current* and *Export Surplus Power* back in the app (the diagnostics' `deye_tou` holds the values
+  SpotNav found).
 
-Not yet seen on a Deye: how soon a limit acts after the write, and whether every model and firmware takes a single
-current write from Home Assistant (some settings are taken only as a group from the vendor's app). The hardware test
-shows both; please [tell us](supported.md) what it says on yours.
+Not yet seen on a Deye: how soon a limit or a slot acts after the write, whether every model and firmware takes a
+single register write from Home Assistant (some settings are taken only as a group from the vendor's app), whether
+the table survives a power cut, and what the inverter does on a day left out of the weekdays. The hardware test shows
+the first ones; please [tell us](supported.md) what it says on yours.
 
 ## Solis (field-tested)
 
@@ -396,7 +504,9 @@ times the BMS's voltage, an estimate; the size is learnt (the integration's *Bat
 not the bank the BMS reports). SpotNav counts the battery as running itself only in the *Storage Mode* "Self-Use" with
 neither *RC Force Battery Charge* nor *RC Force Battery Discharge* on; with the integration's "essential sensors only"
 option those entities are missing and SpotNav cannot tell (and has nothing to control). A time-of-use period switched
-on beside "Self-Use" is the inverter's own schedule: SpotNav then only watches. The control follows.
+on beside "Self-Use" is the inverter's own schedule: SpotNav then only watches. With *Dispatch Active* on (Remote
+Dispatch, register 44100, read on firmware that has it), another system is steering the inverter: SpotNav starts
+nothing and hands back what it runs. The control follows.
 
 **Use Solis Modbus 4.6.0 or newer.** On firmware that reports the battery's power signed (the S6-EH3P...-H, for one),
 earlier releases give *Battery Power Net* the sign twice, so a discharge reads as a charge (the integration's issue
@@ -510,7 +620,7 @@ and control runs on meanwhile; only if that check fails does the checklist ask f
 
 * A **hold** sets *Max Discharge Power* to 0. The battery stays in its own self-consumption: it still stores a sun
   surplus and covers nothing. This is a limit that is safe if it is left standing. On a Venus A or D with its own
-  solar input, a hold at 100 % may also stop its own panels (evcc issue 36206).
+  solar input, a hold at 100 % may also stop its own panels.
 * A **grid charge** turns *RS485 Control Mode* on, sets *Set Charge Power* (in steps of 50 W, at most 2500 W, and
   never more than the entity itself takes: 1500 W on a Venus A) and then *Force Mode* to charge. The battery keeps a
   force charge until it is told otherwise: there is **no dead-man**, so if Home Assistant stops, the charge goes on
@@ -548,7 +658,7 @@ The test stops at once and hands back if a write does not read back, if the batt
 if a phase comes near the main fuse. If something is left behind (Home Assistant restarted mid-test, say), restore by
 hand: *Force Mode* to standby, *RS485 Control Mode* off, *Max Discharge Power* to your value (often 2500 W, or 800 W in
 Germany), then turn SpotNav's switch off. If the battery's maximum powers read 800 W after the test, toggle them in the
-Marstek app (evcc issue 36110 saw that after its own stop). Send the result: it tells which firmware the control worked
+Marstek app (seen after a stop in one field report). Send the result: it tells which firmware the control worked
 on. The test passes when the hold, the charge and the hand-back passed and nothing failed; only then does SpotNav
 write outside the test.
 
@@ -773,13 +883,13 @@ Assistant stopping (the integration's switches also start off after a restart). 
 runs and only SpotNav is stuck. SpotNav therefore does not count on it: a grid charge's fuse cap is reckoned as for a
 battery that keeps its command (the house at its learned peak, the whole charge on one phase). The hardware test does
 not time it, since no write stops the integration's repeats without also ending the command. Kostal does not state
-whether these registers are kept in flash; the integration and evcc treat them as values that lapse with the timeout.
+whether these registers are kept in flash; the integration and community templates treat them as values that lapse with the timeout.
 
 **The hardware test first.** Nobody has run this on a plant yet, so on a Plenticore SpotNav only shows what it would do
 (as under shadow only, whatever the switch says) until **the site's own hardware test** (Settings → Support → Run
 hardware test) has passed on the inverter ([Becoming a tester](home-battery.md#becoming-a-tester)).
 Press Start: the test waits by itself for a moment with the house using more than the sun gives (between 08 and 21
-for the first pass, with a phone notice and a Stop button while it writes) and runs, in about ten minutes:
+for the first pass, with a phone notice and a Stop button while it writes) and runs, in about fifteen minutes:
 
 1. **Hold:** *Block Discharge* on; the battery must stop covering the house.
 2. **Small grid charge:** about 1 kW under the fuse cap; the battery must charge.
@@ -812,24 +922,36 @@ reference*) and each acting only while its switch is on. A negative limit forces
   does not come shows only as a battery that does not charge, which SpotNav then hands back.
 * **Cover the house:** *Battery charge power limit* at 0 % and *Battery charge power limiting* on: the battery covers
   the house and stores nothing.
-* **Sell:** not yet. It would be a negative charge limit, which nobody has seen on a plant.
+* **Sell:** *Battery charge power limit* below 0, at the rate's share of the rated power (rounded down), with its
+  switch on: a forced discharge at least that fast. *Battery discharge power limit* at the same share, with its
+  switch on, caps it, so the battery puts out the rate and no more: the house is covered first and the rest is
+  exported, within SpotNav's export-side fuse rule. Only once the hardware test's own sale step has passed (no other
+  step writes a negative charge limit), and only in a mode that sells.
 * **Hand back:** both switches off first (the inverter's own settings take over again), then both limits back to the
   values found (a negative one found is put back as 100 %, no limit).
 
-The limits are written before their switches, and when both are on (a grid charge, +p and -p, which add up to 0) a
-change of rate writes the limit that rises first: the integration refuses two limits that are both on and add up to
-less than 0. The rate is a share of the rating the inverter reports;
+The limits are written before their switches, and when both are on (a grid charge or a sale, +p and -p, which add up
+to 0) a change of rate, or a change between a charge and a sale, writes the limit that rises first: the integration
+refuses two limits that are both on and add up to less than 0. Leaving a sale for anything else turns the charge
+limit's switch off first, so the forced discharge ends at once. The rate is a share of the rating the inverter reports;
 while that reads nothing, no grid charge runs. SpotNav never writes the *Battery minimum reserve* or grid charging, and
 it starts only while both limit switches are off: one that is on is someone else's (evcc, a script, an automation).
 Time-of-use schedules in the web UI and the Energy Cost Assistant in Solar.web cannot be seen from Home Assistant, so
 the checklist asks you to accept that SpotNav's limits override them; turn them off.
 
+**A grid operator's export cap.** If your grid operator limits what you may export, the inverter enforces it with
+*Dynamic power reduction* in the web UI, which Home Assistant cannot see. Check in the DNO Editor that Dynamic power
+reduction (and IO control) has a **higher** priority than Modbus control; otherwise a sale's forced discharge might
+not be held to that cap. With Dynamic power reduction above Modbus the inverter keeps the cap, and a sale only
+exports less.
+
 **When Home Assistant stops.** The inverter keeps a limit until it is changed. The integration's option **Revert the
 power and battery limits if Home Assistant stops** (Settings → Devices & services → Fronius → Reconfigure; off by
 default) has the inverter drop the limits about an hour after Home Assistant last sent them; turn it on. It is the
 integration's own timer, renewed by the integration every 15 minutes while Home Assistant runs, not by SpotNav, so it
-does not end a limit while Home Assistant runs and only SpotNav is stuck. SpotNav hands back when it stops or unloads,
-and a grid charge's fuse cap is reckoned as for a battery that keeps its command (the house at its learned peak, the
+does not end a limit while Home Assistant runs and only SpotNav is stuck. A sale left standing that way goes on until
+the battery's minimum reserve (or that hour): it adds no import, but it sells at whatever price the hours bring.
+SpotNav hands back when it stops or unloads, and a grid charge's fuse cap is reckoned as for a battery that keeps its command (the house at its learned peak, the
 whole charge on one phase, since Fronius does not say how a three-phase Gen24 spreads a forced charge). Nobody states
 whether these registers are kept in flash; SpotNav writes them only when something changes.
 
@@ -845,7 +967,12 @@ Stop button while it writes) and runs, in about ten minutes:
    fuse cap; the battery must charge.
 3. **Discharge to the house:** the charge limit at 0 %, the discharge limit's switch off; the battery must cover the
    house.
-4. **Hand back:** both switches off, both limits as found.
+4. **Sell** (1 kW, less if the export side needs it): the charge limit below 0 and the discharge limit at the same
+   share; the battery must discharge at about that power, then the charge limit's switch off. It fails by name if
+   the battery puts out far more than asked (a rating read on another base, or a cap the inverter does not hold). If
+   it cannot be judged (the battery near its floor, no room on the export side), the rest of the test still passes
+   and the sale stays off until a later check shows it.
+5. **Hand back:** both switches off, both limits as found.
 
 There is no step that times the revert option: an hour is longer than any test. The firmware the result is kept
 under is the battery storage's software version as the Fronius device page shows it (a Gen24 itself shows none), so an
@@ -855,3 +982,76 @@ fuse, if a write does not read back or when anything is written by someone else.
 **If something goes wrong, restore by hand:** in Home Assistant turn *Battery charge power limiting* and *Battery
 discharge power limiting* off, set both limits to your values (100 % if you never changed them). Then turn SpotNav's
 switch off.
+
+## Sungrow SH hybrids (mapped, not yet tested on a plant)
+
+For a Sungrow SH hybrid (SH-RS single-phase, SH-RT and SH-T three-phase) read through **mkaiser's Sungrow Modbus YAML
+package** (mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant, the 2026 release), over the inverter's LAN port or a
+WiNet-S. The `sungrow` HACS integration (iSolarCloud or its local mode) is read for the meter and the battery's power
+only; SpotNav controls nothing through it. The package's entities are plain Modbus sensors and template numbers and
+selects with no device, so SpotNav finds them by the package's own unique ids. Do not rename those ids in the YAML.
+
+What SpotNav writes, each read back from the inverter's own register:
+
+* **Hold:** *Battery max discharge power* at 10 W, the least the package takes. The inverter stays in its own
+  self-consumption and covers (next to) nothing; a sun surplus is still stored.
+* **Grid charge:** *Battery forced charge discharge power* at the rate (in steps of 100 W, never above the number's own
+  maximum, your `sungrow_modbus_battery_max_power`), then *EMS mode* "Forced mode", then *Battery forced charge
+  discharge* "Forced charge".
+* **Cover the house:** the inverter's own self-consumption: nothing is written.
+* **Sell:** *Battery forced charge discharge power* at the rate, then *EMS mode* "Forced mode", then *Battery forced
+  charge discharge* "Forced discharge". The battery puts out that power; the house is covered first and the rest is
+  exported, within the inverter's own export limit and SpotNav's export-side fuse rule. Only once the hardware test's
+  own sale step has passed (the house step writes nothing on a Sungrow, so it shows nothing of the sale), and only in
+  a mode that sells.
+* **Hand back:** *Battery forced charge discharge* "Stop (default)" first, while the inverter is still in Forced mode
+  (a Stop written in self-consumption is ignored by the inverter), then *EMS mode* "Self-consumption mode (default)",
+  then the forced power and the max discharge power back to what they were.
+
+**No dead-man.** Sungrow's protocol has a timeout only in its *External EMS* and *VPP* modes (the External EMS
+heartbeat): the inverter falls back to self-consumption when nobody renews it. SpotNav does not use those modes: the
+package has no entity for the heartbeat, and nobody has shown that a forced charge acts in them. In Forced mode the
+inverter keeps a forced charge until it is told otherwise, the battery is full or it reaches its max SoC, also if
+Home Assistant stops, and a forced discharge until the battery reaches its min SoC (that sells at whatever price
+the hours bring, but adds no import, so the fuse is not at risk). SpotNav caps every grid charge for that case and
+counts all of it on one phase: Sungrow does
+not say how a three-phase SH-RT spreads a forced charge, one owner saw one phase carry far more than the others, and
+one saw the inverter's own import limit not hold a forced charge. See
+[the grid charge cap](battery-grid-charging.md#the-grid-charge-cap-and-the-houses-peaks).
+
+**Who else runs the battery.** SpotNav starts only while *EMS mode* reads "Self-consumption mode (default)" and the
+forced command "Stop (default)", on the selects and on the raw registers behind them (a value the selects do not know
+shows there as the default). *Forced mode*, *External EMS*, *VPP* or a forced command that SpotNav did not set marks the
+battery as **run by someone else** (an aggregator's VPP, an outside EMS, a script, the app): SpotNav then only watches
+and writes nothing. If another system takes the battery while SpotNav charges or sells, SpotNav stops, takes its own charge
+command off and leaves the mode to that system. Schedules in iSolarCloud (forced charge windows, time of use) run beside
+self-consumption and cannot be seen from Home Assistant: turn them off before you turn control on.
+
+**Several inverters.** With the package's multi-inverter files (`_inv_1`, `_inv_2`), or the single file beside one,
+SpotNav reads each inverter's battery but controls none: the other inverters would answer what it commands one of them.
+
+**The hardware test first.** Nobody has run this on a plant yet, so on a Sungrow SpotNav only shows what it would do
+until **the site's own hardware test** (Settings → Support → Hardware test) has passed on the battery and its result
+was approved with a control code ([Becoming a tester](home-battery.md#becoming-a-tester)). The firmware the result is
+kept under is *Inverter Firmware Version* (register 13249). Models that do not have it (most SH-RS) show no firmware, and
+the hardware test then waits for one. Press Start: the test waits by itself for a moment with the house using more
+than the sun gives (between 08 and 21, with a phone notice and a Stop button) and runs, in about fifteen minutes:
+
+1. **Hold:** *Battery max discharge power* at 10 W; the battery must stop covering the house.
+2. **Small grid charge** (at most 2 kW, less if the fuse needs it): the forced power, Forced mode, Forced charge; the
+   battery must charge at about that power. The test fails this step by name if the inverter turns *EMS mode* or the
+   forced command back by itself, or if the battery charges far above the power asked for (some models read the
+   forced power as a percentage of the battery converter's rating).
+3. **Cover the house:** Stop, self-consumption and the max discharge power back; the battery must cover the house.
+4. **Sell** (1 kW, less if the export side needs it): the forced power, Forced mode, Forced discharge; the battery
+   must discharge at about that power, then Stop and self-consumption again. It fails by name like the charge step
+   (Forced mode or the command turned back, or far more than asked). If it cannot be judged (the battery near its
+   floor, no room on the export side), the rest of the test still passes and the sale stays off until a later check
+   shows it.
+5. **Hand back:** everything as it was before the test.
+
+It aborts and hands back near the fuse, if a write does not read back, or when anything is written by someone else.
+
+**If something goes wrong, restore by hand:** in Home Assistant set *Battery forced charge discharge* to "Stop
+(default)", then *EMS mode* to "Self-consumption mode (default)", and *Battery max discharge power* to your value (often
+the battery's full power). Then turn SpotNav's switch off.

@@ -13,7 +13,7 @@ the battery's energy and the SoC at the start and end of each) show it.
 * **Rated power.** The highest power two consecutive fully measured quarter hours both held, charging and
   discharging apart, or a single fully measured quarter hour held where its SoC bears it out: with the size known,
   the SoC moved the same way at least `SOC_AGREE_SHARE` and at most `1 / SOC_AGREE_SHARE` of what its energy
-  makes of that size (a meter that jumps moves no SoC). A plan that charges in single cheap quarter hours (Predbat on
+  makes of that size (a meter that jumps moves no SoC). A plan that charges in single cheap quarter hours (seen on
   a SolaX) never holds its full power twice in a row. It is a floor: the battery may well manage more than it was
   ever asked for, and the plant's own limit shows in it. It only ever rises, and never stands above a limit the
   inverter or the plant states (`with_learned`).

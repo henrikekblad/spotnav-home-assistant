@@ -109,7 +109,7 @@ class PlanProof:
         if not self.firmware_known() or not gate.deadline_passed(self._key_since(), now):
             return False
         report = self.report()
-        return gate.needs_run(report, self._supported_modes()) or self._per_phase_due(report)
+        return gate.needs_run(report, self._routine_modes()) or self._per_phase_due(report)
 
     def _plan_aside(self, now: datetime, options: gate.Options) -> bool:
         """Whether the plan stands aside at this look for a check past its deadline (see the module). It begins to

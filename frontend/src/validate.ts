@@ -504,6 +504,20 @@ export interface DemandBlock {
   power_level?: PowerLevel | null;
   /** What the site counted of it, `null` without a level or where it cannot measure. */
   level_count?: LevelCount | null;
+  /** What the plans do with the demand charge; `undefined` from a backend before it, `null` where nothing is measured. */
+  plans?: DemandPlans | null;
+}
+
+/** The `grid_tariff.demand.plans` block: whether the plans keep the month's peaks low, and under what per part. */
+export interface DemandPlans {
+  /** `acting`, or `shadow`: the figures are shown only. */
+  state: "acting" | "shadow";
+  /** Why only shown: `no_ceiling`, `top_one`, `new_price`, `learning`; `null` while acting. */
+  reason: string | null;
+  /** When the plans start keeping the peaks low at the earliest, `null` without a priced part. */
+  acts_from: string | null;
+  /** Aligned with `components`: the level each part's counted hours are kept under this month. */
+  keep_under_kw: (number | null)[];
 }
 
 /** The dashboard's `grid_tariff` block. */
@@ -740,6 +754,10 @@ export interface Soc {
   vehicle_id: string | null;
   vehicles: Array<{ id: string; name: string }>;
   vehicle_max_percent: number | null;
+  /** The limit the stored target is planned to: the car's own, or the target SpotNav raises it to. */
+  target_max_percent: number | null;
+  /** The highest SpotNav raises the car's own limit to for a target above it; `null` when it raises nothing. */
+  raise_max_percent: number | null;
   /** The wall energy the battery still has room for (to the car's own limit, else 100 %), when known. */
   room_kwh: number | null;
   efficiency: number;
@@ -1689,8 +1707,10 @@ export const STATUS_CODE_TABLE = {
   planning_error: ["blocking", { reason: "textOrNull" }],
   paused: ["normal", { until: "instantOrNull", choice: "choiceOrNull", action: "textOrNull", ends: "textOrNull" }],
   stop_unplug_unseen: ["normal", {}],
+  stop_rests: ["normal", {}],
   charging_now: ["normal", { until: "instantOrNull" }],
   topping_off: ["normal", { until: "instant" }],
+  left_on_full: ["normal", {}],
   charging_after_departure: [
     "normal",
     { target: "numberOrNull", level: "numberOrNull", until: "instant", kwh: "numberOrNull", requested_kwh: "numberOrNull" },
@@ -1723,6 +1743,8 @@ export const STATUS_CODE_TABLE = {
   solar_no_reading_stopped: ["normal", {}],
   solar_no_reading_waiting: ["normal", {}],
   solar_waiting_for_sun: ["normal", {}],
+  solar_own_regulation: ["normal", {}],
+  solar_own_regulation_refused: ["notice", {}],
   solar_vehicle_full: ["normal", {}],
   solar_no_car: ["normal", {}],
   solar_no_car_surplus: ["normal", { surplus_kw: "numberOrNull" }],
@@ -1806,6 +1828,7 @@ export const STATUS_CODE_TABLE = {
   ],
   load_balancing_limited: ["notice", { limit_a: "numberOrNull", phase: "textOrNull", cause: "textOrNull" }],
   load_balancing_unavailable: ["notice", {}],
+  fuse_exceeded_lb_off: ["notice", { phase: "text", peak_a: "number", fuse_a: "number" }],
   held_by_charger: ["notice", {}],
   car_start_made: ["normal", {}],
   car_refuses: ["notice", { soc_percent: "numberOrNull", target: "numberOrNull", since: "instantOrNull" }],
@@ -2340,6 +2363,11 @@ export function decodeDemand(raw: unknown): DemandBlock {
   if (level) {
     keys.push("power_level", "level_count");
   }
+  // What the plans do with it: absent from a backend before it.
+  const plans = "plans" in value;
+  if (plans) {
+    keys.push("plans");
+  }
   exactKeys(value, keys);
   const components = arrayValue(value, "components").map(decodeDemandComponent);
   if (components.length > MAX_DEMAND_COMPONENTS) {
@@ -2371,7 +2399,26 @@ export function decodeDemand(raw: unknown): DemandBlock {
           level_count: value.level_count === null ? null : levelCount(value.level_count),
         }
       : {}),
+    ...(plans ? { plans: value.plans === null ? null : decodeDemandPlans(value.plans) } : {}),
   };
+}
+
+function decodeDemandPlans(raw: unknown): DemandPlans {
+  const item = record(raw);
+  exactKeys(item, ["state", "reason", "acts_from", "keep_under_kw"]);
+  const state = text(item, "state");
+  if (state !== "acting" && state !== "shadow") {
+    return bad();
+  }
+  const keep = arrayValue(item, "keep_under_kw").map((entry) => {
+    if (entry === null) {
+      return null;
+    }
+    return typeof entry === "number" && Number.isFinite(entry) && entry >= 0 ? entry : bad();
+  });
+  // Aligned with the components as the backend read them; a write in between may have changed them, so a row
+  // without a figure shows none rather than the whole block refused.
+  return { state, reason: textOrNull(item, "reason"), acts_from: textOrNull(item, "acts_from"), keep_under_kw: keep };
 }
 
 /**
@@ -2793,7 +2840,7 @@ function socOrNull(root: Record<string, unknown>): Soc | null {
     return null;
   }
   const source = record(root.soc);
-  exactKeys(source, [
+  const required = [
     "value",
     "age_s",
     "source",
@@ -2808,7 +2855,13 @@ function socOrNull(root: Record<string, unknown>): Soc | null {
     "room_kwh",
     "efficiency",
     "missing",
-  ]);
+  ];
+  // The limit raised for a target above it (`target_max_percent`, `raise_max_percent`) may be absent: the car's own
+  // limit, and no raise.
+  presentKeys(source, required);
+  if (hasUnknownKeys(source, [...required, "target_max_percent", "raise_max_percent"])) {
+    bad();
+  }
   const missing = arrayValue(source, "missing").map((entry) =>
     (SOC_MISSING as readonly unknown[]).includes(entry) ? (entry as "soc" | "capacity" | "vehicle") : bad(),
   );
@@ -2831,6 +2884,12 @@ function socOrNull(root: Record<string, unknown>): Soc | null {
       return { id: text(item, "id"), name: text(item, "name") };
     }),
     vehicle_max_percent: boundedOrNull(source, "vehicle_max_percent", 0, 100),
+    target_max_percent:
+      source["target_max_percent"] === undefined
+        ? boundedOrNull(source, "vehicle_max_percent", 0, 100)
+        : boundedOrNull(source, "target_max_percent", 0, 100),
+    raise_max_percent:
+      source["raise_max_percent"] === undefined ? null : boundedOrNull(source, "raise_max_percent", 0, 100),
     room_kwh: boundedOrNull(source, "room_kwh", 0, Number.POSITIVE_INFINITY),
     efficiency: boundedOrNull(source, "efficiency", 0, 1, true) ?? bad(),
     missing,

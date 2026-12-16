@@ -93,7 +93,7 @@ from ..setup_checklist import (
     serialize_setup,
     with_site_rows,
 )
-from ..planning.auto_controller import AutoSnapshot, fiscal_choice_for
+from ..planning.auto_controller import AutoPlannerController, AutoSnapshot, fiscal_choice_for
 from ..pricing.price_source import effective_settings, wire_revision
 from ..planning.auto_settings import (
     AutoSettings,
@@ -105,9 +105,9 @@ from ..planning.auto_settings import (
     PauseIntent,
     STRATEGY_CHEAPEST,
 )
-from ..execution.hybrid_execution import charge_power_limits
+from ..execution.hybrid_execution import charge_power_limits, hybrid_inputs, HybridInputs
 from ..planning.hybrid_forecast import async_forecast_capable_domains, async_read_forecast_wh
-from ..planning.hybrid_plan import HybridConfig, forecast_credit
+from ..planning.hybrid_plan import CONFIDENCE_RAW, HybridConfig, forecast_credit
 from ..planning.learned_energy import efficiency_for, learned_capacity_kwh, NOTHING_LEARNED, target_need
 from ..planning.grid_voltage import voltage_between_phases_v
 from ..planning.phases import charging_phases, ChargingPhases, onboard_suggestion
@@ -119,6 +119,7 @@ from ..planning.status_compose import (
     compose_status,
     HybridFacts,
     ImportTargetFacts,
+    FuseExceededFacts,
     LoadBalancingFacts,
     OwnModeFacts,
     PlanningFacts,
@@ -164,6 +165,7 @@ from ..vehicles.soc_estimate import battery_room_kwh, CHARGE_EFFICIENCY
 from ..vehicles.identification_sources import sources_block
 from ..vehicles.level_problem import unreadable_facts
 from ..vehicles.vehicle_charge_limit import charge_limit_range
+from ..vehicles.vehicle_limit_raise import ceiling_for
 from ..vehicles.vehicle_discovery import discover_vehicles, one_vehicle_scan, resolve_target_vehicle
 from ..vehicles.vehicle_wake import wake_supported
 from .charge_bar import charge_bar, ProgressFacts
@@ -322,11 +324,16 @@ class CapturedLive:
     reports_plug_in: bool = True
     #: Under a person's Stop nothing can see the unplug (`ChargingController.stop_unplug_unseen`).
     stop_unplug_unseen: bool = False
+    #: The charger rests in its own solar mode in place of a stop (`ChargingController.resting`).
+    resting: bool = False
     #: A Start is in effect for a plan that charges to the car's own limit: the car ends it.
     charging_to_vehicle_limit: bool = False
     #: While the car finishes a charge to its own limit past the plan's last window, that top-off's
     #: deadline (`ChargingController.top_off_until`).
     top_off_until: datetime | None = None
+    #: The charger is left on after a charge to the car's own limit that the car ended by itself
+    #: (`ChargingController.left_on`, `execution/left_on.py`).
+    left_on: bool = False
     #: The car's minimum charge level while its own charge runs (`min_soc_floor.py`), else `None`.
     min_soc_percent: float | None = None
     #: The car ended the plan's charge short of the target and the plan waits for its level
@@ -426,6 +433,8 @@ class CapturedSite:
     #: The charge does not fit under the ceiling by its departure, with the person's choices (`site/does_not_fit.py`),
     #: else `None`.
     does_not_fit: dict[str, Any] | None = None
+    #: The main fuse exceeded for a while with load balancing off (`site/fuse_exceeded.py`), else `None`.
+    fuse_exceeded: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -446,6 +455,12 @@ class CapturedSoc:
     vehicle_id: str | None = None
     vehicle_choices: tuple[tuple[str, str], ...] = ()
     vehicle_max_percent: float | None = None
+    #: The limit the target is planned to: the car's own, or the target while the charger can still raise the car's
+    #: limit to it in this plug-in (`ChargingController.limit_raise_max`).
+    target_max_percent: float | None = None
+    #: The highest SpotNav raises this car's limit to for a target above it (the top of the range it can be written
+    #: to), `None` when it cannot write it: what the card's line where the target is set says.
+    raise_max_percent: float | None = None
     #: The wall energy the battery has room for, to the car's own limit (else 100 %).
     room_kwh: float | None = None
     #: The efficiency the card works a target out with: the car's learned one once trusted
@@ -805,6 +820,16 @@ def target_soc_capable(hass: HomeAssistant, entry_id: str) -> bool:
     return preview is not None and learned_capacity_kwh(preview.learned_energy(vehicle_id, None), None) is not None
 
 
+def calendar_target_percent(preview: AutoPlannerController | None) -> float | None:
+    """The level the departure calendar's event gives the plan (`AutoPlannerController._calendar_overlay`), or
+    `None` when the plan charges to the stored target: no event ahead, none with a level, or a charger planning an
+    amount. The stored target stays the person's; this is the one the plan and the card count on."""
+    status = None if preview is None else preview.calendar_status()
+    if status is None or status.get("state") != "used" or status.get("target_used") != "percent":
+        return None
+    return finite_number(status.get("target_percent"))
+
+
 def capture_soc(
     hass: HomeAssistant, entry_id: str, settings: AutoSettings | None
 ) -> CapturedSoc | None:
@@ -818,12 +843,17 @@ def capture_soc(
     if not reader.has_source(vehicle_id) and not choose:
         return None
     max_percent = reader.vehicle_max_percent(vehicle_id)
+    span = charge_limit_range(hass, vehicle_id) if vehicle_id else None
+    raise_max = None if span is None else span["max"]
     reading = reader.read(vehicle_id)
     capacity = reader.capacity_kwh(vehicle_id)
-    target = settings.target.target_percent
+    preview = preview_for(hass, entry_id)
+    # The plan's target: an event's in the departure calendar while it is ahead, else the stored one.
+    calendar_target = calendar_target_percent(preview) if settings.departure_enabled else None
+    target = settings.target.target_percent if calendar_target is None else calendar_target
+    target_max = ceiling_for(max_percent, target, None if data is None else data.controller.limit_raise_max(vehicle_id))
     value = None if reading is None else reading.soc_percent
     # The planner's own learned figure for this car (`learned_energy.target_need`): the need here is the plan's.
-    preview = preview_for(hass, entry_id)
     learned = NOTHING_LEARNED if preview is None else preview.learned_energy(vehicle_id, capacity)
     # Nobody states a battery size: the one learned from charging stands in, as it does for the plan.
     capacity = capacity if capacity is not None else learned_capacity_kwh(learned, None)
@@ -834,7 +864,7 @@ def capture_soc(
             soc_percent=value,
             capacity_kwh=capacity,
             target_percent=target,
-            vehicle_max_percent=max_percent,
+            vehicle_max_percent=target_max,
         )
     return CapturedSoc(
         value=value,
@@ -848,6 +878,8 @@ def capture_soc(
         vehicle_id=vehicle_id,
         vehicle_choices=tuple((c.id, c.name) for c in candidates) if len(candidates) > 1 else (),
         vehicle_max_percent=max_percent,
+        target_max_percent=target_max,
+        raise_max_percent=raise_max,
         room_kwh=battery_room_kwh(soc_percent=value, capacity_kwh=capacity, vehicle_max_percent=max_percent),
         efficiency=efficiency_for(learned, capacity),
     )
@@ -1191,6 +1223,7 @@ def capture_site(
         current_settable=bool(getattr(controller_for(hass, charger_entry_id), "is_commandable", True)),
         import_target=controller.import_target_status(charger_entry_id),
         does_not_fit=_does_not_fit(controller, charger_entry_id),
+        fuse_exceeded=controller.fuse_exceeded.snapshot(),
     )
 
 
@@ -1255,19 +1288,19 @@ def capture_dashboard(
     entry: ConfigEntry,
     *,
     forecast_domains: frozenset[str] = frozenset(),
-    solar_forecast_wh: Mapping[datetime, float] | None = None,
+    solar_inputs: HybridInputs | None = None,
 ) -> CapturedDashboard:
     """Read this charger's whole state once.
 
     Everything a response can carry is read here: the settings record, the preview snapshot, the
     catalogue snapshot, the held documents, the controller's and execution boundary's facts and the
-    site summary. `forecast_domains` is passed straight to `capture_site`; `solar_forecast_wh` is the site's
-    forecast (`async_solar_forecast_wh`), read first because this capture is synchronous. Being synchronous, it
-    scans the registries for vehicles once, for every part that asks (`one_vehicle_scan`).
+    site summary. `forecast_domains` is passed straight to `capture_site`; `solar_inputs` is the site's
+    forecast as a plan counts on it (`async_solar_inputs`), read first because this capture is synchronous. Being
+    synchronous, it scans the registries for vehicles once, for every part that asks (`one_vehicle_scan`).
     """
     with one_vehicle_scan():
         return _capture_dashboard(
-            hass, entry, forecast_domains=forecast_domains, solar_forecast_wh=solar_forecast_wh
+            hass, entry, forecast_domains=forecast_domains, solar_inputs=solar_inputs
         )
 
 
@@ -1276,7 +1309,7 @@ def _capture_dashboard(
     entry: ConfigEntry,
     *,
     forecast_domains: frozenset[str],
-    solar_forecast_wh: Mapping[datetime, float] | None,
+    solar_inputs: HybridInputs | None,
 ) -> CapturedDashboard:
     entry_id = entry.entry_id
     store: AutoSettingsStore | None = domain_data(hass).auto_store
@@ -1357,8 +1390,10 @@ def _capture_dashboard(
             hold_overridden=bool(controller is not None and controller.hold_overridden),
             reports_plug_in=bool(controller is not None and controller.reports_plug_in),
             stop_unplug_unseen=bool(controller is not None and controller.stop_unplug_unseen),
+            resting=bool(controller is not None and controller.resting),
             charging_to_vehicle_limit=bool(controller is not None and controller.charging_to_vehicle_limit),
             top_off_until=None if controller is None else controller.top_off_until,
+            left_on=bool(controller is not None and controller.left_on),
             min_soc_percent=_min_soc_percent(hass, entry_id),
             car_ended_wait=None if controller is None else controller.car_ended_wait,
             car_ended_done=None if controller is None else controller.car_ended_done,
@@ -1441,12 +1476,17 @@ def _capture_dashboard(
         ),
         solar_forecast=(
             None
-            if solar_forecast_wh is None or settings is None or strategy_of(settings) != STRATEGY_SOLAR
+            if solar_inputs is None
+            or solar_inputs.sun_wh is None
+            or settings is None
+            or strategy_of(settings) != STRATEGY_SOLAR
             else solar_forecast_window(
-                solar_forecast_wh,
+                solar_inputs.sun_wh,
                 now=now,
                 tz=None if area_entry is None else area_entry.tz,
-                limits=charge_power_limits(hass, entry_id, settings),
+                limits=charge_power_limits(hass, entry_id, settings, sun=True),
+                house_w=solar_inputs.house_w,
+                confidence=solar_inputs.confidence,
             )
         ),
     )
@@ -1474,11 +1514,14 @@ def solar_forecast_window(
     now: datetime,
     tz: str | None,
     limits: tuple[float, float],
+    house_w: Mapping[datetime, float] | None = None,
+    confidence: float = CONFIDENCE_RAW,
 ) -> tuple[float, datetime, datetime] | None:
     """The sun the forecast promises the car for the rest of today, else for tomorrow: kWh and the hours it falls in.
 
-    Reckoned as hybrid reckons it (`hybrid_plan.forecast_credit`, the same house baseline, start power and trust),
-    so the solar strategy's figure and hybrid's agree. Days are the market's (`tz`), else Home Assistant's.
+    Reckoned as hybrid reckons it (`hybrid_plan.forecast_credit`, the same house, start power and trust: `house_w`
+    and `confidence` are the site's, `hybrid_execution.hybrid_inputs`), so the solar strategy's figure and hybrid's
+    agree. Days are the market's (`tz`), else Home Assistant's.
     """
     max_charge_kw, solar_start_w = limits
     if max_charge_kw <= 0:
@@ -1488,17 +1531,21 @@ def solar_forecast_window(
     local = now.astimezone(zone)
     midnight = datetime.combine(local.date() + timedelta(days=1), datetime.min.time(), tzinfo=zone)
     after = datetime.combine(local.date() + timedelta(days=2), datetime.min.time(), tzinfo=zone)
-    config = HybridConfig(solar_start_w=solar_start_w)
+    config = HybridConfig(solar_start_w=solar_start_w, confidence=confidence)
     for start, end in ((now, midnight), (midnight, after)):
-        credit = forecast_credit(forecast_wh, now=start, departure=end, config=config, max_charge_kw=max_charge_kw)
+        credit = forecast_credit(
+            forecast_wh, now=start, departure=end, config=config, max_charge_kw=max_charge_kw, house_w=house_w
+        )
         kwh = credit.kwh * config.confidence
         if kwh >= SOLAR_FORECAST_MIN_KWH and credit.first_creditable_start and credit.last_creditable_end:
             return kwh, credit.first_creditable_start, credit.last_creditable_end
     return None
 
 
-async def async_solar_forecast_wh(hass: HomeAssistant, entry: ConfigEntry) -> Mapping[datetime, float] | None:
-    """The site's hourly forecast for a charger on the solar strategy, or `None` (another strategy, no source)."""
+async def async_solar_inputs(hass: HomeAssistant, entry: ConfigEntry) -> HybridInputs | None:
+    """The site's hourly forecast for a charger on the solar strategy, as a plan counts on it (the sun corrected once
+    learnt, the house's learnt load, the trust: `hybrid_execution.hybrid_inputs`), or `None` (another strategy, no
+    source)."""
     store = domain_data(hass).auto_store
     settings = None if store is None else store.settings(entry.entry_id)
     if settings is None or strategy_of(settings) != STRATEGY_SOLAR:
@@ -1507,7 +1554,9 @@ async def async_solar_forecast_wh(hass: HomeAssistant, entry: ConfigEntry) -> Ma
     entries = list((None if site is None else site.data.get(CONF_SOLAR_FORECAST_ENTRIES)) or [])
     if not entries:
         return None
-    return (await async_read_forecast_wh(hass, entries)).wh_hours
+    forecast_wh = (await async_read_forecast_wh(hass, entries)).wh_hours
+    controller = None if site is None else site_controller_for(hass, site.entry_id)
+    return hybrid_inputs(controller, forecast_wh, dt_util.utcnow())
 
 
 def _plan_notice(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
@@ -2666,11 +2715,15 @@ def serialize_soc(soc: CapturedSoc | None) -> dict[str, Any] | None:
     `need_kwh` the wall energy the target needs; every field is `null` when unknown.
 
     For the card's slider it also states the backend's formula (`soc_estimate.target_need_kwh`):
-    `(min(target, floor(vehicle_max_percent)) - value) x capacity_kwh / efficiency`, zero at or below
+    `(min(target, floor(target_max_percent)) - value) x capacity_kwh / efficiency`, zero at or below
     `value`. `efficiency` is `soc_estimate.CHARGE_EFFICIENCY`, or, once the car's wall kWh per percent is learned
     and trusted, the efficiency that gives it with `capacity_kwh` (`learned_energy.efficiency_for`), so the
     formula is the planner's need; `vehicle_max_percent` is the vehicle's
-    own charge limit; `vehicles` lists every candidate `{id, name}` when more than one exists.
+    own charge limit. `raise_max_percent` is the highest SpotNav raises that limit to for a target above it
+    (`vehicles/vehicle_limit_raise.py`), `null` when it cannot write it; `target_max_percent` is the limit the stored
+    target is planned to: the car's own, or the target up to `raise_max_percent` while the charger can still raise
+    it in this plug-in (the car at it, its raise not made yet). The card works a draft target out with
+    `raise_max_percent`, as the plan for the car's next plug-in would. `vehicles` lists every candidate `{id, name}` when more than one exists.
     `room_kwh` is the wall energy the battery still has room for, the same formula with the target at
     100 (`soc_estimate.battery_room_kwh`): what a manual amount is capped at, and the kWh slider's top.
     """
@@ -2689,6 +2742,8 @@ def serialize_soc(soc: CapturedSoc | None) -> dict[str, Any] | None:
         "vehicle_name": _text(soc.vehicle_name),
         "vehicle_id": _text(soc.vehicle_id),
         "vehicle_max_percent": finite_number(soc.vehicle_max_percent),
+        "target_max_percent": finite_number(soc.target_max_percent),
+        "raise_max_percent": finite_number(soc.raise_max_percent),
         "room_kwh": None if finite_number(soc.room_kwh) is None else round(soc.room_kwh, 2),
         "efficiency": soc.efficiency,
         "vehicles": [{"id": vid, "name": name} for vid, name in soc.vehicle_choices],
@@ -2716,7 +2771,8 @@ def serialize_vehicle(vehicle: CapturedVehicle) -> dict[str, Any]:
     `stored` (a person's answer) or `null` (missing). `min_percent` is the car's minimum charge level, `null` when
     off. `charge_limit_range` is `{"min", "max", "step"}`, the percents the car's own limit can be written to, `null`
     when there is none to write or its range is unknown. `wake_for_reading` is whether SpotNav wakes the car for a
-    reading at a charge's end, `null` when its integration offers no wake (the setting is not offered).
+    reading at a charge's end, or reads it afresh at a plug-in, `null` when its integration offers neither (the
+    setting is not offered).
     `learned_capacity_kwh` is the battery size learned from charging while nobody states one (a hint for the
     battery size setting, never stored), else `null`.
     """
@@ -2926,10 +2982,12 @@ def status_facts(capture: CapturedDashboard) -> StatusFacts:
         car_start_since=None if capture.live.car_start is None else capture.live.car_start.get("since"),
         reports_plug_in=capture.live.reports_plug_in,
         stop_unplug_unseen=capture.live.stop_unplug_unseen,
+        resting=capture.live.resting,
         vehicle_limit_percent=(
             _charge_ceiling(capture.soc) if capture.live.charging_to_vehicle_limit else None
         ),
         top_off_until=None if capture.live.top_off_until is None else _utc(capture.live.top_off_until),
+        left_on=capture.live.left_on,
         min_soc_percent=capture.live.min_soc_percent,
         guest_kwh=(
             settings.requested_kwh if settings is not None and capture.guest is not None and capture.guest["active"] else None
@@ -2985,7 +3043,18 @@ def status_facts(capture: CapturedDashboard) -> StatusFacts:
             current_settable=site.current_settable,
         ),
         import_target=None if site is None else _import_target_facts(site.import_target),
+        fuse_exceeded=None if site is None else _fuse_exceeded_facts(site.fuse_exceeded),
     )
+
+
+def _fuse_exceeded_facts(notice: Mapping[str, Any] | None) -> FuseExceededFacts | None:
+    """The site's main fuse notice for the status (`site/fuse_exceeded.py`)."""
+    if notice is None:
+        return None
+    peak_a, fuse_a = finite_number(notice.get("peak_a")), finite_number(notice.get("fuse_a"))
+    if peak_a is None or fuse_a is None:
+        return None
+    return FuseExceededFacts(phase=str(notice.get("phase")), peak_a=peak_a, fuse_a=fuse_a)
 
 
 def _import_target_facts(status: Any) -> ImportTargetFacts | None:
@@ -3107,7 +3176,7 @@ async def websocket_get_dashboard(
         hass,
         resolved,  # type: ignore[arg-type]
         forecast_domains=await async_forecast_capable_domains(hass),
-        solar_forecast_wh=await async_solar_forecast_wh(hass, resolved),  # type: ignore[arg-type]
+        solar_inputs=await async_solar_inputs(hass, resolved),  # type: ignore[arg-type]
     )
     # Start, Stop, Pause and Resume are any signed-in user's; the settings and the site an administrator's.
     connection.send_result(
@@ -3132,7 +3201,7 @@ async def async_webhook_dashboard(
         hass,
         entry,
         forecast_domains=await async_forecast_capable_domains(hass),
-        solar_forecast_wh=await async_solar_forecast_wh(hass, entry),
+        solar_inputs=await async_solar_inputs(hass, entry),
     )
     body = serialize_dashboard(capture, can_act=True, active_control_writable=False)
     # Additive, webhook only and only where it is offered: the card reads it from its entity configuration.

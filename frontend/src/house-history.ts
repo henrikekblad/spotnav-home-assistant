@@ -787,21 +787,23 @@ function perfectSection(input: HouseHistoryInput, answer: HouseHistory): HTMLEle
   const ownName = realName(input, answer);
   // A day's share swings with what the next day's prices make of the energy left at midnight: the week up to it first.
   const recent = answer.period === "day" ? reviewed.perfect_recent : null;
-  const withRecent = recent !== null && hasPerfect(recent) && !onlyPartial(recent) && recent.days > perfect.days;
+  const withRecent = recent !== null && hasPerfect(recent) && !onlyPartial(recent) && recent.days > 1 && recent.days !== perfect.days;
   const block = section(
     doc,
-    translate(language, withRecent ? "perfect.headingDay" : "perfect.headingPeriod"),
+    translate(language, answer.period === "day" ? "perfect.headingDay" : "perfect.headingPeriod"),
     "perfect",
   );
-  if (withRecent) {
-    block.append(recentPerfect(doc, language, recent, ownName, reviewed.mode, answer.money));
+  // A period keeps its bars; a day's shares are in the table's column.
+  if (answer.period !== "day") {
+    block.append(perfectRows(doc, language, perfect, ownName, reviewed.mode, answer.money));
   }
-  // No headline: the rows below give every way's share, and repeating two of them above was noise.
-  block.append(perfectRows(doc, language, perfect, ownName, reviewed.mode, answer.money));
-  // The figures first, then every word about them together.
-  const table = perfectTable(doc, language, perfect, answer.money, ownName);
+  // The day's table first, with each way's share in a column; then its notes, then the last days' bars.
+  const table = perfectTable(doc, language, perfect, answer.money, ownName, reviewed.mode, answer.period === "day");
   if (table !== null) {
     block.append(table);
+  }
+  if (withRecent) {
+    block.append(note(doc, translate(language, "perfect.recentNote"), "perfect-recent-note"));
   }
   block.append(...perfectNotes(doc, language, perfect, ownName, answer.period === "day"));
   if (table !== null) {
@@ -829,6 +831,9 @@ function perfectSection(input: HouseHistoryInput, answer: HouseHistory): HTMLEle
   if (temperature !== null) {
     block.append(temperature);
   }
+  if (withRecent) {
+    block.append(recentPerfect(doc, language, recent, ownName, reviewed.mode, answer.money));
+  }
   return block;
 }
 
@@ -848,7 +853,6 @@ function recentPerfect(
   heading.dataset["line"] = "perfect-recent-heading";
   part.append(heading, perfectRows(doc, language, recent, ownName, mode, money_));
   part.append(...perfectNotes(doc, language, recent, ownName, false).filter((line) => line.dataset["line"] !== "perfect-explain"));
-  part.append(note(doc, translate(language, "perfect.recentNote"), "perfect-recent-note"));
   return part;
 }
 

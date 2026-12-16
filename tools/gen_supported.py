@@ -128,8 +128,8 @@ HARDWARE_NOTES: dict[tuple[str, str], str] = {
     "integration's statement, not yet confirmed on a unit.",
     ("battery", "emaldo"): "Read from Emaldo's cloud (the integration polls a relay every few seconds). Which way "
     "the power counts is the integration's statement, not yet confirmed on a unit.",
-    ("battery", "mqtt/emaldo"): "emaldo-local is a community driver on the unit itself, in place of Emaldo's software or "
-    "beside it; its author calls it untested, and which way the power counts is not yet confirmed on a unit.",
+    ("battery", "mqtt/emaldo"): "Local control for Emaldo (formerly emaldo-local) is community firmware on the unit "
+    "itself, in place of Emaldo's software or beside it; which way the power counts is not yet confirmed on a unit.",
     ("meter", "edl21"): "Home Assistant writes each telegram that differs from the last, which on some meters is "
     "several times a second. Some readers time out with no meter data since Home Assistant 2026.10.4.",
 }
@@ -434,9 +434,10 @@ def policy_sentences(policy: cp.WritePolicy) -> list[str]:
 
 def charger_notes(profile: cp.PlatformProfile) -> str:
     lines = [profile.note] if profile.note else policy_sentences(profile.policy)
-    if profile.own_modes:
-        labels = join_words(sorted({rule.label for rule in profile.own_modes}))
-        lines.append(f"Turn off its own {labels}: two controllers on one charger fight each other.")
+    # A rule that counts only on the charger's own solar regulation is in the profile's note, with its condition.
+    own_modes = sorted({rule.label for rule in profile.own_modes if not rule.only_on_own_solar})
+    if own_modes:
+        lines.append(f"Turn off its own {join_words(own_modes)}: two controllers on one charger fight each other.")
     if profile.phase_switching:
         lines.append(f"Phase switching for solar through {profile.phase_switching}.")
         tested = PHASE_SWITCHING_TESTED_ON.get(profile.platform)
@@ -859,10 +860,15 @@ OVERVIEW: tuple[Overview, ...] = (
         "integration)",
         keys=("sungrow", "modbus"),
         adapter="sungrow",
-        control="Not mapped: read only. Forced charge and discharge exist locally",
+        control="Mapped, never run on a device: a hardware test and a control code first",
         note="Battery level, size and mode are read through the Modbus package only, not through the `sungrow` "
         "integration; its level may be the level inside the SoC limits you set, which is not yet confirmed. "
-        "iSolarCloud entries update only every 5 minutes.",
+        "iSolarCloud entries update only every 5 minutes. Control needs the Modbus package: a hold sets the maximum "
+        "discharge power to its 10 W minimum, a grid charge is Forced mode with a forced charge, which the inverter "
+        "keeps if Home Assistant stops (no dead-man), so SpotNav caps it as all on one phase. A sale is Forced "
+        "discharge, opened only by its own hardware-test step. Not controlled with "
+        "several inverters, nor while EMS mode is Forced, External EMS or VPP (an aggregator's). Nothing is written "
+        "until a hardware test has passed on the inverter's firmware.",
     ),
     Overview(
         "GoodWe (ET, EH)",
@@ -882,10 +888,12 @@ OVERVIEW: tuple[Overview, ...] = (
         adapter="fronius",
         note="Control is core's Modbus battery limits (Home Assistant 2026.11 or later, \"Inverter control via "
         "Modbus\" on): the discharge limit at 0 to hold, below 0 to charge from the grid, the charge limit at 0 to "
-        "cover the house; no sale yet. It runs only after the site's own hardware test passed on its firmware. "
+        "cover the house; a sale is the charge limit below 0 with the discharge limit as its cap, opened only by its "
+        "own hardware-test step. It runs only after the site's own hardware test passed on its firmware. "
         "Grid charging and the reserve are never set. A limit stays until changed, or about an hour after Home "
         "Assistant stops with the integration's revert option on, so a grid charge is capped as all on one phase. "
-        "Web-UI schedules and the Energy Cost Assistant cannot be read. The meter updates about once a minute. "
+        "Web-UI schedules, the Energy Cost Assistant and dynamic power reduction cannot be read: with a grid "
+        "operator's export cap, dynamic power reduction must outrank Modbus. The meter updates about once a minute. "
         "The ratings, the floor and the counters are read only where the inverter accepts control over Modbus; the "
         "size is the battery's designed capacity.",
     ),
@@ -927,11 +935,14 @@ OVERVIEW: tuple[Overview, ...] = (
         "cloud integrations",
         keys=("solarman", "mqtt/sunsynk"),
         adapter="deye",
-        note="Control is limits only: a hold sets the battery's max discharging current to 0 A, a discharge for the "
-        "house its max charging current, both handed back as found, at most 48 writes a day, and only while Time "
-        "of Use is off. No grid charge or sale: that would mean rewriting the owner's time-of-use programmes, and "
-        "there is no setpoint and no dead-man. Nothing is written until a hardware test has passed on the plant's "
-        "firmware. Only devices that name Deye or Sunsynk as the maker are read. The size is read only where "
+        note="A hold sets the battery's max discharging current to 0 A, a discharge for the house its max charging "
+        "current, both handed back as found, at most 48 writes a day, and only while Time of Use is off or "
+        "SpotNav's own. Grid charge and sale only through the time-of-use table, only once the hardware test's weekday "
+        "steps passed and only through `solarman`'s register services: SpotNav then owns the whole table, hands it back as found, keeps "
+        "Time of Use on for today and tomorrow only so it lapses by itself, writes at most 64 registers a day, and "
+        "gives up when someone else changes it. LV models only; sale on single phase only, after the hardware test's own "
+        "sale step. Nothing is written until "
+        "a hardware test has passed on the plant's firmware. Only devices that name Deye or Sunsynk as the maker are read. The size is read only where "
         "`solarman` has learnt it, and the ratings and the floor are learnt. The mode is read from the time-of-use "
         "setting: with it on, the inverter runs its own programmes.",
     ),
@@ -956,10 +967,11 @@ OVERVIEW: tuple[Overview, ...] = (
         "`foxess_modbus`, HACS (nathanmarlor/foxess_modbus). The cloud integration (`foxess`) is not read",
         keys=("foxess_modbus",),
         adapter="foxess",
-        note="Control is limits only: a hold sets the battery's max discharge current to 0, a discharge for the house "
-        "its max charge current, both handed back as found. No grid charge or sale yet: the integration's force "
-        "charge falls back to Back-up mode, which charges at full power, when Home Assistant stops. Nothing is "
-        "written until a hardware test has passed on the plant's firmware. Only the three-phase H3 family reports "
+        note="A hold sets the battery's max discharge current to 0, a discharge for the house its max charge current. "
+        "A grid charge is the work mode Back-up with the max charge current at the rate, so it stays capped if Home "
+        "Assistant stops; a sale is the integration's Force Discharge with the max discharge current at the rate, "
+        "opened by its own hardware-test step. Not on the H1 LAN, EVO, Kuara H3 or AIO-H3 (hold and house only). "
+        "Nothing is written until a hardware test has passed on the plant's firmware. Only the three-phase H3 family reports "
         "the grid per phase; H1 and KH need their own grid meter. The size is learnt everywhere, and the ratings too "
         "except on H1 and KH with the two BMS rate sensors enabled. The H3-Pro and H3-Smart report a level per "
         "battery pack, which SpotNav combines.",
@@ -1049,7 +1061,7 @@ OVERVIEW: tuple[Overview, ...] = (
         "`sessy`, HACS (PimDoos/ha-sessy), local over the Sessy dongle's HTTP API",
         keys=("sessy",),
         adapter="sessy",
-        control="Not mapped: read only. A power setpoint and the power strategy exist locally (evcc drives the "
+        control="Not mapped: read only. A power setpoint and the power strategy exist locally (a community template drives the "
         "strategy); no timeout of a setpoint is documented",
         note="Sessy's own Dynamic strategy (its price schedule), Eco charging and Sessy Connect run the battery, and "
         "SpotNav only watches it then: it counts as free only while the strategy is null on the meter. The size and "
@@ -1060,7 +1072,7 @@ OVERVIEW: tuple[Overview, ...] = (
         "`rct_power`, HACS (weltenwort/home-assistant-rct-power-integration), local over RCT's own protocol",
         keys=("rct_power",),
         adapter="rct_power",
-        control="Not mapped: read only. The integration writes nothing; evcc holds the battery through the inverter's "
+        control="Not mapped: read only. The integration writes nothing; a community template holds the battery through the inverter's "
         "SOC target strategy, which the integration does not expose",
         note="No mode is readable, so who runs the battery is not known. The size and the ratings are learnt: the "
         "battery's amp-hour figure is not confirmed to be the whole battery's.",
@@ -1070,7 +1082,7 @@ OVERVIEW: tuple[Overview, ...] = (
         "`varta_storage`, HACS (Vip0r/varta_storage), local Modbus TCP and optionally the unit's web pages",
         keys=("varta_storage",),
         adapter="varta",
-        control="Not mapped: read only. The integration writes nothing; evcc holds and charges through Modbus on newer "
+        control="Not mapped: read only. The integration writes nothing; a community template holds and charges through Modbus on newer "
         "element firmware",
         note="No mode is readable, so who runs the battery is not known. The size and the ratings are learnt: the "
         "installed capacity carries a power unit. The energy counters are read only with the web-page option on.",
@@ -1108,14 +1120,18 @@ OVERVIEW: tuple[Overview, ...] = (
         "integration's energy counters start again every day.",
     ),
     Overview(
-        "Emaldo (emaldo-local)",
-        "emaldo-local, a community driver on the unit (johanneswilm/emaldo-local), local over MQTT discovery; "
-        "untested by its author",
+        "Emaldo (Local control for Emaldo)",
+        "Local control for Emaldo (formerly emaldo-local), community firmware on the unit "
+        "(johanneswilm/local-control-for-emaldo), local over MQTT discovery; its driver role 0.5.5 to 0.6.x or 0.9.x "
+        "(0.7.x and 0.8.x not controlled; a newer release waits until SpotNav names it)",
         keys=("mqtt/emaldo",),
         adapter="emaldo_local",
-        control="Not mapped: read only. The driver takes commands over MQTT; control waits for a tester who runs it",
-        note="Only the level and the battery power are read; the size and the ratings are learnt. While the driver's "
-        "own policy runs (optimize, charge, discharge, idle) the battery is the driver's, not SpotNav's.",
+        note="Control writes the box's override table over MQTT: one-shot tables that end by themselves within 30 "
+        "minutes, renewed every 5 minutes, each taken only on the box's own reply. Needs the driver's writes on, and mode "
+        "auto with a box that covers the house by itself (your own daily table, or `override_default` 101 where the "
+        "firmware has it), or from 0.9.0 the box's own planner (Quick, Optimal) once you accept the takeover. The grid charge runs at "
+        "the box's own charge power, refused when it does not fit under the fuse cap. No sale yet: a discharge "
+        "slot runs at the box's own limit, which SpotNav cannot bound by an export cap.",
     ),
     Overview(
         "Pixii (Pixii Home)",
@@ -1443,7 +1459,7 @@ HEAT_PUMPS: tuple[tuple[str, ...], ...] = (
         "SG Ready: its two input switches as the SG Ready path (input 2 blocks, input 1 raises), untested",
         "Comfort and eco targets (unverified)",
         "Read too: outdoor, supply, target and return temperatures, room and hot water. The \"SG Ready Active\" switch "
-        "must be on, which SpotNav does not switch. The inputs' meaning is evcc's template's, to be confirmed on a pump.",
+        "must be on, which SpotNav does not switch. The inputs' meaning is a community template's, to be confirmed on a pump.",
     ),
     (
         "Samsung EHS",
@@ -1769,8 +1785,10 @@ def vehicles_section() -> list[str]:
         "A device with only that sensor is not a vehicle.",
         "- **Sleeping cars.** Cloud readings can be an hour old in the middle of a charge. SpotNav "
         "estimates the level forward from the charger's energy meter and marks it as estimated. The app's "
-        "refresh, like SpotNav's own re-reads, only asks Home Assistant to re-read the vehicle's entities; SpotNav "
-        "never calls an integration's own force-update. Most integrations answer that from their cloud's copy, but "
+        "refresh, like SpotNav's own re-reads, only asks Home Assistant to re-read the vehicle's entities. SpotNav "
+        "calls an integration's own wake or force-update only for a car that opted in, or at a plug-in for a car it "
+        "has seen wake up (the Tesla Custom Integration's). Most integrations answer a re-read from their cloud's "
+        "copy, but "
         "Kia Uvo (`kia_uvo`) asks the car itself when its last report is older than the integration's force-refresh "
         "interval (in the Australian region at every update), which can wake the car.",
         "- **No range sensor, no vehicle.** A device without a distance-class range sensor, or with no "
@@ -1833,8 +1851,8 @@ def forecast_section() -> list[str]:
         *table(("Source", "What it is", "Verification"), rows),
         "",
         "Whichever source you choose, Solcast included, SpotNav learns a correction for it from your own production "
-        "(a factor for clear hours and one for cloudy hours). The battery plan reads the corrected forecast once the "
-        "correction has learnt; Hybrid keeps reading the forecast as the source gives it. See "
+        "(a factor for clear hours and one for cloudy hours). The battery plan and Hybrid read the corrected forecast "
+        "once the correction has learnt, and the forecast as the source gives it until then. See "
         "[the solar forecast correction](forecasts.md#the-solar-forecast-correction).",
         "",
     ]

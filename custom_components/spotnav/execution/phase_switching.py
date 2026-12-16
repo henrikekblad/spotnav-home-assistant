@@ -37,7 +37,7 @@ CONFIRM_S: Final = 30.0
 #: after this long (seconds).
 CHARGER_SWITCHING_RECHECK_S: Final = 10.0
 #: For this long (seconds) after a switch of ours, the charger's own minimum pause (`PhaseSwitch.pausing`: go-e's
-#: "not charging because of minimum pause duration", its `mcpd`, 120 s in evcc-io/evcc#36513 against a default of 0)
+#: "not charging because of minimum pause duration", its `mcpd`, 120 s on some units against a default of 0)
 #: is the switch's and settles too: the settle plus the longest pause reported, with a margin.
 PAUSE_AFTER_SWITCH_S: Final = 300.0
 

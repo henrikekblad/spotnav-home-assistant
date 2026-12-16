@@ -8,6 +8,8 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+
+from custom_components.spotnav.battery.control.verify_driver import VerifyDriver
 from typing import Any
 
 import pytest
@@ -57,6 +59,9 @@ class _Shell(Caps, Inputs):
         self.executor = None if sale_kw is None else SimpleNamespace(
             state=SimpleNamespace(phase="active", action=ACTION_EXPORT_DISCHARGE, rate_kw=sale_kw)
         )
+
+    # The sale entity's bound (`VerifyDriver._within_sale_power`): no brand, no bound.
+    _within_sale_power = VerifyDriver._within_sale_power
 
 
 def _site(l1_w: float | None, *, phases: tuple[str, ...] = SINGLE_PHASE, fuse: float = 100.0, others: float | None = None) -> Any:

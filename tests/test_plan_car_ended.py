@@ -9,7 +9,7 @@ Now five minutes of the car not drawing in an open window, with the plan's charg
 
 * full by its reading, or by the estimate from delivered energy (`target_stop.car_ended_full`): the plan ends as a
   reached target (a manual amount to the car's limit: a met need), the charge is stopped and the windows ahead are
-  cleared;
+  cleared; on a plan to the car's own limit the charger is left on instead of stopped (`left_on.py`);
 * not shown full: the car-ended record (R3) skips the window open now, the charge and the plan stay;
 * either way the core hears `car_ended`, and the charger's owner is told once (a fresh reading is asked for).
 """
@@ -140,17 +140,17 @@ async def test_the_night_of_10_october_the_car_full_by_the_estimate_ends_the_pla
     await _later(hass, freezer, 60)
 
     assert controller.plan is None, "the windows ahead are cleared: nothing is chased"
-    assert halo.stops == 1
-    record = controller.target_stop_record
-    assert record is not None and record["basis"] == "estimate" and record["soc_percent"] == 100.0
-    assert record["car_ended"] is True
+    assert halo.stops == 0 and controller.left_on, "a charge to the car's own limit: the charger is left on"
+    assert controller.target_stop_record is None
     assert controller.completion_record is not None and controller.completion_record["reason"] == "vehicle_full"
+    assert controller.completion_record["soc_percent"] == 100.0
     assert controller.car_ended_at is not None
     assert told == [("ev6", True)]
     assert _coverage(controller, "car_ended")["events"] == 1
-    assert _coverage(controller, "target_reached")["events"] == 1
+    assert _coverage(controller, "leave_on")["events"] == 1
+    assert _coverage(controller, "target_reached")["events"] == 0
     await _later(hass, freezer, 4 * 3600)
-    assert halo.calls == ["turn_on", "turn_off"], "no later window starts the full car again"
+    assert halo.calls == ["turn_on"], "no later window starts the full car again"
     await controller.async_shutdown()
 
 
@@ -202,10 +202,10 @@ async def test_a_manual_amount_to_the_cars_limit_the_car_ended_full_is_a_met_nee
     controller, halo, told = await _charging(hass, freezer, car, target=None, to_vehicle_limit=True)
     halo.amps(0.0)
     await _later(hass, freezer, PLAN_CAR_IDLE_S + 30)
-    assert controller.plan is None and halo.stops == 1
+    assert controller.plan is None and halo.stops == 0 and controller.left_on
     assert controller.completion_record is not None and controller.completion_record["reason"] == "vehicle_full"
     assert told == [(None, True)]
-    assert _coverage(controller, "need_met")["events"] == 1
+    assert _coverage(controller, "leave_on")["events"] == 1
     await controller.async_shutdown()
 
 

@@ -49,7 +49,9 @@ Precedence (first match wins the headline; "add" rows append a fact line)
 4. Plan headline, the card's `statusSentence` chain:
      charging_without_prices (+plan_energy) > topping_off{until} (the plan's last window ended with the
      car still drawing on a charge to its own limit: it charges until the car is full, at most until
-     `until`) > car_ended_waiting{soc_percent, estimated} (the car ended the plan's charge by itself short of
+     `until`) > left_on_full (the car ended a charge to its own limit by itself: the charger is left on for what
+     it draws on its own, preconditioning or cell balancing, until the unplug, a person's Stop or the next plan's
+     window) > car_ended_waiting{soc_percent, estimated} (the car ended the plan's charge by itself short of
      the target, at `soc_percent` from delivered energy or an older reading, and takes nothing now: no window
      starts it again until its level is read) > car_ended_done{until} (the car stopped taking the plan's charge by
      itself after it drew, with no level read to show room: no window starts it again before `until`, the local
@@ -97,7 +99,7 @@ Precedence (first match wins the headline; "add" rows append a fact line)
    battery size, so the stored `kwh` is planned instead; tone notice) says the fallback. battery_size_learned{kwh}
    (tone normal) follows whenever the need was worked out with the battery size learned from charging, since
    nobody states one (`kwh`, whole kWh). Under a solar or hybrid headline a
-   top-off is the fact line topping_off{until} after them. A catch-up after a missed departure that reached its end
+   top-off is the fact line topping_off{until} after them, and a charger left on after a full car left_on_full. A catch-up after a missed departure that reached its end
    short of the need is the fact line not_reached_after_departure{target, level, kwh, requested_kwh} (params as
    charging_after_departure's) until the car is unplugged, the need reads met or another departure passes.
    `settings_suggested{fields}` (tone normal) follows the notices while first-run defaults
@@ -124,7 +126,8 @@ Precedence (first match wins the headline; "add" rows append a fact line)
    when the meter reports export as a negative current on a site not set to read it signed; the capture
    gives these facts only once the measurement has been lost for a minute, so a meter that drops out for
    seconds shows nothing, except a negative current, at once), duplicate_charger (another entry is the same physical
-   charger), load_balancing_limited (import_target_held{limit_a, target_kw, hour_kw} in its place, tone normal,
+   charger), fuse_exceeded_lb_off{phase, peak_a, fuse_a} (after the load balancing lines: load balancing is off and the
+   meter read above the main fuse for two minutes or more; `site/fuse_exceeded.py`), load_balancing_limited (import_target_held{limit_a, target_kw, hour_kw} in its place, tone normal,
    when the site's import target holds the car, not the fuse), load_balancing_unavailable, then
    import_target_at_risk{departure, missing_kwh, target_kw} (notice: under the target the plan misses its
    departure, and the target may be set aside for it), import_target_released{target_kw, departure} (a charge a
@@ -219,6 +222,9 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     "paused": (TONE_NORMAL, ("until", "choice", "action", "ends")),
     # Under a person's Stop nothing can see the unplug that would end it: only Start or Resume does.
     "stop_unplug_unseen": (TONE_NORMAL, ()),
+    # Under a person's Stop the charger rests in its own solar mode in place of a stop (a zappi that has learnt to
+    # rest, `ChargingController.resting`): its own charging session stays open, and it may still charge on surplus.
+    "stop_rests": (TONE_NORMAL, ()),
     # The car's known state of charge is below its minimum charge level (`percent`): SpotNav charges at once.
     "min_soc_charging": (TONE_NORMAL, ("percent",)),
     "charging_now": (TONE_NORMAL, ("until",)),
@@ -242,6 +248,10 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     # until the car stops by itself, at most until `until` (an hour past the window, never past the
     # departure).
     "topping_off": (TONE_NORMAL, ("until",)),
+    # The car ended a charge to its own limit by itself (it is full): the charger is left on rather than stopped, so
+    # the car draws from the grid for its own needs (preconditioning, cell balancing), until it is unplugged, a person
+    # stops it or the next plan's window takes it over (`execution/left_on.py`).
+    "left_on_full": (TONE_NORMAL, ()),
     # The departure passed short of the plan's need and the car charges on at once, whatever the price, at most until
     # `until` (`execution/catch_up.py`): a target's `target` and the car's `level` (percent), or for an energy need
     # the energy delivered toward it (`kwh`) and the need (`requested_kwh`), the others null.
@@ -290,6 +300,12 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     "solar_no_reading_stopped": (TONE_NORMAL, ()),
     "solar_no_reading_waiting": (TONE_NORMAL, ()),
     "solar_waiting_for_sun": (TONE_NORMAL, ()),
+    # The sun is handed to the charger's own solar regulation (`SolarConfig.own_regulation`), in place of
+    # solar_charging: the charger follows the surplus by itself, charging or waiting for it.
+    "solar_own_regulation": (TONE_NORMAL, ()),
+    # That mode was selected more than once and the charger still reads another: it does not take it, as a charger
+    # that wants a PIN or a charge card before each session of its own. SpotNav asks again, less and less often.
+    "solar_own_regulation_refused": (TONE_NOTICE, ()),
     # The charger says no car is plugged in (`SolarController.car_absent`), in place of solar_waiting_for_sun:
     # with the surplus this moment enough to start a charge (`start_a`), solar_no_car_surplus (worded with
     # the surplus in `surplus_kw`, null when not known), else solar_no_car.
@@ -368,6 +384,9 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
         ("departure", "missing_kwh", "target_kw", "releasable", "set_kw", "release_until", "release_peak_kw"),
     ),
     "load_balancing_unavailable": (TONE_NOTICE, ()),
+    # Load balancing is off and the site's meter read `peak_a` on `phase`, above the main fuse as set (`fuse_a`), for
+    # two minutes or more (`site/fuse_exceeded.py`): turn load balancing on, or check the fuse's setting. Clears itself.
+    "fuse_exceeded_lb_off": (TONE_NOTICE, ("phase", "peak_a", "fuse_a")),
     # The charger's own scheduler, smart start or load balancer holds the charge (Easee): nothing is
     # wrong, and nothing SpotNav sends releases it.
     "held_by_charger": (TONE_NOTICE, ()),
@@ -598,6 +617,15 @@ class LoadBalancingFacts:
 
 
 @dataclass(frozen=True, slots=True)
+class FuseExceededFacts:
+    """The main fuse exceeded with load balancing off (`site/fuse_exceeded.py`): the phase, its peak and the fuse."""
+
+    phase: str
+    peak_a: float
+    fuse_a: float
+
+
+@dataclass(frozen=True, slots=True)
 class ImportTargetFacts:
     """What the site's import target does to this charger now (`SiteCapacityController.import_target_status`)."""
 
@@ -701,12 +729,17 @@ class StatusFacts:
     reports_plug_in: bool = True
     #: Under a person's Stop nothing can see the unplug (`ChargingController.stop_unplug_unseen`).
     stop_unplug_unseen: bool = False
+    #: The charger rests in its own solar mode in place of a stop (`ChargingController.resting`).
+    resting: bool = False
     #: A Start is in effect for a plan that charges to the car's own limit: that limit (100 when the car
     #: states none), else `None`.
     vehicle_limit_percent: float | None = None
     #: While the car finishes a charge to its own limit past the plan's last window, the latest that
     #: top-off may run to, else `None`.
     top_off_until: datetime | None = None
+    #: The charger is left on after a charge to the car's own limit that the car ended by itself
+    #: (`execution/left_on.py`): until the unplug, a person's Stop or the next plan's window.
+    left_on: bool = False
     paused: bool = False
     pause_until: datetime | None = None
     pause_choice: str | None = None
@@ -725,6 +758,8 @@ class StatusFacts:
     load_balancing: LoadBalancingFacts | None = None
     #: The site's import target, while it is set and measured this hour.
     import_target: ImportTargetFacts | None = None
+    #: The site's main fuse exceeded for a while with load balancing off, else `None`.
+    fuse_exceeded: FuseExceededFacts | None = None
     target: TargetFacts | None = None
     #: The site's measurement problem, `None` while it is healthy or there is no site.
     site_measurement: SiteMeasurementFacts | None = None
@@ -785,6 +820,15 @@ def status_tone(lines: list[Any]) -> str:
         if _RANK[found] > _RANK[tone]:
             tone = found
     return tone
+
+
+def _fuse_exceeded_lines(facts: StatusFacts) -> list[dict[str, Any]]:
+    """The main fuse exceeded with load balancing off (`site/fuse_exceeded.py`): a safety notice, said whatever
+    else the status says (also beside a blocking line, such as settings not yet filled in)."""
+    fuse, site = facts.fuse_exceeded, facts.load_balancing
+    if fuse is None or site is None or site.active_control_enabled:
+        return []
+    return [_line("fuse_exceeded_lb_off", phase=fuse.phase, peak_a=fuse.peak_a, fuse_a=fuse.fuse_a)]
 
 
 def _blocking_lines(facts: StatusFacts) -> list[dict[str, Any]]:
@@ -988,6 +1032,10 @@ def _solar_lines(solar: SolarFacts, *, charging: bool) -> list[dict[str, Any]]:
 
 
 def _solar_line(solar: SolarFacts) -> dict[str, Any]:
+    if solar.state == "on" and solar.reason == "own_regulation_refused":
+        return _line("solar_own_regulation_refused")
+    if solar.state == "on" and solar.reason in ("own_regulation", "own_regulation_start"):
+        return _line("solar_own_regulation")
     if solar.state == "on":
         return _line("solar_charging_one_phase" if solar.one_phase else "solar_charging", requested_a=solar.requested_a)
     if solar.state == "arming":
@@ -1134,6 +1182,9 @@ def _plan_headline(facts: StatusFacts) -> list[dict[str, Any]]:
         return [_line("charging_without_prices"), *_plan_facts(proposal, energy=True, cost=False, distance=False)]
     if facts.top_off_until is not None:
         return [_line("topping_off", until=aware_iso(facts.top_off_until))]
+    if facts.left_on and not facts.paused:
+        # The car ended a charge to its own limit by itself: the charger stays on for what it draws on its own.
+        return [_line("left_on_full")]
     if facts.car_ended_waiting:
         # The charge control may still be on in the window open when the car ended the charge: the car takes
         # nothing, and no window starts it again until its level is read.
@@ -1340,6 +1391,7 @@ def _notices(facts: StatusFacts) -> list[dict[str, Any]]:
                 )
     elif facts.load_balancing_capable:
         lines.append(_line("load_balancing_unavailable"))
+    lines.extend(_fuse_exceeded_lines(facts))
     target = facts.import_target
     if target is not None and target.at_risk_departure is not None and target.missing_kwh is not None:
         lines.append(
@@ -1417,6 +1469,8 @@ def _vehicle_limit_lines(facts: StatusFacts) -> list[dict[str, Any]]:
     if facts.top_off_until is not None and not facts.paused and (facts.solar is not None or facts.hybrid is not None):
         # The plan chain says it in its headline; a strategy headline keeps its place, so it is said here.
         lines.append(_line("topping_off", until=aware_iso(facts.top_off_until)))
+    if facts.left_on and not facts.paused and (facts.solar is not None or facts.hybrid is not None):
+        lines.append(_line("left_on_full"))
     if facts.catch_up is not None and facts.catch_up.ended_short:
         lines.append(_line("not_reached_after_departure", **_catch_up_params(facts.catch_up)))
     return lines
@@ -1537,6 +1591,7 @@ def compose_status(facts: StatusFacts) -> dict[str, Any]:
                 (span for span in facts.installed_periods if span[0] <= facts.now < span[1]), None
             )
             blocking.append(_line("charging_now", until=None if active is None else aware_iso(active[1])))
+        blocking.extend(_fuse_exceeded_lines(facts))
         # The block's tone is its strongest line: missing settings alone read as setup, not as a fault.
         tone = TONE_NOTICE
         for line in blocking:
@@ -1561,6 +1616,9 @@ def compose_status(facts: StatusFacts) -> dict[str, Any]:
             and facts.reports_plug_in
         ):
             lines.append(_line("stop_unplug_unseen"))
+        if facts.resting and facts.pause_choice == "manual" and facts.pause_action == "stop":
+            # The Stop did not end the charger's own session: said, since the charger may still take the sun.
+            lines.append(_line("stop_rests"))
         if facts.charging:
             lines.append(_line("charging_now", until=None))
         elif facts.pause_choice == "manual" and facts.pause_action == "start":

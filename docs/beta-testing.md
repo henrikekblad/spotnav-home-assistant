@@ -18,7 +18,7 @@ default. Its **Read more** says the same as this page. The hardware test (below)
 - Control that otherwise waits until SpotNav has learned your home can start at once. An example is the hot-water
   gate's week of shadow ([Hot water](hot-water.md)).
 - A home battery brand not yet tested on a real plant leaves "shadow only", so its check can run
-  ([Home batteries](home-battery.md)). Control still starts only after that check has passed. Every brand but Sigenergy and Solis
+  ([Home batteries](home-battery.md)). Control still starts only after that check has passed. Every brand not yet field-tested
   needs more than beta: a passed hardware test and a control code
   ([Becoming a tester](home-battery.md#becoming-a-tester)).
 - **No export at negative prices** writes to the inverter for a brand whose export limit has not yet been seen to
@@ -76,7 +76,7 @@ says when that is likely ("Runs by itself, likely from about 17:00"). It waits u
 not be judged (no room under the fuse, the sun came out) runs again by itself at the next suitable moment, up to
 three times. **Stop the test** ends a waiting test too.
 
-A battery brand's **first** test on your plant (every brand but Sigenergy and Solis waits for it before SpotNav writes
+A battery brand's **first** test on your plant (every brand not yet field-tested waits for it before SpotNav writes
 anything) starts only between 08:00 and 21:00. When it starts, each phone that is on for SpotNav's notices gets one
 notification, "Hardware test of the battery is running now (about 10 min)", with a **Stop the test** button; it is
 taken off when the test ends. Later checks after an update run by themselves, at any suitable hour, and tell no one.

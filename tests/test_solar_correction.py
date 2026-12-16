@@ -233,7 +233,7 @@ def test_a_lowering_factor_is_not_capped() -> None:
 
 
 def test_sixteen_kilowatts_on_a_six_kilowatt_array_cannot_happen() -> None:
-    """Predbat #6049: a calibrated line reached 16.2 kW on a 6.02 kWp array."""
+    """A calibrated line reached 16.2 kW on a 6.02 kWp array."""
     state = SolarCorrection(factors={KIND_CLEAR: FACTOR_MAX, KIND_CLOUDY: FACTOR_MAX})
     hours = {datetime(2026, 6, 21, hour, tzinfo=UTC): kwh for hour, kwh in zip(range(8, 17), (1, 3, 5, 7, 8.1, 7, 5, 3, 1))}
 

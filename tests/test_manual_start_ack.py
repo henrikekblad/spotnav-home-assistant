@@ -18,6 +18,7 @@ channel is recorded and driven by the test, exactly as the pause expiry appointm
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -29,11 +30,11 @@ from custom_components.spotnav.execution.auto_execution import (
     CONTROL_ACTION_PENDING,
     EXECUTION_ACTION_FAILED,
     EXECUTION_ACTION_UNAVAILABLE,
-    MANUAL_START_ACK_TIMEOUT,
     AutoControlRefused,
     ControlDecision,
 )
 
+from custom_components.spotnav.execution.charger_profiles import WritePolicy, policy_for
 from custom_components.spotnav.planning.auto_settings import (
     PAUSE_NEXT_PERIOD,
     PAUSE_UNTIL_RESUMED,
@@ -215,7 +216,8 @@ async def test_a_silent_charger_is_settled_by_the_one_acknowledgement_bound(
 
     await preview_of(session).async_manual_action("start")
     assert pause_appointments.when is not None
-    assert pause_appointments.when == executor._now() + MANUAL_START_ACK_TIMEOUT
+    # The fixture's charger has no profile of its own: the default policy's 90 s.
+    assert pause_appointments.when == executor._now() + timedelta(seconds=90)
 
     await pause_appointments.fire(pause_appointments.when)
 
@@ -226,6 +228,45 @@ async def test_a_silent_charger_is_settled_by_the_one_acknowledgement_bound(
     retry = executor.immediate_decision()
     assert retry.action == "start", "a person can try again -- the state really is still off"
     assert retry.reason is None
+
+
+@pytest.mark.parametrize(
+    ("policy", "seconds"),
+    [
+        (WritePolicy(min_interval_s=0.0), 30),
+        (WritePolicy(min_interval_s=10.0), 30),
+        (WritePolicy(min_interval_s=60.0), 60),
+        # The zappi has no policy of its own: the default's 90 s, which suits a cloud polled once a minute.
+        (policy_for("myenergi"), 90),
+        # Zaptec keeps its writes 15 minutes apart: a throttle on writes, not how late it reports, so the wait is
+        # capped at `MANUAL_START_ACK_TIMEOUT_MAX`.
+        (policy_for("zaptec"), 180),
+        (WritePolicy(min_interval_s=180.0), 180),
+        (WritePolicy(min_interval_s=181.0), 180),
+    ],
+)
+async def test_a_start_waits_as_long_as_the_profile_keeps_its_writes_apart(
+    session: Session,
+    start_ack: RecordedStateListeners,
+    pause_appointments: Any,
+    policy: WritePolicy,
+    seconds: int,
+) -> None:
+    """A charger behind a cloud that reports once a minute (a zappi) shows a Start it took after 30 s or
+    more: the bound is the larger of `MANUAL_START_ACK_TIMEOUT` and the profile's `min_interval_s`, never more
+    than `MANUAL_START_ACK_TIMEOUT_MAX`, and until it passes the Start is pending, with no error."""
+    await auto_with_a_plan(session)
+    async_mock_service(session.hass, "switch", "turn_on")
+    executor = executor_of(session)
+    assert session.controller is not None
+    session.controller.adapter.policy = policy
+
+    await preview_of(session).async_manual_action("start")
+
+    assert pause_appointments.when == executor._now() + timedelta(seconds=seconds)
+    assert executor.manual_start_pending is True
+    assert executor.last_error is None, "no error while the bound has not passed"
+    assert executor.immediate_decision().reason == CONTROL_ACTION_PENDING
 
 
 async def test_a_successful_retry_and_its_report_retire_the_timeout_error(

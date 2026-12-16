@@ -802,6 +802,25 @@ async def test_a_battery_that_does_not_hold_fails_the_check_and_control_stays_of
     assert control.state() == "verifying"
 
 
+async def test_the_routine_check_waits_while_a_deyes_time_of_use_table_is_held(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """A table sale discharges the battery with the executor idle: the check would judge the battery with the sale
+    slot still in the inverter, and the table's paced writes would overlap its own. It waits (`time_of_use`) while
+    the table is held, and starts at the first look after it is not."""
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    held = {"table": True}
+    monkeypatch.setattr(BatteryControl, "_tou_holds", lambda self: held["table"])
+    control = BatteryControl(hass, controller, plan_source=lambda _now: ("grid_charge", 3.0, None))
+    await control.async_start()
+    _options(hass, site, enabled=True, shadow_only=False)
+    now = await _looks(control, dt_util.now(), 3)
+    assert control.verification is None and control.waiting_for == "time_of_use"
+    held["table"] = False
+    await _looks(control, now, 1)
+    assert control.state() == "verifying"
+
+
 async def test_a_mode_that_cannot_be_judged_now_is_tried_again_later_not_failed(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
@@ -1057,6 +1076,38 @@ async def test_with_the_acknowledgement_ai_mode_is_taken_over_and_turning_off_le
     # The person sets AI mode again in the app: the reminder is done.
     hass.states.async_set(WORK_MODE, "ai_mode")
     await _looks(control, now + timedelta(minutes=1), 1)
+    assert control.status()["notes"] == []
+
+
+def _keeps_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The plant's recipe as one whose optimiser stays set and runs again after a hand-back (an Emaldo box's planner,
+    `BrandControl.takeover_keeps_mode`), on the Sigenergy rig."""
+    original = commands_module.control_for
+
+    def keeps(brand: Any, *args: Any) -> Any:
+        found = original(brand, *args)
+        return None if found is None else replace(found, takeover_keeps_mode=True)
+
+    battery_patch.patch(monkeypatch, "control_for", keeps)
+
+
+async def test_a_planner_that_stays_set_is_asked_as_the_planners_takeover_and_leaves_no_reminder(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, controller, _plant = await _site(hass, monkeypatch, hass_storage)
+    _keeps_mode(monkeypatch)
+    hass.states.async_set(WORK_MODE, "ai_mode")
+    control = await _started(hass, site, controller, plan_source=_hold)
+    now = await _looks(control, dt_util.now(), 4)
+    status = control.status()
+    assert "planner_takeover_ack" in status["needs"] and "ai_takeover_ack" not in status["needs"]
+    assert status["line"] == "watching:planner"
+    _options(hass, site, ai_takeover_ack=True)
+    now = await _looks(control, now, 6)
+    assert control.executor.state.phase == "active" and control.took_from_ai
+    status = await control.async_update_options({gate.CONF_ENABLED: False})
+    assert status["notes"] == [], "nothing to set again: the planner was never turned off"
+    await _looks(control, now + timedelta(minutes=1), 2)
     assert control.status()["notes"] == []
 
 
@@ -1353,7 +1404,10 @@ def test_no_other_recipe_is_bounded_by_its_entitys_range(brand: str, monkeypatch
     # Every entity of the plant answers with that range.
     battery_patch.patch(monkeypatch, "plant_entity_id", lambda _hass, _config, _match: "number.any")
     assert bare._within_charge_power(5.0) == 5.0 and bare._within_charge_power(None) is None
-    assert [c.brand for c in commands_module.CONTROLS if c.charge_power_bound is not None] == ["marstek", "kostal"]
+    # Sungrow's forced power is a template number whose maximum is the package's own battery maximum (W).
+    assert [c.brand for c in commands_module.CONTROLS if c.charge_power_bound is not None] == [
+        "marstek", "kostal", "sungrow",
+    ]
 
 
 async def test_the_status_suggests_an_import_limit_that_covers_the_worst_phase_and_never_writes_it(
@@ -3309,6 +3363,33 @@ async def test_a_hold_that_follows_the_sun_is_given_the_ha_down_cap_and_the_ship
     assert control.inputs(now, following, slot=("grid_charge", 2.0, None)).hold_charge_cap_kw == 0.0
 
 
+async def test_a_grid_charge_is_held_under_the_soft_level_and_stops_below_the_least_rate(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, controller, _plant = await _site(hass, monkeypatch, hass_storage)
+    control = await _started(hass, site, controller, plan_source=_hold)
+    now = dt_util.now()
+    shipping = commands_module.SIGENERGY_CONTROL
+    monkeypatch.setattr(BatteryControl, "_charge_limits", lambda self, now, options, **_kw: (10.0, None))
+    # The site imports 4 kW of which the battery takes 3 kW: 1 kW without it.
+    monkeypatch.setattr(BatteryControl, "_grid_import_kw", lambda self: 4.0)
+    monkeypatch.setattr(BatteryControl, "_battery_power", lambda self: (3.0, 1.0))
+    # No soft level: the plan's rate under the fuse's cap.
+    monkeypatch.setattr(type(controller), "soft_level_rate_kw", lambda self, _now: None)
+    assert control.inputs(now, shipping, slot=("grid_charge", 6.0, None)).rate_kw == 6.0
+    # The period may average 5 kW: the charge takes the 4 kW the house leaves.
+    monkeypatch.setattr(type(controller), "soft_level_rate_kw", lambda self, _now: 5.0)
+    looked = control.inputs(now, shipping, slot=("grid_charge", 6.0, None))
+    assert (looked.action, looked.rate_kw) == ("grid_charge", pytest.approx(4.0))
+    # A rate below the plan's is left as it is.
+    assert control.inputs(now, shipping, slot=("grid_charge", 2.0, None)).rate_kw == 2.0
+    # The house alone takes the period's room: the charge stops (the plant's own way, as under the fuse's cap).
+    monkeypatch.setattr(type(controller), "soft_level_rate_kw", lambda self, _now: 1.0)
+    stopped = control.inputs(now, shipping, slot=("grid_charge", 6.0, None))
+    assert (stopped.action, stopped.rate_kw) == ("self_consume", 0.0)
+    await control.async_stop()
+
+
 async def test_a_routine_step_that_could_not_be_judged_is_tried_again_at_a_later_suitable_moment_without_a_prompt(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
@@ -3822,4 +3903,145 @@ async def test_no_lasting_message_where_the_hand_back_is_done_or_a_start_follows
         assert control.executor.state.holds_snapshot
     await hass.async_block_till_done()
     assert _by_hand_issue(hass, site) is None
+    plant.hangs = False
+
+
+# --- a recipe revision that adds a kind of command waits for a person's test of it ------------------------------------
+
+
+async def test_a_revision_that_adds_a_sale_keeps_control_running_and_the_sale_closed_until_a_persons_test(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """A 3.0 Fronius-like plant: a person's test passed hold, the grid charge and the house, and control runs. A new
+    revision adds its own sale. Control never stops: hold, charge and house run on; the sale stays closed for the plan
+    and the routine never runs it, and the checklist asks for the hardware test; a person's test with the sale opens
+    it."""
+    site, controller, plant, control, recipe = await _waiting_site(hass, monkeypatch, hass_storage)
+    recipe["control"] = replace(recipe["control"], states=dict(commands_module.SIGENERGY_CONTROL.states))
+    control.reports.clear()
+    _hardware_test_ends(control, hold="obeyed", charge="obeyed", discharge_house="obeyed", normal="restored")
+    assert control.state() == "on"
+    assert control._data()["gate"]["hardware_modes"] == {"sigenergy": ["charge", "discharge_house", "hold"]}
+    before = control.allowed()
+    assert {"hold", "grid_charge", "discharge_house"} <= before
+    recipe["control"] = replace(recipe["control"], sale_step=True, recipe_rev=recipe["control"].recipe_rev + 1)
+    # Control runs on, the sale closed.
+    assert control.hardware_test_due() is None and control.state() == "on" and control.options().writes
+    allowed = control.allowed()
+    assert {"hold", "grid_charge", "discharge_house"} <= allowed and "export_discharge" not in allowed
+    assert control.unshown_modes() == {"sale"} and control.closed_actions() == {"export_discharge"}
+    # The routine never runs the sale, from a fresh key or a pending report.
+    assert "sale" not in (control._routine_modes() or ())
+    key = control.firmware_key()
+    control.reports[key] = {"brand": "sigenergy", "attempts": 1, "modes": {
+        "hold": {"outcome": "obeyed"}, "charge": {"outcome": "obeyed"}, "discharge_house": {"outcome": "obeyed"},
+        "normal": {"outcome": "restored"},
+    }}
+    assert not control._check_due(control.reports[key])
+    # The checklist says a hardware test opens the new kind.
+    assert f"{control_module.NEED_HARDWARE_TEST_AGAIN}:sale" in control._needs()
+    # A person's test with the sale passed opens it.
+    _hardware_test_ends(
+        control, hold="obeyed", charge="obeyed", discharge_house="obeyed", sale="obeyed", normal="restored",
+    )
+    assert control.unshown_modes() == frozenset() and control.closed_actions() == frozenset()
+    assert "export_discharge" in control.allowed()
+    assert not any(need.startswith(control_module.NEED_HARDWARE_TEST_AGAIN) for need in control._needs())
+    await control.async_stop()
+
+
+async def test_a_plant_passed_before_the_modes_were_recorded_reads_them_from_its_reports(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, controller, plant, control, recipe = await _waiting_site(hass, monkeypatch, hass_storage)
+    control.reports.clear()
+    _hardware_test_ends(control, **_LIMITS_ONLY_PASS)
+    control.hardware_modes = {}  # a store from before the record
+    assert control.unshown_modes() == frozenset()
+    # A grid charge added (its step was skipped before: the recipe had none): closed, the rest runs on.
+    recipe["control"] = replace(recipe["control"], states=dict(commands_module.SIGENERGY_CONTROL.states))
+    assert control.unshown_modes() == {"charge"} and control.state() == "on"
+    assert "grid_charge" not in control.allowed() and "hold" in control.allowed()
+    assert control.plan_grid_charge_cap(dt_util.now()) == (0.0, control_module.RULE_NO_GRID_CHARGE)
+    await control.async_stop()
+
+
+def test_field_tested_and_ungated_recipes_never_wait_for_a_new_mode() -> None:
+    for brand in ("sigenergy", "solis"):
+        control = commands_module.control_for(brand)
+        assert control is not None and (not control.hardware_test_first or control.field_tested), brand
+
+
+@pytest.mark.parametrize("brand", ["fronius", "sungrow"])
+def test_a_fronius_or_sungrow_plant_passed_without_the_sale_waits_for_a_persons_sale_step(brand: str) -> None:
+    """A plant of a brand whose recipe now sells by a command of its own (Fronius's charge limit below 0, Sungrow's
+    Forced discharge) whose person's test passed before the sale existed: the sale is unshown, so the person's test
+    is asked for again before the routine may run it."""
+    from custom_components.spotnav.battery.control.gate_record import GateRecord  # noqa: PLC0415
+    from custom_components.spotnav.battery.verify import supported_modes  # noqa: PLC0415
+
+    recipe = commands_module.control_for(brand)
+    assert recipe is not None and recipe.sale_step
+
+    class Plant(GateRecord):
+        def __init__(self) -> None:
+            self.hardware_modes: dict[str, list[str]] = {}
+            self.reports = {"A | x 1": {"brand": brand, "modes": {
+                "hold": {"outcome": "obeyed"}, "charge": {"outcome": "obeyed"},
+                "discharge_house": {"outcome": "obeyed"}, "normal": {"outcome": "restored"},
+            }}}
+
+        def _supported_modes(self) -> frozenset[str]:
+            return supported_modes(recipe)
+
+    plant = Plant()
+    assert plant._modes_unshown(recipe) == {"sale"}
+    plant.hardware_modes = {brand: sorted(plant._test_modes())}
+    assert plant._modes_unshown(recipe) == frozenset()
+
+
+async def test_the_routine_runs_the_sale_step_only_in_a_mode_that_sells(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """The unattended routine never sells for a site whose mode does not sell (Self-consumption); the person's hardware
+    test still runs its sale step."""
+    site, controller, plant, control, recipe = await _waiting_site(hass, monkeypatch, hass_storage)
+    recipe["control"] = replace(recipe["control"], sale_step=True)
+    hass.config_entries.async_update_entry(site, data={**site.data, gate.CONF_MODE: "self_consumption"})
+    assert not control.options().allow_sell
+    key = control.firmware_key()
+    control.reports[key] = {"brand": "sigenergy", "attempts": 1, "modes": {
+        "hold": {"outcome": "obeyed"}, "discharge_house": {"outcome": "not_judgeable:house_deficit_unknown"},
+        "normal": {"outcome": "restored"},
+    }}
+    assert control._begin_verification(dt_util.now()) is not None
+    assert [result.mode for result in control.verification.results if result.mode != "normal"] == ["discharge_house"]
+    control.verification = None
+    # A pending sale alone is nothing for the routine to do here.
+    control.reports[key]["modes"]["discharge_house"] = {"outcome": "obeyed"}
+    assert not control._check_due(control.reports[key])
+    hass.config_entries.async_update_entry(site, data={**site.data, gate.CONF_MODE: "max_profit"})
+    assert control._check_due(control.reports[key])
+    control.verification = None
+    await control.async_stop()
+
+
+async def test_spotnavs_own_command_left_after_a_failed_hand_back_is_its_own_acting(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """A hand-back that could not write the plant back keeps the snapshot: what the plant shows meanwhile is SpotNav's
+    own leftover command, never another system's."""
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    battery_patch.patch(monkeypatch, "CALL_TIMEOUT_S", 0.05)
+    control = await _started(hass, site, controller, plan_source=lambda _now: ("grid_charge", 3.0, None))
+    await _looks(control, dt_util.now(), 6)
+    assert control.executor.state.phase == "active"
+    plant.hangs = True
+    battery_patch.patch(monkeypatch, "HAND_BACK_DEADLINE_S", 0.1)
+    async with asyncio.timeout(5):
+        await control.async_update_options({gate.CONF_ENABLED: False})
+    assert control.executor.state.holds_snapshot
+    # The hand-back given up on (the plant never answered), long after any hand-back's grace.
+    control.executor.state = replace(control.executor.state, phase="blocked", released_at=None)
+    assert control.acting()
     plant.hangs = False

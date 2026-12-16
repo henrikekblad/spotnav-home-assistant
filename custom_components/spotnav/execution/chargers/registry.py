@@ -44,6 +44,9 @@ class ChargerContext:
     ocpp_target: Callable[[], OcppConnectorTarget | None]
     #: The start/stop path already built; set for the current factories.
     path: StartStopPath | None = None
+    #: Whether the sun is handed to the charger's own solar regulation (`own_solar_regulation`), read each time; `None`
+    #: where nobody says (an adapter built to hand a charger back).
+    delegates_solar: Callable[[], bool] | None = None
 
 
 StartStopFactory = Callable[[ChargerContext], StartStopPath | None]

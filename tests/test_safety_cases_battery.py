@@ -47,6 +47,9 @@ async def _silent_run(hass: Any, monkeypatch: Any, hass_storage: Any, *, accept:
     return site, control, plant, now
 
 
+# Three hours of a silent plant, look by look: ~3 s alone, but past the default 60 s near the end of the CI's
+# hour-long serial run. Three minutes keeps a real hang failing.
+@pytest.mark.timeout(180)
 async def test_a_long_outage_is_one_occurrence_contact_lost_then_cannot_stop_and_never_back(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
@@ -128,6 +131,10 @@ async def _silent_brand(site_world: World, hass: HomeAssistant, monkeypatch: pyt
             hass.states.async_set(entry.entity_id, "unavailable", dict(state.attributes))
     monkeypatch.setattr(BatteryControl, "_battery_power", lambda self: (None, None))
     site_world.plant.read_only = True
+    fake = getattr(site_world.plant, "fake", None)
+    if hasattr(fake, "unread"):
+        # A plant that shows its entities again at every look (Solis's): its command role reads nothing from now on.
+        fake.unread = True
     seen: list[tuple[int, str]] = []
     for look in range(240):
         await site_world.looks(control, 1)
@@ -142,9 +149,15 @@ async def test_a_command_left_alone_because_its_role_does_not_read_is_told_as_co
     world: World, hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch,  # noqa: F811
 ) -> None:
     """Solis holds its whole command in one role with a lease (stated by the maker, not measured here): with that
-    role unreadable the hand-back writes nothing and ends. That the charge ended is not known: told."""
+    role unreadable the hand-back writes nothing, waits the lease's five minutes for a reading (after them SpotNav's
+    own command has ended by itself) and ends. That the charge ended is not known: told, once the silence's grace
+    has passed after that.
+
+    The role must really read nothing here. This plant shows its entities again at every look, so until it was made
+    unreadable (`Hybrid.unread`) the stop was in fact written and read back, and the case was told only because a
+    hand-back right after a change of rate took SpotNav's own force for someone else's (issue 33)."""
     seen = await _silent_brand(world, hass, monkeypatch)
-    assert [code for _at, code in seen] == [CASE_BATTERY_CONTACT] and 150 <= seen[0][0] <= 400
+    assert [code for _at, code in seen] == [CASE_BATTERY_CONTACT] and 400 <= seen[0][0] <= 500
 
 
 @_for("ecoflow")

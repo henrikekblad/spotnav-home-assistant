@@ -1,4 +1,4 @@
-"""The expected solar surplus (SpotNav 3.0, Predbat's "export triggers" idea): how much of the sun the house is not
+"""The expected solar surplus (SpotNav 3.0): how much of the sun the house is not
 expected to use in the coming hours, from the sun forecast (corrected once its correction has learnt, else as read)
 less the house's whole load (the house load forecast's median of it, `site/house_forecast.py`: the import less the
 chargers has the sun taken off already, so the sensor is unknown where no whole load is kept).

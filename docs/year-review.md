@@ -17,6 +17,8 @@ In the Swedish card it is called "Året med SpotNav".
 - **When.** From 10 December to 31 January, as a banner at the top of the house card and the charger card and as a
   row under **Settings → Support**. Once you have opened the story or closed the banner, the banner never returns. The
   row stays until 31 January.
+  Both appear only where SpotNav has run for at least a month and the story has a page beyond its cover and its
+  thanks: a new installation is not shown a story of a few days (the action below shows it any time).
 - **What it needs.** Nothing to set up. SpotNav works it out each night from what it already keeps and from Home
   Assistant's statistics. Nothing leaves Home Assistant unless you share the picture yourself.
 

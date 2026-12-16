@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
-from ..commands import SNAPSHOT, Native, Phases, fixed_rate_kw, native
+from ..commands import SNAPSHOT, BrandControl, Native, Phases, fixed_rate_kw, native
 from ..gate import MIN_RATE_KW
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD
 from .const import (
@@ -39,8 +39,17 @@ from .helpers import _event, _writes_today
 from .state import ExecInputs
 
 
+def _number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 class Rate:
     """The command's aim and rate. A mixin of `Executor`, on its state and control."""
+
+    # `Executor`'s own, which this mixin works on.
+    control: BrandControl
+    _volts: float | None
+    _inputs: int
 
     def _wanted(
         self, action: str, rate_kw: float, restore_values: Mapping[str, Native], phases: Phases | None = None, *,
@@ -49,12 +58,21 @@ class Rate:
         wanted = self.control.wanted(
             action, rate_kw, self.watchdog_s, phases, house_kw=house_kw, behind_kw=behind,
             soc_pct=self._soc_pct, rated_kw=self._rated_kw, absent=self._absent, capacity_kwh=self._capacity_kwh,
+            volts=self._volts, inputs=self._inputs,
         )
         out = {
             name: (restore_values[name] if value == SNAPSHOT else value)
             for name, value in wanted.items()
             if not (value == SNAPSHOT and name not in restore_values)
         }
+        for name, value in out.items():
+            found = restore_values.get(name)
+            if (
+                self.control.role(name).at_most_found and _number(value) and _number(found)
+                and float(value) > float(found)  # type: ignore[arg-type]
+            ):
+                # Never above the owner's own limit (`Role.at_most_found`).
+                out[name] = found  # type: ignore[assignment]
         if self.state.priming:
             out |= {name: value for name, value in self.control.prime.items() if name in out}
         return out

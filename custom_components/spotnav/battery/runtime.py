@@ -53,6 +53,7 @@ from .commands import (
     export_table,
 )
 from .dry_run import SECTION_LEDGER, SECTION_MONITOR, HoldDryRun
+from .emaldo_mqtt import mirror as emaldo_mirror
 from .executor import ExecInputs, RoleRead, preview, role_reads
 from .export_curtail import CurtailLook, CurtailShadow, curtails
 from .adapters import Adapter, Match, PackageScope, package_of
@@ -79,10 +80,16 @@ _LOGGER = logging.getLogger(__name__)
 #: written). A battery planner outside Home Assistant's own start publishes its states only once it runs again:
 #: Predbat (AppDaemon or its add-on) was seen five minutes after a restart, and its cycle is five minutes. Ten minutes
 #: is twice what was seen; until then two controllers could otherwise write the same battery. Measured on Home
-#: Assistant's loop clock (`_monotonic`), so a step of the wall clock (NTP) neither ends it early nor stretches it. A
-#: reload of SpotNav's site in a Home Assistant run that has been up longer than this skips it: a planner's states do
-#: not vanish when SpotNav reloads (`_RUN_START_KEY`).
+#: Assistant's loop clock (`_monotonic`), so a step of the wall clock (NTP) neither ends it early nor stretches it. It
+#: counts from the run's first start (`_RUN_START_KEY`): a reload of SpotNav's site neither starts it again nor
+#: lengthens it, since a planner's states do not vanish when SpotNav reloads; one late in a run is past it.
 START_GRACE: Final = timedelta(minutes=10)
+#: The start-up wait on a site where no battery planner was ever seen (`OutsideControlWatch.planner_known`) and no
+#: outside-control verdict stands: nothing there may come back late, so the wait only lets the plant's integration and
+#: the site's readings come up after Home Assistant's start (each write still needs its controls found and the site's
+#: readings fresh, `executor.rules`). Ten minutes there left a battery planned to charge in plain self-consumption for
+#: ten minutes after every restart. A planner seen or a verdict found during it lengthens it to `START_GRACE`.
+START_GRACE_NO_PLANNER: Final = timedelta(minutes=2)
 #: `hass.data` key: the loop-clock time the first battery wait of this Home Assistant run began (gone at a restart).
 _RUN_START_KEY: Final = f"{DOMAIN}_battery_run_start"
 
@@ -210,6 +217,12 @@ def watched_planner(hass: HomeAssistant) -> dict[str, Any] | None:
     }
 
 
+def planner_present(hass: HomeAssistant) -> bool:
+    """Whether a battery planner's states are there now, controlling or only watched (`external_planner`,
+    `watched_planner`): Predbat's `predbat.*` or EMHASS's battery forecast."""
+    return bool(hass.states.async_entity_ids("predbat")) or hass.states.get("sensor.p_batt_forecast") is not None
+
+
 def external_planner(hass: HomeAssistant) -> str | None:
     """A battery planner that runs here and controls the battery: Predbat (its `predbat.*` states), unless it says it
     does not (`predbat_watch_only`: read-only on for `PREDBAT_READ_ONLY_HOLD`), or EMHASS (its battery forecast)."""
@@ -327,18 +340,72 @@ def read_battery_facts(
     )
 
 
-def read_role_reads(hass: HomeAssistant, config: dict[str, Any], control: BrandControl | None) -> dict[str, RoleRead]:
-    """Each of the brand's control roles (`commands.py`) as found in the battery's config entry; none without one."""
-    if control is None:
-        return {}
+def _plant_entities(
+    hass: HomeAssistant, config: dict[str, Any]
+) -> tuple[list[EntityFact], EntityFact] | None:
+    """The battery integration's entities and the battery's own entity, where the controls are looked for: the
+    battery's config entry (its platform's entities), or for a YAML package (Sungrow's: no config entry and no device)
+    the registry's entities of the package's platforms with the battery's inverter suffix, as `read_battery_facts`
+    reads them. `None` without either."""
     registry = er.async_get(hass)
     entity_id = config.get(CONF_BATTERY_AGGREGATE_POWER_ENTITY)
     battery_entry = registry.async_get(entity_id) if isinstance(entity_id, str) and entity_id else None
-    if battery_entry is None or battery_entry.config_entry_id is None:
-        return {}
+    if battery_entry is None:
+        return None
+    package = package_of(battery_entry.platform, str(battery_entry.unique_id or ""))
+    if package is not None and battery_entry.config_entry_id is None and battery_entry.device_id is None:
+        scope, suffix = package
+        entries = [
+            entry for entry in registry.entities.values()
+            if scope.admits(entry.platform, str(entry.unique_id or ""), suffix)
+        ]
+        return [_entity_fact(entry, hass) for entry in entries], _entity_fact(battery_entry, hass)
+    if battery_entry.config_entry_id is None:
+        return None
     entries = er.async_entries_for_config_entry(registry, battery_entry.config_entry_id)
     entities = [_entity_fact(entry, hass) for entry in entries if entry.platform == battery_entry.platform]
-    return role_reads(control, entities, _entity_fact(battery_entry, hass))
+    return entities, _entity_fact(battery_entry, hass)
+
+
+def package_plants(hass: HomeAssistant, config: dict[str, Any], control: BrandControl | None) -> int:
+    """How many plants of a YAML package the registry holds a control of `control`'s for (one per inverter suffix,
+    `_inv_<n>`, the single-inverter file's none among them), when the site's battery is such a package's; 1 for
+    every other battery. More than one: the package's other inverters would answer what SpotNav commands one of them,
+    and the plan knows only that one's battery (`executor`'s `several_plants`)."""
+    if control is None:
+        return 1
+    registry = er.async_get(hass)
+    entity_id = config.get(CONF_BATTERY_AGGREGATE_POWER_ENTITY)
+    battery_entry = registry.async_get(entity_id) if isinstance(entity_id, str) and entity_id else None
+    if battery_entry is None or battery_entry.config_entry_id is not None or battery_entry.device_id is not None:
+        return 1
+    package = package_of(battery_entry.platform, str(battery_entry.unique_id or ""))
+    if package is None:
+        return 1
+    scope = package[0]
+    written = [role.match for role in control.roles if role.method != "sensor"]
+    suffixes: set[str] = set()
+    for entry in registry.entities.values():
+        unique_id = str(entry.unique_id or "")
+        suffix = scope.suffix(unique_id) if entry.platform in scope.platforms else None
+        if suffix is not None and any(match.matches(entry.domain, unique_id) for match in written):
+            suffixes.add(suffix)
+    return max(len(suffixes), 1)
+
+
+def read_role_reads(hass: HomeAssistant, config: dict[str, Any], control: BrandControl | None) -> dict[str, RoleRead]:
+    """Each of the brand's control roles (`commands.py`) as found among the battery integration's entities
+    (`_plant_entities`); none without them."""
+    if control is None:
+        return {}
+    found = _plant_entities(hass, config)
+    if found is None:
+        return {}
+    if any(role.mirror is not None for role in control.roles):
+        # An Emaldo box's table and guards are read from its MQTT topics (`emaldo_mqtt.py`).
+        emaldo_mirror(hass)
+    entities, battery = found
+    return role_reads(control, entities, battery)
 
 
 def read_plant_entity(hass: HomeAssistant, config: dict[str, Any], match: Match | None) -> str | None:
@@ -360,14 +427,11 @@ def plant_entity_id(hass: HomeAssistant, config: dict[str, Any], match: Match | 
 def _plant_entity(hass: HomeAssistant, config: dict[str, Any], match: Match | None) -> EntityFact | None:
     if match is None:
         return None
-    registry = er.async_get(hass)
-    entity_id = config.get(CONF_BATTERY_AGGREGATE_POWER_ENTITY)
-    battery_entry = registry.async_get(entity_id) if isinstance(entity_id, str) and entity_id else None
-    if battery_entry is None or battery_entry.config_entry_id is None:
+    found = _plant_entities(hass, config)
+    if found is None:
         return None
-    entries = er.async_entries_for_config_entry(registry, battery_entry.config_entry_id)
-    entities = [_entity_fact(entry, hass) for entry in entries if entry.platform == battery_entry.platform]
-    return find_entity(match, entities, _entity_fact(battery_entry, hass))
+    entities, battery = found
+    return find_entity(match, entities, battery)
 
 
 def _export_package(entry: er.RegistryEntry) -> tuple[Adapter, PackageScope, str] | None:
@@ -486,7 +550,7 @@ class BatteryShadow:
         self.curtail_sell: float | None = None
         self.curtail_brand: str | None = None
         #: When the start-up wait began counting (`START_GRACE`), on the loop clock (`_monotonic`): the later of
-        #: SpotNav's start and Home Assistant's fully started; `None` before both.
+        #: SpotNav's first start in this Home Assistant run and Home Assistant's fully started; `None` before both.
         self._wait_from: float | None = None
         self._unsub_started: Callable[[], None] | None = None
         #: Whether a planner was last seen watched, not controlling (`watched_planner`), for its log line on a change.
@@ -502,16 +566,22 @@ class BatteryShadow:
         return requested_action(self._hold) == ACTION_HOLD
 
     def start_wait(self) -> bool:
-        """Whether the start-up wait (`START_GRACE`) still runs: before Home Assistant has fully started and SpotNav's
-        site has started, and for `START_GRACE` after the later of the two (on the loop clock)."""
-        return self._wait_from is None or _monotonic(self.hass) - self._wait_from < START_GRACE.total_seconds()
+        """Whether the start-up wait still runs: before Home Assistant has fully started and SpotNav's site has
+        started, and for the wait's length (`_start_grace_s`) after the later of the two (on the loop clock)."""
+        return self._wait_from is None or _monotonic(self.hass) - self._wait_from < self._start_grace_s()
+
+    def _start_grace_s(self) -> float:
+        """`START_GRACE` where a battery planner was ever seen or an outside-control verdict stands (also one found
+        during the wait), or before the stored outside-control watch is read; `START_GRACE_NO_PLANNER` otherwise."""
+        outside: OutsideControlWatch | None = getattr(self, "outside", None) if getattr(self, "_loaded", False) else None
+        if outside is None or outside.verdict.active or outside.planner_known:
+            return START_GRACE.total_seconds()
+        return START_GRACE_NO_PLANNER.total_seconds()
 
     def _begin_wait(self) -> None:
-        """The wait counts from now; on a reload in a Home Assistant run up longer than `START_GRACE` it is skipped."""
-        now = _monotonic(self.hass)
-        grace = START_GRACE.total_seconds()
-        run_start = self.hass.data.setdefault(_RUN_START_KEY, now)
-        self._wait_from = now - grace if now - run_start >= grace else now
+        """The wait counts from the run's first start (now, at the first): a reload goes on with the wait that runs,
+        and one in a run up longer than `START_GRACE` has none."""
+        self._wait_from = self.hass.data.setdefault(_RUN_START_KEY, _monotonic(self.hass))
 
     @callback
     def _ha_started(self, _hass: HomeAssistant | None = None) -> None:
@@ -634,13 +704,16 @@ class BatteryShadow:
 
     def _foreign_command(self, facts: BatteryFacts) -> bool:
         """Whether a command SpotNav did not write stands on the plant: for a recipe that holds its whole command in
-        one place (`commands.BrandControl.command_role`), one of its own command states (`own_states`) read while
-        SpotNav acts on nothing (`outside_control.REASON_FOREIGN_COMMAND`)."""
+        one place (`commands.BrandControl.command_role`), one of its own command states (`own_states`), and for a
+        recipe that names them, one of its `foreign_states` (Sungrow's Forced mode, a VPP mode), read while SpotNav
+        acts on nothing (`outside_control.REASON_FOREIGN_COMMAND`)."""
         control = control_for(facts.brand)
-        if control is None or control.command_role is None or self.spotnav_acting():
+        if control is None or self.spotnav_acting():
             return False
         settings = facts.management.settings
-        return any(settings.get(label) in states for label, states in control.own_states.items())
+        marks = [*(control.own_states.items() if control.command_role is not None else ()),
+                 *control.foreign_states.items()]
+        return any(settings.get(label) in states for label, states in marks)
 
     def _top_up_reserve_pct(self, facts: BatteryFacts) -> float | None:
         """The reserve (%) the plant tops itself up to from the grid, where its recipe declares such a top-up
@@ -674,6 +747,8 @@ class BatteryShadow:
             for control in (facts.hold, facts.grid_charge)
             if control is not None and control.entity_id is not None
         }
+        if planner_present(self.hass):
+            self.outside.note_planner(inputs.now)
         planner = watched_planner(self.hass)
         watched = planner is not None and planner["state"] == "watched_not_controlling"
         if watched != self._planner_watched:

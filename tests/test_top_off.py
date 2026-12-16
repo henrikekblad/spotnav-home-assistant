@@ -3,7 +3,8 @@
 A car near its limit tapers the current over the last half hour, so the plan's last window can end while
 it still draws. Then the charge stays on until the car stops drawing by itself (two minutes in a row), at
 most an hour past the window and never past the departure. A plan below the car's limit ends with its
-window as it always did.
+window as it always did. A car that stops drawing by itself is full: the charger is then left on rather than
+stopped (`left_on.py`, `tests/test_left_on.py`).
 """
 
 from __future__ import annotations
@@ -160,7 +161,7 @@ async def test_a_tapering_car_finishes_within_the_extension(
     assert controller.top_off_until is not None and charger.stops == 0
     await _later(hass, freezer, 90)
     assert controller.plan is None and controller.top_off_until is None
-    assert charger.stops == 1
+    assert charger.stops == 0 and controller.left_on, "the car is full: the charger is left on for it"
     assert controller.completion_record is not None and controller.completion_record["reason"] == "vehicle_full"
     saved = await controller._store.async_load()  # noqa: SLF001
     assert saved is not None and saved["top_off_until"] is None
@@ -177,7 +178,7 @@ async def test_a_car_that_draws_again_is_not_full(hass: HomeAssistant, freezer: 
     await _later(hass, freezer, 90)
     assert controller.top_off_until is not None and charger.stops == 0, "the idle clock starts again"
     await _later(hass, freezer, 60)
-    assert controller.plan is None and charger.stops == 1
+    assert controller.plan is None and charger.stops == 0 and controller.left_on
     await controller.async_shutdown()
 
 
@@ -248,7 +249,8 @@ async def test_a_balancing_pause_keeps_the_top_off_and_is_not_the_car_being_full
 async def test_a_car_already_full_at_the_window_end_is_not_extended(hass: HomeAssistant, freezer: Any) -> None:
     controller, charger, _ = await _charging_at_the_window_end(hass, freezer, amps=0.0, to_vehicle_limit=True)
 
-    assert controller.top_off_until is None and controller.plan is None and charger.stops == 1
+    assert controller.top_off_until is None and controller.plan is None
+    assert charger.stops == 0 and controller.left_on, "full already: no top-off, the charger is left on"
     assert controller.completion_record is not None and controller.completion_record["reason"] == "plan_done"
     await controller.async_shutdown()
 
@@ -306,7 +308,7 @@ async def test_a_restart_mid_top_off_goes_on_and_ends_it_by_the_same_rules(hass:
 
     charger.amps(0.0)
     await _later(hass, freezer, 150)
-    assert restarted.plan is None and restarted.top_off_until is None and charger.stops == 1
+    assert restarted.plan is None and restarted.top_off_until is None and charger.stops == 0 and restarted.left_on
     assert restarted.completion_record is not None and restarted.completion_record["reason"] == "vehicle_full"
     await restarted.async_shutdown()
 

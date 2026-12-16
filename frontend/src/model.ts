@@ -289,7 +289,7 @@ export interface CardModel {
    * The departure the charger's calendar made the plan's, as its local date and wall time in the market's zone;
    * `null` when no calendar moved it (or the zone is unknown). The Plan cell shows it in place of the stored time.
    */
-  calendarDeparture: { date: string; time: string } | null;
+  calendarDeparture: CalendarDeparture | null;
   dashboardFiscal: Fiscal | null;
   status: string | null;
   /** The codes of the lines the status headline is made of: what `issues` can be told to repeat. */
@@ -560,7 +560,8 @@ export const STRATEGY_REASON_KEYS: Record<string, TranslationKey> = {
 
 /**
  * The notice above the status line, built from the control block alone. A reason wins over a recorded
- * execution failure, being the backend's current explanation.
+ * execution failure, being the backend's current explanation. A pending Start is worded by
+ * `controlFactsFor`, which knows from the command sent or the charger's state which way it is going.
  */
 function controlNotice(
   language: Language,
@@ -638,7 +639,12 @@ function controlFactsFor(
       ? shownAutomatic
       : null;
   const reason = control.immediate_action_reason ?? control.automatic_action_reason;
-  const notice = controlNotice(language, reason, control.execution_error);
+  // A Start the charger has not reported yet is no failure: a charger behind a cloud that reports once a
+  // minute shows it late. The failure sentence comes only once the backend's bound has passed.
+  const notice =
+    reason === "action_pending" && pendingAction === "starting"
+      ? { text: translate(language, "control.startNotReportedYet"), code: null }
+      : controlNotice(language, reason, control.execution_error);
   return {
     immediate: axisFactsFor(
       language,
@@ -697,8 +703,10 @@ function carNeedsNoCharge(soc: Dashboard["soc"]): boolean {
   if (soc.need_kwh !== null && soc.need_kwh <= 0) {
     return true;
   }
-  const ceiling = soc.vehicle_max_percent !== null ? chargeCeiling(soc.vehicle_max_percent) : null;
-  const target = soc.target_percent !== null ? effectiveTarget(soc.target_percent, soc.vehicle_max_percent) : null;
+  // The limit the target is planned to: the car's own, or the target SpotNav raises it to.
+  const limit = soc.target_max_percent;
+  const ceiling = limit !== null ? chargeCeiling(limit) : null;
+  const target = soc.target_percent !== null ? effectiveTarget(soc.target_percent, limit) : null;
   const stop = target ?? ceiling;
   return stop !== null && soc.value >= Math.min(stop, ceiling ?? stop);
 }
@@ -714,7 +722,8 @@ function needAlreadyMet(status: Dashboard["status"]): boolean {
       line.code === "hybrid_satisfied" ||
       line.code === "sun_past_target" ||
       line.code === "charging_to_vehicle_limit" ||
-      line.code === "topping_off",
+      line.code === "topping_off" ||
+      line.code === "left_on_full",
   );
 }
 
@@ -1094,8 +1103,11 @@ export function buildModel(input: BuildInput): CardModel {
   };
 }
 
-/** The departure the charger's calendar made the plan's, in the market's zone, or `null`. */
-export function calendarDepartureOf(dashboard: Dashboard, timeZone: string): { date: string; time: string } | null {
+/**
+ * The departure the charger's calendar made the plan's, in the market's zone, or `null`. `targetPercent` is the level
+ * its event gives the plan (`target_used: percent`), shown in place of the stored target; `null` without one.
+ */
+export function calendarDepartureOf(dashboard: Dashboard, timeZone: string): CalendarDeparture | null {
   const block = dashboard.departure_calendar;
   if (block === null || block.state !== "used" || block.departure === null || dashboard.settings?.departure_enabled !== true) {
     return null;
@@ -1106,5 +1118,16 @@ export function calendarDepartureOf(dashboard: Dashboard, timeZone: string): { d
   }
   const minutes = Math.floor(msOfDay(instant, timeZone) / 60_000);
   const time = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-  return { date: localDayKey(instant, timeZone), time };
+  const targetPercent =
+    block.target_used === "percent" && block.target_percent !== null && Number.isFinite(block.target_percent)
+      ? block.target_percent
+      : null;
+  return { date: localDayKey(instant, timeZone), time, targetPercent };
+}
+
+/** The departure the charger's calendar made the plan's (`calendarDepartureOf`). */
+export interface CalendarDeparture {
+  date: string;
+  time: string;
+  targetPercent: number | null;
 }

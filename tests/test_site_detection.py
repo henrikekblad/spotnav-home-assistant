@@ -455,7 +455,9 @@ def goodwe(*, large_et: bool) -> Registry:
     return r
 
 
-def sigen() -> Registry:
+def sigen(*, grid_current: bool | None = None) -> Registry:
+    """`grid_current`: the grid sensor's phase currents (2.1.0) enabled (`True`), there but disabled (`False`), or
+    not there (`None`)."""
     r = Registry()
     r.device("sg_plant", model="Plant", name="Sigen Plant", entry="sigen")
     r.device("sg_inv", model="Inverter", name="Sigen Inverter", entry="sigen")
@@ -463,6 +465,8 @@ def sigen() -> Registry:
         r.add("sigen", f"sigen_plant_grid_phase_{ph}_active", f"sigen_0_plant_grid_sensor_phase_{ph}_active_power", device_class="power", unit="kW", device="sg_plant", entry="sigen", disabled=True)
         r.add("sigen", f"sigen_plant_grid_phase_{ph}_reactive", f"sigen_0_plant_grid_sensor_phase_{ph}_reactive_power", device_class="reactive_power", unit="kvar", device="sg_plant", entry="sigen", disabled=True)
         r.add("sigen", f"sigen_inverter_phase_{ph}_voltage", f"sigen_1_inverter_phase_{ph}_voltage", device_class="voltage", unit="V", device="sg_inv", entry="sigen")
+        if grid_current is not None:
+            r.add("sigen", f"sigen_plant_grid_phase_{ph}_current", f"sigen_0_plant_grid_sensor_phase_{ph}_current", device_class="current", unit="A", device="sg_plant", entry="sigen", disabled=not grid_current)
     r.add("sigen", "sigen_plant_ess_power", "sigen_0_plant_ess_power", device_class="power", unit="kW", device="sg_plant", entry="sigen")
     return r
 
@@ -618,6 +622,15 @@ CASES = {
     ),
     "sigen": (
         sigen,
+        Expect(MEASUREMENT_MODE_DERIVED, roles=frozenset({"power", "voltage", "reactive_power"}), disabled=6, integration="sigen"),
+    ),
+    # Sigenergy ESS 2.1.0's grid phase currents complete the meter once enabled, and are never turned on by it.
+    "sigen_grid_current_enabled": (
+        lambda: sigen(grid_current=True),
+        Expect(MEASUREMENT_MODE_DERIVED, roles=frozenset({"power", "voltage", "reactive_power", "current"}), disabled=6, integration="sigen"),
+    ),
+    "sigen_grid_current_disabled": (
+        lambda: sigen(grid_current=False),
         Expect(MEASUREMENT_MODE_DERIVED, roles=frozenset({"power", "voltage", "reactive_power"}), disabled=6, integration="sigen"),
     ),
     "ams_reader_list4": (
@@ -1204,6 +1217,46 @@ def test_a_wrong_unit_excludes_an_entity_from_the_generic_match() -> None:
     assert r.detect().meters == ()
 
 
+def test_a_zaptec_installations_available_current_is_no_phase_meter() -> None:
+    """The installation's available current per phase is the limit it may use (16 A on a 16 A fuse), not what the
+    house draws (SN-3RZW): offered as a meter, load balancing would be blind. A real meter beside it is still found."""
+    r = Registry()
+    r.device("inst", name="12965 Installation", entry="zaptec")
+    for n in "123":
+        r.add(
+            "zaptec", f"12965_inst_tillganglig_strom_fas_{n}", f"inst-id_available_current_phase{n}",
+            device_class="current", unit="A", device="inst", entry="zaptec",
+            translation_key=f"available_current_phase{n}", original_name=f"Tillgänglig ström fas {n}",
+        )
+    assert r.detect().meters == ()
+
+    r.device("m", name="Grid meter", entry="x")
+    for n in "123":
+        r.add("somebrand", f"grid_meter_current_l{n}", f"a_{n}", device_class="current", unit="A", device="m", entry="x")
+    assert one_meter(r).direct_entities["L1"] == "sensor.grid_meter_current_l1"
+
+
+@pytest.mark.parametrize("word", ["max", "allocated", "limit", "setpoint", "rated"])
+def test_a_phase_limit_or_setting_is_no_phase_meter(word: str) -> None:
+    r = Registry()
+    r.device("c", name="Charger", entry="x")
+    for n in "123":
+        r.add("somebrand", f"{word}_current_l{n}", f"c_{word}_{n}", device_class="current", unit="A", device="c", entry="x")
+
+    assert r.detect().meters == ()
+
+
+@pytest.mark.parametrize("name", ["Fuse box", "Main fuse", "Meter 1 min"])
+def test_a_meter_on_a_device_named_after_its_fuse_box_is_still_a_meter(name: str) -> None:
+    r = Registry()
+    r.device("m", name=name, entry="x")
+    stem = name.lower().replace(" ", "_")
+    for n in "123":
+        r.add("somebrand", f"{stem}_current_l{n}", f"m_{n}", device_class="current", unit="A", device="m", entry="x")
+
+    assert one_meter(r).direct_entities["L1"] == f"sensor.{stem}_current_l1"
+
+
 # ---- batteries ----------------------------------------------------------------------------------
 
 
@@ -1353,10 +1406,16 @@ def test_devices_that_balance_load_themselves_are_reported() -> None:
     assert [(item.integration, item.device_name) for item in found] == [
         ("easee", "Easee Equalizer"),
         ("zaptec", "Sense"),
-        ("ferroamp", "Ferroamp"),
         ("onep1", "ONEp1"),
         ("mqtt", "Charge Amps Amp Guard"),
     ]
+
+
+def test_ferroamp_energyhub_gives_no_own_load_balancing_warning() -> None:
+    """ACE moves current between grid phases but never controls a charger, so it does not fight SpotNav."""
+    devices = [RegistryDevice("fa", model="EnergyHub", name="Ferroamp", config_entry_ids=("ferroamp_entry",))]
+
+    assert find_own_load_balancing(devices, {"ferroamp_entry": "ferroamp"}) == []
 
 
 def test_guardrelays_amp_guard_is_offered_as_a_low_confidence_meter_with_its_phase_currents() -> None:

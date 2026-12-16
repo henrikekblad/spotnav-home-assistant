@@ -673,7 +673,8 @@ def test_every_other_recipe_keeps_the_quick_tests_timing_and_ten_minutes() -> No
     for control in CONTROLS:
         if control not in (TESLA_CONTROL, GOODWE_CONTROL):
             assert not control.slow and quick_for(control) == Timing.quick(), control.brand
-            assert control.test_total_s is None, control.brand
+            # A recipe with its own sale step (Sungrow) runs a fifth step: fifteen minutes, same timing.
+            assert control.test_total_s == (900.0 if control.sale_step else None), control.brand
     # GoodWe: the quick test's settle and readings, with a command's wait that covers its re-arm.
     timing = quick_for(GOODWE_CONTROL)
     assert not GOODWE_CONTROL.slow and timing.command_timeout_s >= GOODWE_CONTROL.rearm_s + 4 * READBACK_DEADLINE_S

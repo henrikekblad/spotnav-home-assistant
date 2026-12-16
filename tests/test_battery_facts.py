@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from custom_components.spotnav.battery.adapters import ADAPTERS, adapter_for
+from custom_components.spotnav.battery.facts import NO_FIRMWARE
 from custom_components.spotnav.battery.facts import EntityFact, battery_facts, to_kw, to_kwh
 from custom_components.spotnav.battery.gate import firmware_key, firmware_known
 from custom_components.spotnav.battery.plan_runtime import house_deficit_kw
@@ -465,8 +466,9 @@ PLAN_REASON = {
     "anker": "no_rated_power",
     # Zendure states the size and the output's rating but not the charge rating (a raw sensor with no unit): learnt.
     "zendure": "no_rated_power",
-    # Sungrow's package states the size and the converter's rating: the plan has all it needs.
-    "sungrow": None,
+    # Sungrow's package states the size; the converter's rating is the inverter side's upper bound, not the
+    # battery's: the rating is learnt.
+    "sungrow": "no_rated_power",
     # Omnibattery states the system's level and size and no rating: learnt.
     "omnibattery": "no_rated_power",
     # sonnen states the rating (`max_power`) but its size sensor is disabled by default: learnt until it is enabled.
@@ -777,3 +779,26 @@ def test_no_discharge_limit_is_learnt_while_dynamic_ess_runs_the_battery() -> No
         fact = EntityFact("sensor.victron_dess", "victron", "100_settings_dynamicess_mode", device_id="system", state=dess)
         facts = battery_facts(battery, [*entities, *modes, fact])
         assert facts is not None and (house_deficit_kw(facts, -3.0, 2.0, 0.0) is not None) is learns
+
+
+@pytest.mark.parametrize("blank", ["\x00" * 30, " \x00\x00 ", "\x00 \x00\n"])
+def test_a_firmware_of_nul_bytes_and_blanks_is_no_firmware(blank: str) -> None:
+    facts = _solax(_solax_entity("software_version", blank), sw_version="DSP v3.05 ARM v3.12")
+    assert facts.firmware == "DSP v3.05 ARM v3.12"
+    assert _solax(sw_version=blank).firmware is None
+    assert firmware_key(blank, "solax_modbus", "2026.11.04") == "unknown | solax_modbus 2026.11.04"
+    assert not firmware_known(firmware_key(blank, "solax_modbus", "2026.11.04"))
+
+
+def test_a_ferroamp_hub_states_no_firmware_and_is_kept_under_the_integration_version_alone() -> None:
+    """Field report SN-Z2Y7: ha-ferroamp has no version entity and the hub's device no software version, so the
+    check waited for a firmware forever and the card asked for a firmware sensor that does not exist."""
+    facts = _facts("ferroamp")
+
+    assert facts.firmware == NO_FIRMWARE and facts.sources["firmware"] == "stated by no entity of the integration"
+    key = firmware_key(facts.firmware, facts.integration, "1.18.0")
+    assert key == "not stated | ferroamp 1.18.0" and firmware_known(key)
+    # A new version of the integration is still a new key.
+    assert firmware_key(facts.firmware, facts.integration, "1.19.0") != key
+    # A brand that states a firmware somewhere still waits for it (`unknown`), as before.
+    assert not firmware_known(firmware_key(_solax(sw_version=None).firmware, "solax_modbus", "2026.11.04"))

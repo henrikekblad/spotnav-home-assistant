@@ -647,9 +647,13 @@ describe("SpotNav controlling the heat", () => {
 
   it("words every state of the switch's line", () => {
     const controlled = answer("controlled.json");
+    const unzoned = { ...controlled, config: { ...controlled.config, zones: controlled.config.zones.map((zone) => ({ ...zone, control: false })) } };
     const at = (control: Partial<NonNullable<HeatAnswer["control"]>>): string | null =>
-      controlLine("sv", { ...controlled, control: { ...controlled.control!, ...control } });
+      controlLine("sv", { ...unzoned, control: { ...controlled.control!, ...control } });
     expect(at({ enabled: false, state: "off" })).toBe("Av: SpotNav visar bara vad den skulle göra.");
+    // A zone's thermostat set by SpotNav is not "off": the line says the zones are still controlled.
+    const zoned = { ...controlled, config: { ...controlled.config, zones: [{ entity_id: "climate.a", offset_c: 0, control: true }] }, control: { ...controlled.control!, enabled: false, state: "off" } };
+    expect(controlLine("sv", zoned)).toBe("Av: SpotNav visar bara vad den skulle göra med värmepumpen. Termostaterna under Zoner styr SpotNav ändå.");
     expect(at({ state: "verifying", reason: "wait", lowered: false })).toBe("Provar att värmepumpen svarar på reläet: väntar på en stund när den värmer.");
     expect(at({ state: "verifying", reason: "closed" })).toBe("Provar nu att värmepumpen svarar på reläet.");
     expect(at({ lowered: false, reason: "normal" })).toBe("Styr: värmepumpen går på sin vanliga kurva just nu.");
@@ -800,7 +804,7 @@ describe("the control paths through the pump's own settings", () => {
     const write = vi.fn(async () => null);
     const form = heatEditor(editorInput(value, write) as never, "path", handlers as never)!.body as HTMLFormElement;
     const labels = [...form.querySelectorAll<HTMLInputElement>("input[type='radio']")].map((radio) => [radio.value, radio.closest("label")!.nextElementSibling?.textContent ?? ""]);
-    expect(labels.map(([path]) => path)).toEqual(["none", "relay", "sg_ready", "sg_ready_api", "offset", "setpoint"]);
+    expect(labels.map(([path]) => path)).toEqual(["none", "relay", "sg_ready", "sg_ready_api", "offset"]);
     expect(labels.filter(([, text]) => text!.includes("Hittad på värmepumpen")).map(([path]) => path)).toEqual(["sg_ready_api", "offset"]);
     choose(form, "offset");
     await vi.waitFor(() =>
@@ -811,7 +815,11 @@ describe("the control paths through the pump's own settings", () => {
     await vi.waitFor(() => expect(write).toHaveBeenLastCalledWith({ control_path: "relay" }));
     // A pump without it is not offered SG Ready through the integration.
     const plain = heatEditor(editorInput(answer()) as never, "path", handlers as never)!.body as HTMLFormElement;
-    expect([...plain.querySelectorAll<HTMLInputElement>("input[type='radio']")].map((radio) => radio.value)).toEqual(["none", "relay", "sg_ready", "offset", "setpoint"]);
+    expect([...plain.querySelectorAll<HTMLInputElement>("input[type='radio']")].map((radio) => radio.value)).toEqual(["none", "relay", "sg_ready", "offset"]);
+    // A stored "setpoint" (no implementation) stays visible so it can be left.
+    const stored = { ...answer(), config: { ...answer().config, control_path: "setpoint" as const } };
+    const kept = heatEditor(editorInput(stored) as never, "path", handlers as never)!.body as HTMLFormElement;
+    expect([...kept.querySelectorAll<HTMLInputElement>("input[type='radio']")].map((radio) => radio.value)).toContain("setpoint");
   });
 
   it("offers the mode's number and the activation switch each in its own editor", () => {

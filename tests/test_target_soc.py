@@ -8,6 +8,9 @@ price wait.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
+import math
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
 from typing import Any
@@ -18,6 +21,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.spotnav.planning.auto_controller import LiveVehicleFacts
 from custom_components.spotnav.planning.auto_settings import DRIVER_TARGET_SOC, TargetSocIntent
+from custom_components.spotnav.planning.planner import SLOT_HOURS, power_kw
 from custom_components.spotnav.vehicles.soc_estimate import (
     CHARGE_EFFICIENCY,
     SocAnchor,
@@ -307,6 +311,49 @@ async def test_a_target_need_goes_through_the_price_wait_with_the_wall_energy(
     assert_nothing_executed(no_execution)
 
 
+@pytest.mark.parametrize(
+    ("soc", "target", "taper_percent"),
+    [(80.0, 100, 10.0), (95.0, 100, 5.0), (80.0, 90, 0.0), (60.0, 80, 0.0)],
+)
+async def test_the_part_of_a_target_above_the_taper_is_planned_at_half_power(
+    harness: Harness, no_execution: dict[str, Any], soc: float, target: int, taper_percent: float
+) -> None:
+    """On a level read now, the need above `TAPER_PERCENT` (90 %) is counted at half the power: the slots are as many as
+    the need and the taper again take at full power."""
+    serve(harness.transport)
+    harness.vehicle_reader = lambda vehicle_id: LiveVehicleFacts(
+        vehicle_id=vehicle_id, soc_percent=soc, reported_capacity_kwh=CAPACITY
+    )
+    controller = await harness.auto(
+        driver=DRIVER_TARGET_SOC, target=TargetSocIntent(vehicle_id="car", target_percent=target)
+    )
+    proposal = controller.snapshot().proposal
+    assert proposal is not None and proposal.has_plan
+    need = (target - soc) / 100 * CAPACITY / CHARGE_EFFICIENCY
+    taper = taper_percent / 100 * CAPACITY / CHARGE_EFFICIENCY
+    per_slot = power_kw(10, 1) * SLOT_HOURS
+    assert proposal.requested_kwh == pytest.approx(need)
+    assert proposal.slots_needed == math.ceil(round((need + taper) / per_slot, 9))
+    assert (proposal.slot_kwh != ()) == (taper > 0)
+    assert_nothing_executed(no_execution)
+
+
+async def test_a_level_nobody_read_plans_the_whole_need_at_full_power(
+    harness: Harness, no_execution: dict[str, Any]
+) -> None:
+    """A full charge from empty is planned when no level reads: that is no level, so no part of it is slower."""
+    serve(harness.transport)
+    harness.vehicle_reader = lambda vehicle_id: LiveVehicleFacts(vehicle_id=vehicle_id, reported_capacity_kwh=20.0)
+    controller = await harness.auto(
+        driver=DRIVER_TARGET_SOC, target=TargetSocIntent(vehicle_id="car", target_percent=100)
+    )
+    proposal = controller.snapshot().proposal
+    assert proposal is not None and proposal.has_plan
+    assert proposal.slot_kwh == ()
+    assert proposal.slots_needed == math.ceil(round(20.0 / CHARGE_EFFICIENCY / (power_kw(10, 1) * SLOT_HOURS), 9))
+    assert_nothing_executed(no_execution)
+
+
 # ------------------------------------------------- the real charger, controller and dashboard
 
 from freezegun import freeze_time  # noqa: E402
@@ -330,7 +377,7 @@ async def test_the_soc_block_and_the_capability_follow_the_reader(
         "value": 40.0, "age_s": 0, "source": "vehicle", "estimated": False,
         "target_percent": 80.0, "need_kwh": 34.22, "capacity_kwh": CAPACITY, "vehicle_name": "EV6",
         "vehicle_id": car_id, "vehicles": [], "missing": [],
-        "vehicle_max_percent": None, "efficiency": 0.9,
+        "vehicle_max_percent": None, "target_max_percent": None, "raise_max_percent": None, "efficiency": 0.9,
         # The battery's room to 100 %: (100 - 40) % of 77 kWh, at the wall.
         "room_kwh": 51.33,
     }
@@ -348,6 +395,43 @@ async def test_the_soc_block_and_the_capability_follow_the_reader(
     assert estimated["estimated"] is True and estimated["source"] == "vehicle"
     assert estimated["value"] == pytest.approx(40.0 + 30.0 * 0.9 / 77.0 * 100.0, abs=0.1)
     assert estimated["age_s"] >= 7000
+
+
+@freeze_time(NOW)
+async def test_the_soc_block_counts_on_the_calendars_level_while_the_plan_uses_it(
+    hass: HomeAssistant, offline_relay: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An event's level is the plan's for its departure (`_calendar_overlay`): the card's target and need follow it,
+    and the stored target stays the person's."""
+    charger, _, _ = await charger_and_car(hass)
+    preview = preview_for(hass, charger.entry_id)
+    assert preview is not None
+    status: dict[str, Any] = {
+        "entity_id": "calendar.trips", "state": "used", "departure": "2026-10-02T08:00:00+00:00", "summary": "50%",
+        "all_day": False, "target_percent": 50.0, "target_kwh": None, "target_used": "percent",
+    }
+    monkeypatch.setattr(preview, "calendar_status", lambda: dict(status))
+    auto_store = domain_data(hass).auto_store
+    assert auto_store is not None
+    # A calendar decides only with the departure on.
+    await auto_store.async_update(charger.entry_id, mutate=lambda settings: replace(settings, departure_enabled=True))
+
+    def soc() -> dict[str, Any]:
+        return dashboard_api.serialize_dashboard(dashboard_api.capture_dashboard(hass, charger), can_act=True)["soc"]
+
+    # 40 % to 50 % of 77 kWh at 0.9: 8.56 kWh from the wall.
+    assert (soc()["target_percent"], soc()["need_kwh"]) == (50.0, 8.56)
+    assert auto_store.settings(charger.entry_id).target.target_percent == 80
+
+    # A level the plan does not use (a charger planning an amount), or no event ahead: the stored target.
+    status["target_used"] = None
+    assert (soc()["target_percent"], soc()["need_kwh"]) == (80.0, 34.22)
+    status.update(state="daily", target_percent=None, target_used=None)
+    assert soc()["target_percent"] == 80.0
+    # The departure turned off: the calculation's last word on the calendar no longer counts.
+    status.update(state="used", target_percent=50.0, target_used="percent")
+    await auto_store.async_update(charger.entry_id, mutate=lambda settings: replace(settings, departure_enabled=False))
+    assert soc()["target_percent"] == 80.0
 
 
 @freeze_time(NOW)

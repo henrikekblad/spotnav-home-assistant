@@ -8,7 +8,7 @@ import contextlib
 import logging
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_RESTORED
@@ -34,14 +34,21 @@ from .const import (
     STORE_VERSION,
     _METHOD_SERVICES,
 )
-from . import by_hand, follow
+from . import by_hand, follow, stop_record
 from .stored import _orphans, async_hand_back_stored, store_key
+from .tou import async_tou_hand_back_stored
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
 
 class Life:
     """The start, the timer and the stop. A mixin of `BatteryControl`, on its state."""
+
+    if TYPE_CHECKING:
+        # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
+        def _tou_load(self, data: Any) -> None: ...
+        async def _async_tou_hand_back(self, reason: str) -> None: ...
+        async def _async_tou_task_end(self) -> None: ...
 
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
@@ -128,6 +135,8 @@ class Life:
         self._load_gate(self._stored.get("gate"))
         self.response = ResponseLog.from_dict(self._stored.get("reaction"))
         self._uids = follow.load(self._stored.get(follow.ENTITY_UIDS))
+        self.last_stop = stop_record.load(self._stored.get(stop_record.STORE_KEY))
+        self._tou_load(self._stored.get("deye_tou"))
         await self._async_check_codes()
         self._take_back("battery", control_for, self._stored)
         self._set_aside("battery", control_for, self._stored)
@@ -219,6 +228,7 @@ class Life:
                 continue
             services = (
                 [tuple(full.split(".", 1)) for full in role.services.values()] if role.method == "service"
+                else [("mqtt", "publish")] if role.method == "publish"
                 else [(role.method, service) for service in _METHOD_SERVICES.get(role.method, ())]
             )
             if not all(self.hass.services.has_service(domain, service) for domain, service in services):
@@ -250,6 +260,8 @@ class Life:
         # The battery first (a grid charge adds import; a lower export limit never does), then the export limit.
         if self.executor is not None:
             await self._async_until_handed_back(reason)
+        # A Deye's time-of-use table, which repeats every day if it stays.
+        await self._async_tou_hand_back(reason)
         if export and self.export_executor is not None:
             await self._async_export_until_handed_back(reason)
 
@@ -266,33 +278,66 @@ class Life:
         if self._timer_cancel is not None:
             self._timer_cancel()
             self._timer_cancel = None
-        start = self._start_task
-        if start is not None and not start.done():
-            start.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await start
-        look = self._look_task
-        if look is not None and not look.done():
-            _done, pending = await asyncio.wait({look}, timeout=LOOK_WAIT_S)
-            for task in pending:
-                task.cancel()
+        began = asyncio.get_running_loop().time()
+        before = stop_record.held_roles(self)
+        raised = False
+        try:
+            start = self._start_task
+            if start is not None and not start.done():
+                start.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await task
-        if self._started or self._holds_anything():
-            # Also when the start did not finish: an executor it made from the store may hold a snapshot.
-            try:
-                async with asyncio.timeout(HAND_BACK_DEADLINE_S * 2 + 5.0):
-                    await self.async_stop("unload")
-            except TimeoutError:
-                _LOGGER.warning("SpotNav battery control: the hand-back on unload did not finish; it is finished at the next start")
-            except Exception:  # noqa: BLE001 - the rest of the site must still shut down; the state is stored
-                _LOGGER.warning("SpotNav battery control: the hand-back on unload failed", exc_info=True)
+                    await start
+            look = self._look_task
+            if look is not None and not look.done():
+                _done, pending = await asyncio.wait({look}, timeout=LOOK_WAIT_S)
+                for task in pending:
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await task
+            # A Deye's time-of-use look in progress (its own task) ends before the hand-back takes the table's lock.
+            with contextlib.suppress(Exception):
+                await self._async_tou_task_end()
+            # What a look or the start took meanwhile counts as held too.
+            before += [role for role in stop_record.held_roles(self) if role not in before]
+            if self._started or self._holds_anything():
+                # Also when the start did not finish: an executor it made from the store may hold a snapshot.
+                try:
+                    async with asyncio.timeout(HAND_BACK_DEADLINE_S * 2 + 5.0):
+                        await self.async_stop("unload")
+                except TimeoutError:
+                    raised = True
+                    _LOGGER.warning(
+                        "SpotNav battery control: the hand-back on unload did not finish; it is finished at the next start"
+                    )
+                except Exception:  # noqa: BLE001 - the rest of the site must still shut down; the state is stored
+                    raised = True
+                    _LOGGER.warning("SpotNav battery control: the hand-back on unload failed", exc_info=True)
+        except asyncio.CancelledError:
+            # The stop's deadline ended it: recorded here, saved by the site (`_async_keep_after_cut`).
+            self._note_stop(before, began, raised=True, cut=True)
+            raise
+        self._note_stop(before, began, raised=raised)
         if self._loaded:
             # Never before the store was read (a start cancelled early): its snapshot stays for the next start.
             with contextlib.suppress(Exception):
                 await self._async_save()
         with contextlib.suppress(Exception):
             self._tell_by_hand_if_disabled()
+
+    def _note_stop(self, before: list[str], began: float, *, raised: bool, cut: bool = False) -> None:
+        """At Home Assistant's stop (not an entry's unload): the hand-back's outcome, logged and kept for the store
+        (`stop_record.py`)."""
+        if not self.at_stop:
+            return
+        with contextlib.suppress(Exception):
+            after = stop_record.held_roles(self)
+            row = stop_record.record(
+                at=dt_util.now().isoformat(), ha_state=str(self.hass.state.value), before=before, after=after,
+                seconds=asyncio.get_running_loop().time() - began,
+                result=stop_record.outcome(before, after, raised=raised, cut=cut),
+            )
+            self.last_stop = row
+            stop_record.log(self.site.entry_id, row)
 
     def _tell_by_hand_if_disabled(self) -> None:
         """The unload ended with something still held and the site's entry is disabled: no start follows, so the
@@ -322,6 +367,12 @@ class Life:
             held = await async_hand_back_stored(hass, config or {}, data)
         except Exception:  # noqa: BLE001
             _LOGGER.warning("SpotNav battery control: the hand-back of a removed site failed", exc_info=True)
+            held = True
+        try:
+            # A Deye's time-of-use table SpotNav still holds: its copy of the owner's table is the only one.
+            held = await async_tou_hand_back_stored(hass, config or {}, data) or held
+        except Exception:  # noqa: BLE001 - the store is kept: a removal never loses the owner's table
+            _LOGGER.warning("SpotNav battery control: the time of use hand-back of a removed site failed", exc_info=True)
             held = True
         # The message names a site that is gone: nothing could act on it or clear it any more, held or not. What
         # is still held stays in the log below and in the kept store.

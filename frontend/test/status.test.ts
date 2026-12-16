@@ -227,6 +227,15 @@ describe("the status line renders the block and nothing else", () => {
     expect(issuesOf(topOff, "en")).toEqual([]);
   });
 
+  it("says why the charger is still on after the car ended a charge to its own limit", () => {
+    const leftOn = block(statusLine("left_on_full", {}));
+    expect(statusText(leftOn, format("en"), NOW)).toContain("The car is full. The charger is left on");
+    const sv = statusText(leftOn, format("sv"), NOW);
+    expect(sv).toContain("Bilen är full. Laddaren lämnas på");
+    expect(sv).not.toContain("avgång");
+    expect(issuesOf(leftOn, "en")).toEqual([]);
+  });
+
   it("says the car charges on after a missed departure, and where that charge ended short", () => {
     const target = block(
       statusLine("charging_after_departure", {
@@ -315,6 +324,21 @@ describe("the status line renders the block and nothing else", () => {
     expect(statusText(status, format("sv"), NOW)).toContain("Garage Easee och den här laddaren är samma fysiska laddare.");
     const issues = issuesOf({ tone: "notice", lines: [statusLine("duplicate_charger", { other: "Garage Easee" })] } as unknown as Status, "en");
     expect(issues.map((issue) => issueText("en", issue))[0]).toContain("Garage Easee and this charger");
+  });
+
+  it("says the main fuse was exceeded with load balancing off, in amperes, with what to do", () => {
+    const line = statusLine("fuse_exceeded_lb_off", { phase: "L1", peak_a: 25.4, fuse_a: 16 });
+    const status = block(statusLine("waiting_for_tomorrow"), line);
+    expect(statusText(status, format("en"), NOW)).toContain(
+      "The grid went above your main fuse (25.4 A on L1, fuse 16 A) while load balancing is off. Turn on load balancing",
+    );
+    expect(statusText(status, format("sv"), NOW)).toContain("huvudsäkring (25,4 A på L1, säkring 16 A)");
+    for (const language of ["nb", "da", "fi", "de", "es", "fr", "nl"] as const) {
+      expect(statusText(block(line), format(language), NOW)).toContain("L1");
+    }
+    const issues = issuesOf({ tone: "notice", lines: [line] } as unknown as Status, "en");
+    expect(issues).toHaveLength(1);
+    expect(issueText("en", issues[0]!)).toContain("check the main fuse size in the site settings");
   });
 
   it("names the charge control that is gone or disabled, and keeps the general wording otherwise", () => {

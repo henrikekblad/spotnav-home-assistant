@@ -116,6 +116,9 @@
     "off_no_surplus",
     "on_modulate",
     "on_steady",
+    "own_regulation",
+    "own_regulation_refused",
+    "own_regulation_start",
     "phase_down",
     "phase_up",
     "start_after_delay",
@@ -275,6 +278,14 @@
       ],
       "tone": "normal"
     },
+    "fuse_exceeded_lb_off": {
+      "params": [
+        "fuse_a",
+        "peak_a",
+        "phase"
+      ],
+      "tone": "notice"
+    },
     "guest_done": {
       "params": [],
       "tone": "normal"
@@ -380,6 +391,10 @@
         "departure",
         "target_kw"
       ],
+      "tone": "normal"
+    },
+    "left_on_full": {
+      "params": [],
       "tone": "normal"
     },
     "load_balancing_limited": {
@@ -633,6 +648,14 @@
       "params": [],
       "tone": "normal"
     },
+    "solar_own_regulation": {
+      "params": [],
+      "tone": "normal"
+    },
+    "solar_own_regulation_refused": {
+      "params": [],
+      "tone": "notice"
+    },
     "solar_site_incomplete": {
       "params": [
         "phases"
@@ -656,6 +679,10 @@
       "tone": "normal"
     },
     "starting_up": {
+      "params": [],
+      "tone": "normal"
+    },
+    "stop_rests": {
       "params": [],
       "tone": "normal"
     },

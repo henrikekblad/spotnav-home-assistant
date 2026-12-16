@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import gzip
 import hashlib
 import json
@@ -242,3 +243,49 @@ async def test_the_address_is_kept_for_the_next_report_and_the_beta_box(
     # A refused address is not saved.
     await ws_call(client, _send(email="not an address"))
     assert beta_of(hass).state.email == "me@example.com"
+
+
+async def test_the_same_report_again_answers_the_first_reference_without_sending(
+    hass: HomeAssistant, hass_ws_client, aioclient_mock, monkeypatch
+) -> None:
+    await setup_charger_and_site(hass)
+    aioclient_mock.post(URL, status=201, json={"ref": "SN-7KQ4"})
+    client = await admin(hass, hass_ws_client)
+
+    first = await ws_call(client, _send())
+    again = await ws_call(client, _send())
+
+    assert first["result"]["ref"] == again["result"]["ref"] == "SN-7KQ4"
+    assert aioclient_mock.call_count == 1
+    # Another message, or another address, is another report.
+    await ws_call(client, _send(message="Another thing"))
+    await ws_call(client, _send(email="me@example.com"))
+    assert aioclient_mock.call_count == 3
+    # A minute after the answer the same words are sent again.
+    later = support_report.monotonic() + support_report.DUPLICATE_WINDOW_S + 1
+    monkeypatch.setattr(support_report, "monotonic", lambda: later)
+    await ws_call(client, _send())
+    assert aioclient_mock.call_count == 4
+
+
+async def test_presses_while_the_first_is_sent_share_its_answer(hass: HomeAssistant, aioclient_mock) -> None:
+    await setup_charger_and_site(hass)
+    aioclient_mock.post(URL, status=201, json={"ref": "SN-ABCD"})
+
+    results = await asyncio.gather(
+        *(support_report.async_send_support_report_once(hass, "It stopped", None) for _ in range(3))
+    )
+
+    assert [result.ref for result in results] == ["SN-ABCD"] * 3
+    assert aioclient_mock.call_count == 1
+
+
+async def test_a_refused_report_is_sent_again(hass: HomeAssistant, aioclient_mock) -> None:
+    await setup_charger_and_site(hass)
+    aioclient_mock.post(URL, status=503)
+
+    first = await support_report.async_send_support_report_once(hass, "It stopped", None)
+    second = await support_report.async_send_support_report_once(hass, "It stopped", None)
+
+    assert first.error == second.error == "spotnav_report_server"
+    assert aioclient_mock.call_count == 2

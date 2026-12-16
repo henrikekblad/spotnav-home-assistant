@@ -569,7 +569,7 @@ def plan_battery(
 
     `keep` is the action (and, for a grid charge, its kW) a plan made before has for the first slot, the one running
     now. The new plan replaces it only when it is better by more than `keep_min_gain` (minor units, on the
-    objective): a running action does not flip for a few öre (Predbat's `metric_min_improvement`). The plan then
+    objective): a running action does not flip for a few öre. The plan then
     says whether it kept the action (`kept`) and what the new one would have gained (`keep_gain`).
     `baseline` is the self-consumption run to measure against (a mode's plan is measured against the battery's own
     floor, not the mode's); by default the request's own.

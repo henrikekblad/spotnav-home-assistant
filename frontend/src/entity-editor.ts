@@ -387,6 +387,9 @@ export function conflictText(language: Language, conflict: ControlConflict, name
   if (conflict.kind === "other_controller") {
     return translate(language, "control.otherController", { name: conflict.label });
   }
+  if (conflict.kind === "own_solar_grid_share") {
+    return translate(language, "control.ownSolarGridShare", { label: conflict.label, percent: conflict.state, name });
+  }
   return conflict.kind === "disabled"
     ? translate(language, "control.disabled", { name })
     : translate(language, "control.conflict", { label: conflict.label, name });

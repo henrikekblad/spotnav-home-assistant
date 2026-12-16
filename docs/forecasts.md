@@ -12,8 +12,8 @@ What SpotNav 3.0 does today beside charging cars. Each part below says whether i
 
 | Part | Today |
 | --- | --- |
-| House load forecast | Acts on car plans under an import target (and on the switched load's shadow plan); shown on the site |
-| Solar forecast correction | Shadow: logged and scored; the battery plan (also shadow) reads it; the Hybrid strategy still reads the raw forecast |
+| House load forecast | Acts on car plans under an import target and on the sun the Hybrid strategy counts on (and on the switched load's shadow plan); shown on the site |
+| Solar forecast correction | Acts on the Hybrid strategy's car plans once it has learnt; the battery plan (shadow) reads it too; logged and scored |
 | Expected solar surplus | A read-only sensor for your own automations; SpotNav acts on nothing from it |
 | Calendar departure | Acts: it moves a car's departure and target |
 | Switched load | Shadow: SpotNav shows when it would switch it and never does |
@@ -30,6 +30,13 @@ typical hour instead, the median, without the in-day adjustment below; the cars 
 solar production in the Energy dashboard it uses the house's *whole* load (the grid less the car less the battery, plus what
 the sun produced), so the battery's own cycling is not mistaken for the house. With a battery it uses that from the first
 hour; with solar only, until it has three days of that it uses the import less the chargers.
+
+An hour that counted a car as the house is corrected by itself. Where the Energy dashboard's statistics and a charger's
+own energy register show that the car took energy in an hour, but the hour's whole load still holds it (a charger
+SpotNav could not read yet, for example), the hour is worked out again from the statistics with the car taken out.
+SpotNav checks the last eight weeks after each start of Home Assistant and each new hour as it comes in. It only ever
+lowers an hour, only where the charger's own register says the car charged while SpotNav saw no charging, and
+only for two hours in a row or more, so a register that books its energy late changes nothing.
 
 It also uses, without any setting:
 
@@ -49,8 +56,9 @@ which takes two weekends. The first review of how well it did comes the night af
 **What it does.** A plan for a car counts on it when an import target is set: the room left for the car is the target less
 the house's expected load for each hour, so an evening peak is planned around. On a site where the house is measured as its
 whole load (a battery or solar production), the car's room uses a separate forecast of the net import, which already holds
-what the battery and the sun really did in each hour. The hold and the main fuse never use it; they
-stay on what is measured. It is shown as the site's *House load forecast* sensor (diagnostic) and in the
+what the battery and the sun really did in each hour. Under the Hybrid strategy the house's whole load is also taken off
+the sun a car's plan counts on, hour by hour, where the site knows it (see [Hybrid](strategies.md#hybrid)). The hold and
+the main fuse never use it; they stay on what is measured. It is shown as the site's *House load forecast* sensor (diagnostic) and in the
 [house card](house-card.md).
 
 How this model was tested, and the alternatives we rejected: [How the forecasts are tested](forecast-experiments.md).
@@ -84,8 +92,9 @@ days of evidence, and *shadow* from then on. The other kind keeps its factor at 
 factor moves a fifth of the way towards the week's
 ratio every night, so it takes some more days to settle.
 
-**What it does.** The corrected and the raw forecast are both logged and scored each night. The battery plan reads the
-corrected one once it has learnt. The Hybrid strategy keeps reading the raw forecast. The corrected forecast appears as the
+**What it does.** The corrected and the raw forecast are both logged and scored each night. The battery plan and the
+Hybrid strategy read the corrected one once it has learnt. Hybrid then counts on 70 % of the sun it expects, in place of
+the half it counts on of a forecast as the provider gives it. The corrected forecast appears as the
 site's *Solar forecast* sensor (diagnostic, `basis` is `raw` until learnt, then `corrected`) and as an option for the Energy
 dashboard (see [Home batteries](home-battery.md#forecasts-for-other-energy-tools)).
 
@@ -115,7 +124,8 @@ automations.
 
 It is unknown while the site has no whole-load figure for the house (a solar or battery site that has not kept enough hours
 yet), and a sun forecast older than three hours is not used. It is a prediction: several automations that act on it can
-overbook the same sun, so let one of them own it. SpotNav itself acts on nothing from it.
+overbook the same sun, so let one of them own it. SpotNav itself acts on nothing from the sensor; the Hybrid strategy
+counts on the same sun and house, read again at each plan.
 
 ## Departure from a calendar
 
@@ -126,7 +136,8 @@ minutes, up to seven days ahead.
   not departures, also once the first has gone.
 * **The target is in the event's text.** Write it in the title or description: `mål: 80`, `target: 80 %`, `80%` or
   `30 kWh`. A percentage is used where the charger plans to a level and kWh where it plans an amount; the other kind is
-  not used and the dialog says so.
+  not used and the dialog says so. While the event is ahead the card shows its target and need, in the car line and the
+  Plan cell; your stored target stays as it is and counts again after the event.
 * An all-day event is a departure at the daily time (unless a timed event that day starts earlier). A multi-day event is a
   departure at its start.
 * Tick **Only the calendar decides** and a day without an event has no departure. Otherwise such days keep the daily

@@ -584,7 +584,7 @@ def _management(
     for rule in adapter.modes:
         matched = [entity for entity in entities if rule.match.matches(entity.domain, entity.unique_id)]
         entity = find_entity(rule.match, _without_leftovers(matched), battery)
-        if entity is None or entity.disabled:
+        if entity is None or entity.disabled or (rule.unread_free and not rule.required and not entity.available):
             if rule.required:
                 unknown.append(f"{rule.label}:not_found")
                 settings[rule.label] = None
@@ -689,24 +689,47 @@ def _unknown_brand_soc(entities: Sequence[EntityFact], battery: EntityFact) -> E
     return None
 
 
+#: What a firmware string is padded with: whitespace and the NUL bytes of an empty register.
+FIRMWARE_PAD: Final = " \t\r\n\x0b\x0c\x00"
+
+
+def blank_firmware(text: Any) -> bool:
+    """Whether a firmware string says nothing: not a string, or blank or no reading once whitespace and NUL bytes
+    are taken off (a Modbus register that reads 30 NUL bytes)."""
+    return not isinstance(text, str) or text.strip(FIRMWARE_PAD).lower() in _NO_READING
+
+
 def device_firmware(sw_version: Any) -> str | None:
     """A device registry entry's `sw_version` as the firmware, stripped; `None` when it is blank or no reading, so
     the firmware stays unknown rather than a key made of nothing."""
-    if not isinstance(sw_version, str):
+    if blank_firmware(sw_version):
         return None
-    text = sw_version.strip()
-    return None if text.lower() in _NO_READING else text
+    return sw_version.strip(FIRMWARE_PAD)
 
 
-def _firmware(entity: EntityFact | None, sw_version: str | None, sources: dict[str, str]) -> str | None:
+#: The firmware of a plant whose integration states none (`Adapter.states_no_firmware`): a known key, never `unknown`.
+NO_FIRMWARE: Final = "not stated"
+
+
+def _firmware(
+    entity: EntityFact | None, sw_version: str | None, sources: dict[str, str], *, states_none: bool = False
+) -> str | None:
     """The firmware: the adapter's firmware entity first, else the battery device's software version (SolaX Modbus
-    keeps its firmware registers internal and puts the version only on its inverter device)."""
+    keeps its firmware registers internal and puts the version only on its inverter device), else `NO_FIRMWARE` for
+    an integration that states none (`states_none`). An entity that reads only whitespace and NUL bytes is no
+    firmware entity."""
+    if entity is not None and blank_firmware(entity.state):
+        sources.pop("firmware", None)
+        entity = None
     if entity is not None:
         # As read, unstripped: the reports kept per firmware key were stored under this string.
         return entity.state
     firmware = device_firmware(sw_version)
     if firmware is not None:
         sources["firmware"] = "device sw_version"
+    elif states_none:
+        sources["firmware"] = "stated by no entity of the integration"
+        return NO_FIRMWARE
     return firmware
 
 
@@ -858,7 +881,7 @@ def battery_facts(
         inverter_charge_kw=inverter_charge_kw,
         inverter_discharge_kw=inverter_discharge_kw,
         reserve_soc_pct=reserve_soc_pct,
-        firmware=_firmware(firmware_entity, sw_version, sources),
+        firmware=_firmware(firmware_entity, sw_version, sources, states_none=adapter.states_no_firmware),
         on_grid=on_grid,
         plant_phase_entities=plant_phases,
         power_dc=adapter.dc_power is not None and adapter.dc_power.matches(battery.domain, battery.unique_id),

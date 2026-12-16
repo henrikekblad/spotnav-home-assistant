@@ -12,7 +12,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
-from ..const import CONF_GRID_POWER_SOURCE, CONF_MEASUREMENT_MODE, MEASUREMENT_MODE_DERIVED, MEASUREMENT_MODE_DIRECT
+from ..const import (
+    CONF_BATTERY_AGGREGATE_POWER_ENTITY,
+    CONF_BATTERY_PER_PHASE_SOURCE,
+    CONF_GRID_POWER_SOURCE,
+    CONF_MEASUREMENT_MODE,
+    MEASUREMENT_MODE_DERIVED,
+    MEASUREMENT_MODE_DIRECT,
+)
 from .measurement_source import grid_power_source_from_dict
 
 #: A direct site without the meter's total grid power.
@@ -43,3 +50,8 @@ def solar_capability(measurement_mode: Any, grid_power_source: Any) -> SolarCapa
 def site_solar_capable(config: Mapping[str, Any]) -> bool:
     """Whether the site with this configuration can run solar and hybrid."""
     return solar_capability(config.get(CONF_MEASUREMENT_MODE), config.get(CONF_GRID_POWER_SOURCE)).capable
+
+
+def home_battery_configured(config: Mapping[str, Any]) -> bool:
+    """Whether the site's configuration names a home battery's power, as a whole or per phase."""
+    return bool(config.get(CONF_BATTERY_AGGREGATE_POWER_ENTITY) or config.get(CONF_BATTERY_PER_PHASE_SOURCE))

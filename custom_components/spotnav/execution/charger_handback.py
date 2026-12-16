@@ -32,6 +32,12 @@ What is done, once, through the same paths SpotNav drove the charger with (`char
   button, and a charge or an "on" control seen with no stop of SpotNav's on its way. So a person's stop, or one by
   someone or something else, is left as it is. A control that cannot tell (button pairs) is left alone, since
   pressing Start would start a charge rather than allow one.
+* **The rest.** A charger that has learnt to rest (`StartStopPath.rests`, kept in its record's `adapter_memory`: a
+  zappi whose operator authorises each session) stands in its own solar mode wherever SpotNav would have stopped it.
+  With SpotNav gone nothing decides what it charges there (the surplus, and the grid's power under its own boost or
+  a share it may take from the grid), so its stop option is selected once: what SpotNav's stops stood for. Only while
+  its control reads that mode; a charger that never learnt it is left in whatever mode it reads. At a restart the
+  rest stays, as every stop does: nothing here runs then.
 
 Each step that fails is logged and the removal or disable goes on; what was done, or why nothing was, is logged at info.
 Nothing here touches another charger: a site whose load balancing still governs others keeps doing so. A charger
@@ -78,7 +84,7 @@ async def async_hand_back_charger(hass: HomeAssistant, entry: ConfigEntry, *, wh
     """Give the charger of a deleted or disabled entry back as SpotNav found it, as far as SpotNav knows; `why`
     (`removed`, `disabled`) is for the log. See the module docstring.
 
-    Returns what was done (`started`, `current <n> A`), for the log and the tests. Never raises.
+    Returns what was done (`started`, `stopped`, `current <n> A`), for the log and the tests. Never raises.
     """
     from .controller import ocpp_target_of
 
@@ -120,28 +126,27 @@ async def async_hand_back_charger(hass: HomeAssistant, entry: ConfigEntry, *, wh
     try:
         is_paused = getattr(adapter.path, "is_paused", None)
         stopped = adapter.enabled_state() is False or (callable(is_paused) and is_paused() is True)
+        # At rest in its own solar mode in place of a stop (see the module docstring).
+        resting = adapter.rests and adapter.on_own_solar()
     except Exception:  # noqa: BLE001 - a control that cannot be read is not started
         _LOGGER.debug("async_hand_back_charger: ignored failure (a control that cannot be read is not started)", exc_info=True)
-        stopped = False
+        stopped = resting = False
     if stopped and not own_stop:
         left.append("it was stopped by a person or outside SpotNav, so it stays stopped")
-    elif stopped:
+    elif stopped or resting:
+        # One command: a stop of SpotNav's own is undone, or a charger at rest is stopped, as the rest stood for.
+        found = "the charger rests in its own solar mode and" if resting else "SpotNav had stopped the charger and"
+        wanted = "be stopped" if resting else "turn it back on"
         try:
             # A start that is itself a current write (ABB's) starts at the current the charger had before SpotNav.
-            if await adapter.async_start(before):
-                done.append("started")
+            if await (adapter.async_stop() if resting else adapter.async_start(before)):
+                done.append("stopped" if resting else "started")
             else:
                 _LOGGER.warning(
-                    "SpotNav charger %s: SpotNav had stopped the charger and could not turn it back on "
-                    "(its control is unavailable)",
-                    label,
+                    "SpotNav charger %s: %s could not %s (its control is unavailable)", label, found, wanted
                 )
         except Exception:  # noqa: BLE001 - logged; the current is still handed back
-            _LOGGER.warning(
-                "SpotNav charger %s: SpotNav had stopped the charger and could not turn it back on",
-                label,
-                exc_info=True,
-            )
+            _LOGGER.warning("SpotNav charger %s: %s could not %s", label, found, wanted, exc_info=True)
 
     if adapter.capabilities.set_current:
         if before is None:

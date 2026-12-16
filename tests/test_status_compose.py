@@ -13,6 +13,7 @@ from custom_components.spotnav.planning.status_compose import (
     STATUS_CODES,
     CatchUpFacts,
     HybridFacts,
+    FuseExceededFacts,
     LoadBalancingFacts,
     OwnModeFacts,
     PlanningFacts,
@@ -619,6 +620,15 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
         ],
     ),
     (
+        "under a person's Stop a charger that rests in its own solar mode says its session stays open",
+        base(paused=True, pause_choice="manual", pause_action="stop", pause_scope="plug_in", resting=True),
+        "normal",
+        [
+            {"code": "paused", "params": {"until": None, "choice": "manual", "action": "stop", "ends": "unplug"}},
+            {"code": "stop_rests", "params": {}},
+        ],
+    ),
+    (
         "a person's Start says nothing of an unplug nobody sees: the car being full ends it too",
         base(paused=True, pause_choice="manual", pause_action="start", pause_scope="plug_in", stop_unplug_unseen=True),
         "normal",
@@ -887,6 +897,19 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
         base(load_balancing_capable=True, waiting_for_tomorrow=True),
         "notice",
         [{"code": "waiting_for_tomorrow", "params": {}}, {"code": "load_balancing_unavailable", "params": {}}],
+    ),
+    (
+        "the main fuse exceeded while load balancing is off: what to do, with the phase, its peak and the fuse",
+        base(
+            waiting_for_tomorrow=True,
+            load_balancing=LoadBalancingFacts(state="observing", active_control_enabled=False),
+            fuse_exceeded=FuseExceededFacts(phase="L1", peak_a=25.4, fuse_a=16.0),
+        ),
+        "notice",
+        [
+            {"code": "waiting_for_tomorrow", "params": {}},
+            {"code": "fuse_exceeded_lb_off", "params": {"phase": "L1", "peak_a": 25.4, "fuse_a": 16.0}},
+        ],
     ),
     (
         "a charger whose own scheduler holds the charge says so, and only while it is not charging",
@@ -1164,6 +1187,36 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
                 "params": {"soc_percent": 53.0, "basis": "reading", "reading_age_s": 0, "stopped_at": iso(-3)},
             },
         ],
+    ),
+    (
+        "the sun handed to the charger's own solar regulation says so, charging or waiting",
+        base(
+            strategy="solar",
+            planning=planning("planning_unavailable", "solar_running"),
+            solar=SolarFacts(state="on", reason="own_regulation"),
+        ),
+        "normal",
+        [{"code": "solar_own_regulation", "params": {}}],
+    ),
+    (
+        "and at the start that selected the charger's own mode, with no current of SpotNav's to name",
+        base(
+            strategy="solar",
+            planning=planning("planning_unavailable", "solar_running"),
+            solar=SolarFacts(state="on", reason="own_regulation_start", requested_a=16),
+        ),
+        "normal",
+        [{"code": "solar_own_regulation", "params": {}}],
+    ),
+    (
+        "a charger that does not take its own solar mode says so, as a notice",
+        base(
+            strategy="solar",
+            planning=planning("planning_unavailable", "solar_running"),
+            solar=SolarFacts(state="on", reason="own_regulation_refused"),
+        ),
+        "notice",
+        [{"code": "solar_own_regulation_refused", "params": {}}],
     ),
     (
         "a solar headline that says charging is never followed by a stop",
@@ -1489,6 +1542,24 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
             {"code": "charging_to_vehicle_limit", "params": {"percent": 80}},
             {"code": "topping_off", "params": {"until": aware_iso(NOW + timedelta(minutes=30))}},
         ],
+    ),
+    (
+        "a charger left on after the car ended a charge to its own limit says why it is still on",
+        base(left_on=True),
+        "normal",
+        [{"code": "left_on_full", "params": {}}],
+    ),
+    (
+        "preconditioning on a charger left on is still the car's own, not a charge of the plan's",
+        base(charging=True, left_on=True),
+        "normal",
+        [{"code": "left_on_full", "params": {}}],
+    ),
+    (
+        "a charger left on beside a strategy headline is a fact line",
+        base(left_on=True, hybrid=HybridFacts(reason="satisfied_need_met")),
+        "normal",
+        [{"code": "hybrid_satisfied", "params": {}}, {"code": "left_on_full", "params": {}}],
     ),
     (
         "a charge after a missed departure says the target, the level and its latest end",

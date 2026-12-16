@@ -60,6 +60,8 @@ from .grid_tariff import (
     POWER_LEVEL_KEYS,
     READS_FEE_BANDS,
     READS_POWER_LEVEL,
+    READS_DEMAND_PLANS,
+    DEMAND_PLANS,
 )
 from .price_source import async_webhook_answer_price_duplicate, async_webhook_choose_price_source
 from .camera import WEBHOOK_ACTIONS as CAMERA_ACTIONS
@@ -111,6 +113,10 @@ APP_READS_IDENTIFICATION_STATUS: Final = "identification_status"
 #: said before them, `solar_waiting_for_sun`, in their place.
 APP_UNREAD_SOLAR_NO_CAR_CODES: Final = ("solar_no_car", "solar_no_car_surplus")
 APP_READS_SOLAR_NO_CAR_STATUS: Final = "solar_no_car_status"
+#: The solar line of a charger on its own solar regulation: an app that does not read `APP_READS_OWN_SOLAR` gets
+#: `solar_waiting_for_sun` in its place (it charges or waits by the charger's own reckoning, and says no current).
+APP_UNREAD_OWN_SOLAR_CODES: Final = ("solar_own_regulation", "solar_own_regulation_refused")
+APP_READS_OWN_SOLAR: Final = "own_solar_regulation"
 #: The car's minimum charge level: an app that does not read `APP_READS_MIN_SOC` gets the ordinary charging line in
 #: place of `min_soc_charging`, and vehicle rows without `min_percent` (its settings row is never offered).
 APP_UNREAD_MIN_SOC_CODES: Final = ("min_soc_charging",)
@@ -187,6 +193,10 @@ APP_UNREAD_GUEST_CODES: Final = ("guest_planned", "guest_done")
 #: block's tone stays as it was.
 APP_UNREAD_STOP_UNPLUG_UNSEEN_CODES: Final = ("stop_unplug_unseen",)
 APP_READS_STOP_UNPLUG_UNSEEN: Final = "stop_unplug_unseen"
+#: Under a person's Stop the charger rests in its own solar mode (`stop_rests`): left out for an app that does not
+#: read `APP_READS_STOP_RESTS`, as the line above is.
+APP_UNREAD_STOP_RESTS_CODES: Final = ("stop_rests",)
+APP_READS_STOP_RESTS: Final = "stop_rests"
 #: A limit outside SpotNav's reach caps the charge (`charger_circuit_limited`, Easee's circuit dynamic limit): left out
 #: for an app that does not read `APP_READS_CIRCUIT_LIMITED`. It is a notice, so the block's tone is worked out again.
 APP_UNREAD_CIRCUIT_LIMITED_CODES: Final = ("charger_circuit_limited",)
@@ -251,6 +261,9 @@ APP_UNREAD_FEE_BAND_KEYS: Final = FEE_BAND_KEYS
 #: dashboard and in `update_grid_tariff`'s answer. Its write without `power_level` keeps the stored one.
 APP_READS_POWER_LEVEL: Final = READS_POWER_LEVEL
 APP_UNREAD_POWER_LEVEL_KEYS: Final = POWER_LEVEL_KEYS
+#: What the plans do with the demand charge (`grid_tariff.demand.plans`): left out for an app that does not read
+#: `APP_READS_DEMAND_PLANS` (its decoder refuses a demand block with an unknown key).
+APP_READS_DEMAND_PLANS: Final = READS_DEMAND_PLANS
 #: What SpotNav saved against charging at once on plug-in (`plug_in_saving` on the `sessions` answer's summaries and
 #: sessions, `api/sessions.py`): left out for an app that does not read `APP_READS_PLUG_IN_SAVING` (its decoder
 #: refuses a session with an unknown key).
@@ -270,6 +283,8 @@ def _status_for_app(line: Any, opted_in: set[str], *, under_solar: bool = False)
     if code in APP_UNREAD_STATUS_CODES and APP_READS_IDENTIFICATION_STATUS not in opted_in:
         return None
     if code in APP_UNREAD_SOLAR_NO_CAR_CODES and APP_READS_SOLAR_NO_CAR_STATUS not in opted_in:
+        return {"code": "solar_waiting_for_sun", "params": {}}
+    if code in APP_UNREAD_OWN_SOLAR_CODES and APP_READS_OWN_SOLAR not in opted_in:
         return {"code": "solar_waiting_for_sun", "params": {}}
     if code in APP_UNREAD_MIN_SOC_CODES and APP_READS_MIN_SOC not in opted_in:
         return {"code": "charging_now", "params": {"until": None}}
@@ -295,6 +310,8 @@ def _status_for_app(line: Any, opted_in: set[str], *, under_solar: bool = False)
     if code in APP_UNREAD_GUEST_CODES and APP_READS_GUEST not in opted_in:
         return None
     if code in APP_UNREAD_STOP_UNPLUG_UNSEEN_CODES and APP_READS_STOP_UNPLUG_UNSEEN not in opted_in:
+        return None
+    if code in APP_UNREAD_STOP_RESTS_CODES and APP_READS_STOP_RESTS not in opted_in:
         return None
     if code in APP_UNREAD_CIRCUIT_LIMITED_CODES and APP_READS_CIRCUIT_LIMITED not in opted_in:
         return None
@@ -394,6 +411,8 @@ def _grid_tariff_for_app(block: Any, opted_in: set[str]) -> Any:
         withheld.add("effective_target_kw")
     if APP_READS_POWER_LEVEL not in opted_in:
         withheld.update(APP_UNREAD_POWER_LEVEL_KEYS)
+    if APP_READS_DEMAND_PLANS not in opted_in:
+        withheld.add(DEMAND_PLANS)
     demand = block.get("demand")
     if not isinstance(demand, dict) or not withheld & set(demand):
         return block
@@ -411,7 +430,8 @@ def _for_app(body: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
     """`body` with what the app cannot read yet taken out: fields of its settings record, and status lines.
 
     A request opts in per field with a top-level `reads` list (`identification_status` for the identification's
-    status lines, `solar_no_car_status` for the solar lines of an empty charger, `min_soc` for the car's minimum
+    status lines, `solar_no_car_status` for the solar lines of an empty charger,
+    `own_solar_regulation` for the solar line of a charger on its own solar regulation, `min_soc` for the car's minimum
     charge level: its status line and the vehicle rows' `min_percent`; `auto_periods` for a `max_periods` of
     null; `balancing_paused` for the plan's charge load balancing paused; `car_ended_waiting` for the plan waiting for
     the car's level after the car ended its charge; `car_ended_done` for the plan done for the plug-in after the car
@@ -426,7 +446,8 @@ def _for_app(body: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
     `grid_tariff.supplier_markup`, `.sell_adjustment` and `.sells`; `fee_bands` for `grid_tariff.sell_fixed` and
     `.fee_bands`; `guest` for the guest
     car: the `guest` block, its status lines, a one-car charger's question and the guest standing as the vehicle;
-    `stop_unplug_unseen` for the status line of a person's Stop nothing can see end; `car_start` for the status lines
+    `stop_unplug_unseen` for the status line of a person's Stop nothing can see end; `stop_rests` for the one of a
+    person's Stop that rests the charger in its own solar mode; `car_start` for the status lines
     of the car refusing the offered current (`car_start_made`, `car_refuses`); `departure_calendar` for the
     dashboard's `departure_calendar` block and the settings field; `power_charger` for `current_range.kw_per_a`);
     anything else in it, or a `reads` that is not a list, is ignored.

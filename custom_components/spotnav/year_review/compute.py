@@ -102,6 +102,9 @@ STATE_NONE: Final = "none"
 
 #: The review is worked out each night from this day of December, and shown from it until the end of January.
 WINDOW_DAY: Final = 10
+#: The cards offer the review by themselves only to a site with this many days of its own record behind it (a new
+#: installation sees no story of a few days; the service shows it any time).
+MIN_OFFER_DAYS: Final = 30
 #: A record that starts on or before this day of January counts as the whole year.
 FULL_YEAR_DAY: Final = 7
 #: What a major unit holds of the minor one (öre, cent): every area SpotNav prices has a hundred.
@@ -132,6 +135,26 @@ def in_run_window(today: date) -> bool:
 def in_show_window(today: date) -> bool:
     """Whether the cards offer the review today: 10 December to 31 January."""
     return (today.month == 12 and today.day >= WINDOW_DAY) or today.month == 1
+
+
+def worth_offering(review: Mapping[str, Any] | None, today: date) -> bool:
+    """Whether the cards offer `review` by themselves today: it tells something beyond its cover and its thanks, and
+    the site's own record began `MIN_OFFER_DAYS` days or more before `today` (`since`; none: the whole year)."""
+    if review is None:
+        return False
+    pages = review.get("pages")
+    if not isinstance(pages, list) or not any(
+        isinstance(page, Mapping) and page.get("id") not in ("cover", "thanks") for page in pages
+    ):
+        return False
+    since = review.get("since")
+    if since is None:
+        return True
+    try:
+        start = date.fromisoformat(since) if isinstance(since, str) else None
+    except ValueError:
+        start = None
+    return start is not None and (today - start).days >= MIN_OFFER_DAYS
 
 
 def review_year(today: date) -> int:

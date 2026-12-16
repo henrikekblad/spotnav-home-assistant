@@ -199,7 +199,7 @@ class Phases(ChargerHost):
 
     async def _switch_phases_locked(self, phases: Literal[1, 3], *, min_current_a: float, counted: bool) -> bool:
         """The switch itself, with the operation lock held. Up to three phases while a charge runs, the minimum
-        current is written first (evcc #8572: a charger that jumped from one phase at its maximum to three), and the
+        current is written first (a charger that jumped from one phase at its maximum to three), and the
         current asked for is lowered to it; the charger does the interruption itself (no pause or resume is sent).
         Then it settles and waits for its read-back (`CONFIRM_S`). A switch that does not go out is given up for the
         plug-in."""

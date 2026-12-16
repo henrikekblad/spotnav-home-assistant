@@ -7,11 +7,21 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+import pytest
+
 from homeassistant.core import HomeAssistant
 
 from custom_components.spotnav.runtime import site_data
 from custom_components.spotnav.year_review.compute import ANSWER_KEYS, REVIEW_KEYS
 from custom_components.spotnav.year_review.runtime import SiteYearReview
+from custom_components.spotnav.year_review import runtime as year_review_runtime
+
+
+@pytest.fixture
+def offered_by_date(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The test site is a fresh installation with little to tell: offer its review by the date alone, as a site with a
+    month of record and a story would be (the gate itself: `test_year_review.py`)."""
+    monkeypatch.setattr(year_review_runtime, "worth_offering", lambda review, today: True)
 
 UTC = timezone.utc
 DECEMBER = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
@@ -36,7 +46,7 @@ async def _ask(client: Any, kind: str, **fields: Any) -> dict[str, Any]:
 
 
 async def test_each_person_s_banner_goes_when_they_open_or_close_it_and_the_row_stays(
-    hass: HomeAssistant, freezer: Any, hass_ws_client: Any, hass_read_only_access_token: str
+    offered_by_date: None, hass: HomeAssistant, freezer: Any, hass_ws_client: Any, hass_read_only_access_token: str
 ) -> None:
     review = await _site(hass)
     # Connected before the clock moves: the tokens are issued now.

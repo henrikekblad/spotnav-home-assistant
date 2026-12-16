@@ -98,6 +98,7 @@ from homeassistant.core import callback, HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .min_soc_floor import ORIGIN_MIN_SOC
+from .power_energy import fresh_power_w, power_max_age_s
 from .target_stop import sun_fill_limit_percent
 
 from ..const import (
@@ -108,7 +109,10 @@ from ..const import (
     CONF_CHARGER_ENTRY_IDS,
     CONF_ENTRY_TYPE,
     CONF_GRID_POWER_SOURCE,
+    CONF_MAX_AGE_S,
+    CONF_MEASUREMENT_MODE,
     CONF_PHASE_WIRING,
+    DEFAULT_MAX_AGE_S,
     DOMAIN,
     ENTRY_TYPE_SITE,
     MEASUREMENT_MODE_DIRECT,
@@ -116,6 +120,7 @@ from ..const import (
 from ..site.priority import solar_priority
 from ..core.electric import PHASE_V, TN_VOLTS_BETWEEN_PHASES, stored_safety_margin_a
 from ..core.ownership import SOC_DROP_PCT as CORE_SOC_DROP_PCT
+from ..planning.first_run import site_for_charger
 from ..planning.phases import effective_phases
 from ..planning.grid_voltage import stored_voltage_between_phases_v
 from ..planning.auto_settings import AutoSettingsStore, DRIVER_TARGET_SOC, STRATEGY_HYBRID, STRATEGY_SOLAR
@@ -125,7 +130,7 @@ from ..site.measurement_source import grid_power_source_from_dict, source_from_d
 from ..util import amps_at_floor
 from ..site.site_capacity import PhaseName, PHASES, charger_order_key, classify_current
 from ..site.site_capacity_controller import SiteCapacityController
-from ..site.solar_capability import solar_capability
+from ..site.solar_capability import home_battery_configured, solar_capability
 from ..site.solar_surplus import (
     UP_MARGIN,
     SolarConfig,
@@ -143,7 +148,7 @@ from ..site.solar_surplus import (
 from .auto_execution import AutoExecutor, pause_blocks_execution
 from .charge_progress import SUSPENDED_EV, ZERO_CURRENT_A
 from .charger_connection import CHARGING, CONNECTED, DISCONNECTED, FINISHED, PAUSED
-from .chargers.base import IN_EFFECT_OUTCOMES
+from .chargers.base import IN_EFFECT_OUTCOMES, MODE_OWN_SOLAR
 from .controller import ABSOLUTE_MAX_AMPS, ChargingController
 
 
@@ -285,6 +290,21 @@ class SolarExecutionState:
     #: The car's own limit while its target is reached and the sun may fill on up to it
     #: (`target_stop.sun_fill_limit_percent`), else `None`.
     sun_fill_limit_percent: float | None = None
+
+
+#: The sun's reasons while it is handed to the charger's own solar regulation (`SolarConfig.own_regulation`): its
+#: state is then `on` whatever the surplus.
+OWN_REGULATION_REASONS: Final = frozenset({"own_regulation", "own_regulation_start", "own_regulation_refused"})
+
+
+def sun_runs_charger(state: SolarExecutionState | None) -> bool:
+    """Whether solar execution runs the charger now (`on`, `arming`, `disarming`): a charge that starts by itself is
+    then not held back, and a plug-in inside a plan window starts nothing of the plan's. Not while a plan window
+    holds a charger the sun is handed to: that state is `on` with no surplus behind it, and the window's start is
+    the plan's to send."""
+    if state is None or state.state not in ("on", "arming", "disarming"):
+        return False
+    return not (state.held_by_plan and state.reason in OWN_REGULATION_REASONS)
 
 
 def solar_execution_state(hass: HomeAssistant, charger_entry_id: str) -> SolarExecutionState | None:
@@ -683,19 +703,24 @@ def site_car_w(
     *,
     unread_as_zero: bool = False,
     idle_unread_as_zero: bool = False,
+    own_power: bool = False,
 ) -> float | None:
     """What every member charger draws now (W), as solar reads it: an idle one nothing. A charger whose draw cannot
     be read counts as nothing with `unread_as_zero`, else makes the sum unknown (`None`), unless it is plainly not
     drawing (`_evidently_not_drawing`), or was last read not drawing before its entities dropped off
     (`_held_idle_draw`): that counts as nothing with `idle_unread_as_zero`, which is for what only measures (the hour
     tracker, the Now tab and the house figures built on them). It is off by default, so a caller that steers
-    chargers, like the import target's house figure, keeps a charger it cannot read unknown."""
+    chargers, like the import target's house figure, keeps a charger it cannot read unknown. A charger the site reads no
+    current for is read by its own power sensor with `idle_unread_as_zero`, or with `own_power` alone (the import
+    target: a reading, never a guess that it is idle, and none from before SpotNav's last stop of the charger)."""
     car_w = 0.0
     for charger_entry_id in site.config.get(CONF_CHARGER_ENTRY_IDS) or []:
         controller = controller_for(hass, charger_entry_id)
         if controller is None:
             continue
-        drawn = charger_draw_w(hass, site, charger_entry_id, controller, idle_unread_as_zero=idle_unread_as_zero)
+        drawn = charger_draw_w(
+            hass, site, charger_entry_id, controller, idle_unread_as_zero=idle_unread_as_zero, own_power=own_power
+        )
         if drawn is None and not unread_as_zero:
             return None
         car_w += drawn or 0.0
@@ -709,6 +734,7 @@ def charger_draw_w(
     controller: Any,
     *,
     idle_unread_as_zero: bool = False,
+    own_power: bool = False,
 ) -> float | None:
     """What one member charger draws now (W), as `site_car_w` reads it; `None` when it cannot be read."""
     observation = _build_observation(
@@ -720,6 +746,10 @@ def charger_draw_w(
         forced_one_phase=controller.switched_phases == 1,
     )
     drawn = car_draw_w(observation)
+    if drawn is None and (idle_unread_as_zero or own_power):
+        # The import target steers chargers: a reading from before SpotNav's last stop of the charger (a zappi's CT
+        # until its cloud's next poll) is the charge that stop ended, not what it draws now. What only measures keeps it.
+        drawn = _own_power_draw_w(hass, site, controller, after_stop=own_power and not idle_unread_as_zero)
     if not idle_unread_as_zero:
         return drawn
     if drawn is None and _evidently_not_drawing(hass, site, charger_entry_id, controller):
@@ -731,6 +761,35 @@ def charger_draw_w(
         reads_current=source_a is not None and source_a >= ZERO_CURRENT_A,
         grid_w=None if drawn is not None else site_net_grid_w(site),
     )
+
+
+def _own_power_draw_w(
+    hass: HomeAssistant, site: SiteCapacityController, controller: Any, *, after_stop: bool = False
+) -> float | None:
+    """What a charger's own power sensor reads it drawing now (W): its smart plug's, else its integration's (a zappi's
+    CT power, `PlatformProfile.energy_power_keys`); `None` without one or without a fresh reading (a charger's own
+    sensor stands for one poll of its cloud, `power_max_age_s`). Read only where the site reads no current for the
+    charger, and only as a measurement (`idle_unread_as_zero`, `own_power`): the house figures and the import target's
+    house, never load balancing. `after_stop` (the import target): a reading reported no later than SpotNav's last
+    stop of the charger is none (unknown until the next one), so a charge that stop ended is not read as the car's
+    draw and the house as that much lower."""
+    plug = getattr(controller, "power_entity_id", None)
+    own = getattr(controller, "own_power_entity_id", None)
+    entity_id = plug if isinstance(plug, str) and plug else own if isinstance(own, str) and own else None
+    if entity_id is None:
+        return None
+    if after_stop:
+        command = getattr(controller, "last_switch_command", None)
+        state = hass.states.get(entity_id)
+        if (
+            isinstance(command, tuple)
+            and command[0] == "off"
+            and state is not None
+            and state.last_reported <= command[1]
+        ):
+            return None
+    max_age_s = float(site.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
+    return fresh_power_w(hass, entity_id, dt_util.utcnow(), power_max_age_s(max_age_s, smart_plug=entity_id == plug))
 
 
 #: A charger last seen not drawing that then cannot be read at all (its entities unavailable) counts as nothing for
@@ -991,6 +1050,28 @@ class SolarExecutionCoordinator:
     @property
     def state(self) -> SolarExecutionState | None:
         return self._state
+
+    def carries_past_window(self) -> bool:
+        """Whether the sun carries the charge past a plan window's end, so the window's stop is not sent
+        (`ChargingController.set_end_window_guard`): its state is `on` or `disarming`. Handed to the charger's own
+        solar regulation that state is `on` whatever the surplus, so there it carries the charge only while hybrid
+        still wants the sun: with the need met the window's end stops the charge as ever (a stop that a charger which
+        has learnt to rest takes as a rest in its own mode, `ChargingController._stop_locked`)."""
+        state = self._state
+        if state is None or state.state not in ("on", "disarming"):
+            return False
+        if state.reason in OWN_REGULATION_REASONS:
+            return not self._hybrid_stands_down(self._store.settings(self._charger_entry_id).strategy)
+        return True
+
+    def own_solar_allowed(self) -> bool:
+        """The site's say on the sun handed to the charger (`ChargingController.set_own_solar_gate`): on a site with
+        a solar source, and not beside a home battery, which would take the same surplus by its own reckoning. Read
+        from the site's entry each time, so a battery added later takes it out of effect."""
+        site = site_for_charger(self._hass, self._charger_entry_id)
+        if site is None or home_battery_configured(site.data):
+            return False
+        return solar_capability(site.data.get(CONF_MEASUREMENT_MODE), site.data.get(CONF_GRID_POWER_SOURCE)).capable
 
     def sun_keeps_charge(self) -> bool:
         """Whether the sun's rules keep the charge that runs now, for a strategy change to `solar` that would
@@ -1291,7 +1372,33 @@ class SolarExecutionCoordinator:
             observation = replace(observation, share_adjust_w=share_adjust_w)
         if self._unmeasured_start_allowed(site, now=observation.now):
             observation = replace(observation, unmeasured_start_allowed=True)
+        controller = self._controller
+        if controller.own_solar_regulation:
+            mode = controller.adapter.path.mode()
+            observation = replace(
+                observation,
+                own_regulation_active=None if mode is None else mode == MODE_OWN_SOLAR,
+                # Fuse first: the mode load balancing stopped the charger out of is the regulator's to give back.
+                balancing_holds=controller.paused_by_balancing
+                or controller.balancing_stop_on_its_way
+                or controller.safety_gap_running,
+            )
+            observation = self._with_own_power(site, observation)
         return self._with_phase_inputs(site, observation)
+
+    def _with_own_power(self, site: SiteCapacityController, observation: SolarObservation) -> SolarObservation:
+        """The observation with the charger's own power as what the car draws, where the site reads no current for it
+        (a zappi's CT power, `_own_power_draw_w`). Only on the charger's own solar regulation, where the sun decides
+        nothing from it: it is what the surplus and the session's solar share are reckoned from, a measurement."""
+        if car_draw_w(observation) is not None:
+            return observation
+        own_w = _own_power_draw_w(self._hass, site, self._controller)
+        volts = [observation.voltage_v.get(phase) for phase in observation.car_phases]
+        if own_w is None or not volts or any(value is None for value in volts):
+            return observation
+        # Spread evenly: only the sum is read (`car_draw_w`), and which phases a zappi charges on is its own choice.
+        each_a = own_w / sum(volts)  # type: ignore[arg-type]
+        return replace(observation, car_delivered_a={phase: each_a for phase in observation.car_phases})
 
     def _with_phase_inputs(self, site: SiteCapacityController, observation: SolarObservation) -> SolarObservation:
         """The observation with what the phase decision reads (module docstring). Switching not allowed, only a
@@ -1380,7 +1487,9 @@ class SolarExecutionCoordinator:
             self._seen_control_on = True
             self._unseen_since = None
             drawing = controller.car_drawing()
-            if controller.held_by_charger or controller.charge_progress_facts().connector_status == SUSPENDED_EVSE:
+            # A charger that says the car is full holds it back for no want of surplus: the car ended the charge.
+            held = (controller.held_by_charger or controller.waits_in_own_solar) and not controller.car_full_on_own_solar
+            if held or controller.charge_progress_facts().connector_status == SUSPENDED_EVSE:
                 # The charger holds the car back, not the car itself.
                 drawing = None
             if drawing is True:
@@ -1412,6 +1521,15 @@ class SolarExecutionCoordinator:
             return None
         connection = controller.connection()[0]
         status = controller.charge_progress_facts().connector_status
+        if (
+            controller.own_solar_regulation
+            and connection not in (DISCONNECTED, FINISHED)
+            and self._idle_since is None
+        ):
+            # The control left the charger's own solar mode with the car waiting as before (a command the charger
+            # dropped, a stop at the charger): no car ended anything, and the controller selects the mode again
+            # at its retry (`SolarConfig.own_regulation_retry_s`).
+            return None
         cause: SolarEndCause
         if connection == DISCONNECTED:
             cause = "charger_stopped"
@@ -1473,12 +1591,14 @@ class SolarExecutionCoordinator:
         data = charger_data(self._hass, self._charger_entry_id)
         reading = None if data is None else data.soc_reader.peek(vehicle_id)
         soc = None if reading is None else reading.soc_percent
-        limit = self._controller.vehicle_limit_percent(vehicle_id)
+        limit = self._controller.vehicle_own_limit_percent(vehicle_id)
         return self._controller.plugged_in_at, soc, limit, settings.target.target_percent
 
     def _car_cause(self) -> SolarEndCause:
         """`vehicle_full` for a car at or above its own limit (100 % when it states none), else
         `car_stopped`."""
+        if self._controller.car_full_on_own_solar:
+            return "vehicle_full"
         _plugged, soc, limit, _target = self._vehicle_context()
         if soc is not None and soc >= (100.0 if limit is None else limit):
             return "vehicle_full"
@@ -1632,6 +1752,15 @@ class SolarExecutionCoordinator:
 
     def _solar_config(self, site: SiteCapacityController) -> SolarConfig:
         priority = solar_priority(site.config)
+        if self._controller.own_solar_regulation:
+            # The sun is handed to the charger's own solar regulation (a zappi's Eco+): the charger follows the
+            # surplus by itself from its minimum, and the sun's start only selects that mode.
+            controller = self._controller
+            floor_a = site.charger_min_current_a(self._charger_entry_id)
+            ceiling_a = controller.switched_current().amps if controller.is_switch_only else self._solar_ceiling_a()
+            own: dict[str, Any] = {"priority": priority, "min_current_a": floor_a, "own_regulation": True}
+            own["max_current_a"] = max(floor_a, ceiling_a)
+            return SolarConfig(**own)
         if self._controller.is_switch_only:
             # A charger whose current cannot be set draws its whole switched current or nothing: it starts only on a
             # surplus that covers all of it, and stops once the surplus (its own draw added back) stays below that for
@@ -2087,7 +2216,8 @@ class SolarExecutionCoordinator:
         return sun_fill_limit_percent(
             target_soc_percent=settings.target.target_percent,
             reading=None if data is None else data.soc_reader.peek(vehicle_id),
-            vehicle_max_percent=self._controller.vehicle_limit_percent(vehicle_id),
+            # The car's own limit as it reads: the sun fills to it, never raises it.
+            vehicle_max_percent=self._controller.vehicle_own_limit_percent(vehicle_id),
         )
 
     def _log_hybrid_satisfied(self, satisfied: bool) -> None:
@@ -2208,6 +2338,7 @@ def async_setup_solar_execution(
     Synchronous: `async_start` only subscribes and schedules its first evaluation.
     """
     coordinator = SolarExecutionCoordinator(hass, charger_entry_id, controller, executor, store)
+    controller.set_own_solar_gate(coordinator.own_solar_allowed)
     coordinator.async_start()
     return coordinator
 

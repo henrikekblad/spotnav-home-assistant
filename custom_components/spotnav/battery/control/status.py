@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -14,12 +14,13 @@ from .. import gate, optin
 from ..commands import control_for
 from ..executor import Executor, taken_over
 from ..mirrored import NEED_MIRRORED_READ_ONLY, READ_ONLY_MIRRORED
+from ..power_freeze import BatteryFreezeWatch
 from ...notifications.safety import SafetyCase
 from ..plan_model import DEFAULT_CYCLE_COST, sell_margin_minor_per_kwh
 from ..runtime import read_role_reads
-from . import follow, safety
+from . import follow, safety, stop_record
 from .by_hand import by_hand_rows
-from .const import NEED_HARDWARE_TEST_FIRST, NEED_RECIPE_BLOCKED, NEED_RESTORE_BY_HAND, NEED_TESTER_SIGNUP, ORPHANED
+from .const import NEED_HARDWARE_TEST_AGAIN, NEED_HARDWARE_TEST_FIRST, NEED_RECIPE_BLOCKED, NEED_RESTORE_BY_HAND, NEED_TESTER_SIGNUP, ORPHANED
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
@@ -27,12 +28,22 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 class Status:
     """The store and what is shown. A mixin of `BatteryControl`, on its state."""
 
+    if TYPE_CHECKING:
+        # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
+        def _tou_data(self) -> dict[str, Any] | None: ...
+        def tou_snapshot(self) -> dict[str, Any] | None: ...
+        def tou_release_external(self, now: datetime, why: str) -> bool: ...
+        # `gate_record.GateRecord`'s.
+        def unshown_modes(self) -> frozenset[str]: ...
+
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
     ai_reminder_owed: bool
+    hardware_modes: dict[str, list[str]]
     _uids: dict[str, list[str]]
     executor: Executor | None
     export_executor: Executor | None
+    battery_freeze: BatteryFreezeWatch
 
     def _curtailing(self) -> bool:
         """Whether SpotNav holds the site's export limit at 0 now (or is handing it back)."""
@@ -79,6 +90,7 @@ class Status:
             "reports": dict(self.reports),
             "gate": {"key": self._key, "enabled_seen": self._enabled_seen, "took_from_ai": self.took_from_ai,
                      "notes": [dict(note) for note in self.notes], "hardware_brands": list(self.hardware_brands),
+                     "hardware_modes": {brand: list(modes) for brand, modes in self.hardware_modes.items()},
                      "hardware_failed": list(self.hardware_failed), "carry_after": self.carry_after,
                      "key_since": dict(self.key_since),
                      "grandfather_checked": list(self.grandfather_checked),
@@ -108,6 +120,11 @@ class Status:
         if self._started:
             # The export limit's own gate (the migration, the day's stretches, the checks), executor or not.
             data["export"] = {**(data.get("export") or {}), "gate": self.export.gate.as_dict()}
+        tou = self._tou_data()
+        if tou is not None:
+            data["deye_tou"] = tou
+        if self.last_stop is not None:
+            data[stop_record.STORE_KEY] = dict(self.last_stop)
         if self._orphaned:
             data[ORPHANED] = [dict(orphan) for orphan in self._orphaned]
         if self._uids:
@@ -153,7 +170,8 @@ class Status:
             needs.append(f"outside_control:{management.reason}")
         elif taken_over(facts, control) or self._takeover_withdrawn(self.options()):
             if not self.options().ai_takeover_ack:
-                needs.append("ai_takeover_ack")
+                # A planner that stays set and runs again after a hand-back (an Emaldo box's) is asked as such.
+                needs.append("planner_takeover_ack" if control.takeover_keeps_mode else "ai_takeover_ack")
         elif control.strategy_unread and not self.options().ai_takeover_ack:
             needs.append("strategy_ack")
         elif management.state == "self_managed" and not (self.acting()):
@@ -174,6 +192,9 @@ class Status:
                 due = NEED_TESTER_SIGNUP
             if due is not None:
                 needs.append(due)
+            elif unshown := self.unshown_modes():
+                # Control runs on; only the kinds of command a revision added wait for a person's hardware test.
+                needs.append(f"{NEED_HARDWARE_TEST_AGAIN}:{','.join(sorted(unshown))}")
         return needs
 
     def safety_cases(self, now: datetime) -> list[SafetyCase] | None:
@@ -186,14 +207,20 @@ class Status:
         return safety.view(self)
 
     def _restore_by_hand(self) -> str | None:
-        """The checklist's line where a hand-back could not write some roles back (`restore_failed`): each entity and
+        """The checklist's line where a hand-back could not write some roles back (`restore_failed`), or has waited
+        long for its command role to read (`Executor.command_by_hand`): each entity and
         the value to set by hand, in the hand-back's order (`restore_by_hand:<entity_id>=<value>|...`). It clears by
         itself once they read so (the executor tries them again, `executor.BLOCKED_RESTORE_S`). The battery's first,
         then the export limit's: a limit not handed back holds every sale back (`_export_limit_held`)."""
         rows: list[str] = []
+        now = dt_util.now()
         for executor in (self.executor, self.export_executor):
             if executor is not None and executor.state.phase == "blocked" and executor.state.unrestored:
                 rows += by_hand_rows(self.hass, executor, executor.state.unrestored)
+            elif executor is not None and (waiting := executor.command_by_hand(now)):
+                # A hand-back that has waited long for its command role to read (a FoxESS work mode unavailable
+                # after a restart): the wait goes on, and the value to set by hand is said.
+                rows += by_hand_rows(self.hass, executor, waiting)
         return f"{NEED_RESTORE_BY_HAND}:{'|'.join(rows)}" if rows else None
 
     def _settings_device(self) -> str | None:
@@ -223,9 +250,11 @@ class Status:
     def clear_outside_control(self) -> bool:
         """An administrator's "it was me" for the outside-control verdict (`BatteryShadow.clear_outside_by_person`):
         `False` when none a person may clear stands (none, or an integration's or a planner's)."""
+        # A Deye's time-of-use table given up to another writer ends with it: the table may be taken again.
+        released = self.tou_release_external(dt_util.now(), "person")
         battery_shadow = getattr(self.site, "battery_shadow", None)
         if battery_shadow is None or not battery_shadow.clear_outside_by_person(dt_util.now()):
-            return False
+            return released
         self.facts = self._read_facts()
         return True
 
@@ -259,6 +288,8 @@ class Status:
             return f"blocked:{executor.state.blocked}"
         if state == "on" and "ai_takeover_ack" in self._needs():
             return "watching:ai_mode"
+        if state == "on" and "planner_takeover_ack" in self._needs():
+            return "watching:planner"
         if state == "on" and "strategy_ack" in self._needs():
             return "watching:strategy"
         if state == "on" and self._reverifying() and self._check_due(self.report()):
@@ -369,6 +400,7 @@ class Status:
             "executor": None if executor is None else executor.as_dict(),
             "export": None if self.export_executor is None else self.export_executor.as_dict(),
             "export_gate": self.export.snapshot(),
+            "deye_tou": self.tou_snapshot(),
             "verification": None if self.verification is None else self.verification.report(),
             "reports": dict(self.reports),
             # The steps control runs on an earlier key's answer while the routine checks the key now, each with the
@@ -379,6 +411,8 @@ class Status:
             # What the plan's own commands showed on the key now, and its deadline (`_credit_plan`, `_plan_aside`).
             "plan_proof": self._plan_proof_block(),
             "log": list(self.log),
+            # The last Home Assistant stop's hand-back, kept across the restart (`stop_record.py`).
+            "last_stop_hand_back": self.last_stop,
             "preheat": self.preheat.as_dict(),
             "write_budget": self._write_budget_block(),
             "phase_backfill": self._backfill_status(),
@@ -387,6 +421,8 @@ class Status:
             "reaction": self._reaction_block(),
             # The fuse checked on each reading between the timer's looks, and the looks that started.
             "fuse_watch": self._fuse_watch_block(),
+            # The battery's power reading taken as frozen: each episode, for field data (`battery/power_freeze.py`).
+            "battery_freeze": self.battery_freeze.snapshot(),
             # The precise import-limit refusals (the card is sent `not_supported` for `not_trusted`).
             "import_limit_refusal": self._import_limit_refusals(),
             # The battery integration's version where it is in a known bad range (`integration_versions`).
