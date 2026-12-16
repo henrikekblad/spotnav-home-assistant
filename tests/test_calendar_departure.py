@@ -177,10 +177,54 @@ def test_an_unknown_zone_plans_nothing() -> None:
         ("odometer 12345 kWh", None),
         ("500 kWh", None),
         ("Room 101", None),
+        # The word for percent, as dictation writes it, counts as the sign.
+        ("50 procent", EventTarget(percent=50.0)),
+        ("Laden 80 Prozent", EventTarget(percent=80.0)),
+        ("doel 60 procent", EventTarget(percent=60.0)),
+        ("70 pour cent", EventTarget(percent=70.0)),
+        ("90 prosenttia", EventTarget(percent=90.0)),
+        ("200 procent", None),
+        ("50 procenten", None),
+        # Outside the title a bare number is nothing.
+        ("50", None),
     ],
 )
 def test_a_target_in_the_text(text: str, expected: EventTarget | None) -> None:
     assert parse_target(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("title", "number"),
+    [("50", 50.0), (" 50 ", 50.0), ("30,5", 30.5), ("150", 150.0), ("Laden 50", None), ("Dentist 14:00", None),
+     ("0", None), ("250", None), ("1000", None), ("50 kWh", None)],
+)
+def test_a_title_that_is_only_a_number_is_one_in_no_unit_yet(title: str, number: float | None) -> None:
+    target = parse_target(title, title=title)
+    assert (None if target is None else target.number) == number
+
+
+@pytest.mark.parametrize(
+    ("number", "level", "amount"),
+    [(50.0, 50.0, 50.0), (100.0, 100.0, 100.0), (150.0, None, 150.0), (0.5, None, 0.5), (200.0, None, 200.0)],
+)
+def test_a_bare_number_is_a_level_or_an_amount_within_the_bounds_a_written_one_has(
+    number: float, level: float | None, amount: float | None
+) -> None:
+    target = EventTarget(number=number)
+    assert (target.level(), target.amount()) == (level, amount)
+
+
+def test_a_written_unit_goes_before_the_bare_title() -> None:
+    target = parse_target("50\n30 kWh", title="50")
+    assert target == EventTarget(kwh=30.0, number=50.0)
+    assert (target.level(), target.amount()) == (50.0, 30.0)
+
+
+def test_the_departure_event_reads_its_title_alone_for_a_bare_number() -> None:
+    found = plan(CalendarEvent(start=datetime(2026, 10, 2, 10, 0, tzinfo=CEST), summary="50", description="Malmö"))
+    assert found is not None and found.target == EventTarget(number=50.0)
+    found = plan(CalendarEvent(start=datetime(2026, 10, 2, 10, 0, tzinfo=CEST), summary="Malmö", description="50"))
+    assert found is not None and found.target is None
 
 
 # ------------------------------------------------------------------------------- reading the answer
