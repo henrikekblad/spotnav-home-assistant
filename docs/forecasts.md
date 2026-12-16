@@ -136,7 +136,8 @@ minutes, up to seven days ahead.
   not departures, also once the first has gone.
 * **The target is in the event's text.** Write it in the title or description: `mål: 80`, `target: 80 %`, `80%` or
   `30 kWh`. A percentage is used where the charger plans to a level and kWh where it plans an amount; the other kind is
-  not used and the dialog says so.
+  not used and the dialog says so. While the event is ahead the card shows its target and need, in the car line and the
+  Plan cell; your stored target stays as it is and counts again after the event.
 * An all-day event is a departure at the daily time (unless a timed event that day starts earlier). A multi-day event is a
   departure at its start.
 * Tick **Only the calendar decides** and a day without an event has no departure. Otherwise such days keep the daily
