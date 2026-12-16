@@ -449,12 +449,28 @@ async def test_saving_a_chargers_options_without_the_choice_keeps_its_current_co
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert CONF_CURRENT_CONTROL not in result["data_schema"].schema
+    limit = register(hass, "number", "myenergi_limit", "Limit")
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_CHARGE_CONTROL: entry.data[CONF_CHARGE_CONTROL]}
+        result["flow_id"], {CONF_CHARGE_CONTROL: entry.data[CONF_CHARGE_CONTROL], CONF_CURRENT_LIMIT: limit}
     )
 
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert hass.config_entries.async_get_entry(entry.entry_id).data[CONF_CURRENT_CONTROL] == "number"
+
+
+async def test_a_kept_current_control_still_needs_its_limit(hass: HomeAssistant) -> None:
+    """The stored control a form without the choice keeps is held to the same rule: a number or a power needs its
+    entity, so clearing the limit is refused rather than stored as a control with nothing to write."""
+    entry = await _loaded_detected_charger(hass, "myenergi")
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_CURRENT_CONTROL: "number"})
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_CHARGE_CONTROL: entry.data[CONF_CHARGE_CONTROL]}
+    )
+
+    assert result["type"] == FlowResultType.FORM
+    assert result["errors"] == {CONF_CURRENT_CONTROL: "current_limit_required"}
 
 
 async def test_the_dashboard_says_what_the_adapter_supports(hass: HomeAssistant) -> None:

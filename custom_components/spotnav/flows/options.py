@@ -197,8 +197,16 @@ class SpotNavChargingOptionsFlow(config_entries.OptionsFlow):
             )
             if kinds:
                 schema_fields[current_control_field] = current_control_selector(self.hass, kinds)
+        # Whether the form carries the choice: one without it keeps the stored control, so saving other fields
+        # never turns the current control off.
+        offers_control = current_control_field in schema_fields
         schema = vol.Schema(schema_fields)
         if user_input is not None:
+            control = (
+                user_input.get(CONF_CURRENT_CONTROL) or ""
+                if offers_control
+                else self._entry.data.get(CONF_CURRENT_CONTROL) or ""
+            )
             # Exclude this entry itself so re-saving its own entities never conflicts with itself.
             errors = validate_charger_entities(
                 self.hass,
@@ -219,23 +227,16 @@ class SpotNavChargingOptionsFlow(config_entries.OptionsFlow):
                 )
                 if path is None:
                     errors = {CONF_CHARGE_CONTROL: "control_path_unknown"}
-                elif (user_input.get(CONF_CURRENT_CONTROL) or "") in (
-                    CURRENT_CONTROL_NUMBER,
-                    CURRENT_CONTROL_POWER,
-                ) and not user_input.get(CONF_CURRENT_LIMIT):
+                elif control in (CURRENT_CONTROL_NUMBER, CURRENT_CONTROL_POWER) and not user_input.get(
+                    CONF_CURRENT_LIMIT
+                ):
                     errors = {CONF_CURRENT_CONTROL: "current_limit_required"}
             if not errors:
                 updated_data = {
                     **self._entry.data,
                     CONF_CHARGE_CONTROL: user_input[CONF_CHARGE_CONTROL],
                     CONF_CURRENT_LIMIT: user_input.get(CONF_CURRENT_LIMIT) or "",
-                    # A form without the choice (a charger that offers no way to set a current) keeps the stored
-                    # one: saving other fields never turns the current control off.
-                    CONF_CURRENT_CONTROL: (
-                        user_input.get(CONF_CURRENT_CONTROL) or ""
-                        if current_control_field in schema_fields
-                        else self._entry.data.get(CONF_CURRENT_CONTROL) or ""
-                    ),
+                    CONF_CURRENT_CONTROL: control,
                     CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY) or "",
                 }
                 if updated_data[CONF_CURRENT_LIMIT] or updated_data[CONF_CURRENT_CONTROL]:
