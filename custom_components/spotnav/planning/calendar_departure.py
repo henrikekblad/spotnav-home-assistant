@@ -18,9 +18,10 @@ A charger may name one calendar (`AutoSettings.departure_calendar`). Its events 
   not on any day here.
 * **Time zones**: an event's instant is read in the price area's zone, the zone every departure is in. An all-day
   event's date is its own (calendars give it without a zone).
-* **The target**: a target in the event's title or description (`mål: 80`, `target: 80 %`, `80%`, `30 kWh`) is the
-  plan's for that departure: a percentage when the charger plans to a level, energy when it plans an amount. One of
-  the other kind is not used (`target_ignored`).
+* **The target**: a target in the event's title or description (`mål: 80`, `target: 80 %`, `80%`, `80 procent`,
+  `30 kWh`) is the plan's for that departure: a percentage when the charger plans to a level, energy when it plans an
+  amount. One of the other kind is not used (`target_ignored`). A title that is nothing but a number (`50`) is a
+  target in whichever unit the charger plans with, within the same bounds; a number anywhere else is not one.
 
 What this module does not decide (the controller does, `auto_controller.py`): the departure switch off or a guest
 car (the calendar is not read); a one-off date the person chose (it wins while it is ahead, except when the calendar alone decides); a calendar that cannot
@@ -50,20 +51,42 @@ MAX_EVENT_KWH: Final = 200.0
 _TARGET_WORDS: Final = ("mål", "maal", "target", "ziel", "tavoite", "objectif", "cible", "objetivo", "doel")
 #: A number that is whole where it stands: never the tail or head of a longer one.
 _NUMBER: Final = r"(\d{1,3}(?:[.,]\d+)?)(?!\d|[.,]\d)"
-_LABELLED: Final = re.compile(
-    rf"(?<!\w)(?:{'|'.join(_TARGET_WORDS)})\s*[:=]?\s*{_NUMBER}\s*(%|kwh\b)?", re.IGNORECASE
+#: The word for percent, in the card's languages, as dictation writes it: it counts as `%`.
+_PERCENT_WORDS: Final = (
+    "percent", "per cent", "procent", "prosent", "prozent", "prosenttia", "prosentti", "pour cent", "por ciento",
 )
-_PERCENT: Final = re.compile(rf"(?<![\d.,]){_NUMBER}\s*%", re.IGNORECASE)
+_PERCENT_SIGN: Final = rf"(?:%|(?:{'|'.join(word.replace(' ', r'\s+') for word in _PERCENT_WORDS)})\b)"
+_LABELLED: Final = re.compile(
+    rf"(?<!\w)(?:{'|'.join(_TARGET_WORDS)})\s*[:=]?\s*{_NUMBER}\s*({_PERCENT_SIGN}|kwh\b)?", re.IGNORECASE
+)
+_PERCENT: Final = re.compile(rf"(?<![\d.,]){_NUMBER}\s*{_PERCENT_SIGN}", re.IGNORECASE)
+#: A title that is nothing but a number: a target in the charger's own unit (`EventTarget.number`).
+_BARE: Final = re.compile(r"\s*(\d{1,3}(?:[.,]\d+)?)\s*")
 _KWH: Final = re.compile(rf"(?<![\d.,]){_NUMBER}\s*kwh\b", re.IGNORECASE)
 
 
 
 @dataclass(frozen=True, slots=True)
 class EventTarget:
-    """A target read from an event's text: a level, an amount, or (rarely) both written."""
+    """A target read from an event's text: a level, an amount, or (rarely) both written. `number` is a title that is
+    nothing but a number: a level or an amount by the charger's unit (`level`, `amount`), within the same bounds."""
 
     percent: float | None = None
     kwh: float | None = None
+    number: float | None = None
+
+    def level(self) -> float | None:
+        """The level for a charger that plans to one: a written percentage, else the bare number within 1-100."""
+        if self.percent is not None:
+            return self.percent
+        return self.number if self.number is not None and _is_percent(self.number) else None
+
+    def amount(self) -> float | None:
+        """The energy for a charger that plans an amount: written kWh, else the bare number within
+        (0, `MAX_EVENT_KWH`]."""
+        if self.kwh is not None:
+            return self.kwh
+        return self.number if self.number is not None and _is_kwh(self.number) else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,14 +115,19 @@ class CalendarDeparture:
     target: EventTarget | None
 
 
-def parse_target(text: str) -> EventTarget | None:
+def parse_target(text: str, title: str = "") -> EventTarget | None:
     """A target written in an event's text, or `None`.
 
-    A labelled number (`mål: 80`, `target 80 %`) is a percentage unless `kWh` follows; else the first `N %`; and the
-    first `N kWh`. A percentage outside 1-100 or energy outside (0, `MAX_EVENT_KWH`] is not one.
+    A labelled number (`mål: 80`, `target 80 %`) is a percentage unless `kWh` follows; else the first `N %` (or
+    `N procent`, the word in the card's languages); and the first `N kWh`. A percentage outside 1-100 or energy outside
+    (0, `MAX_EVENT_KWH`] is not one. A `title` that is nothing but a number is `number`, in no unit yet.
     """
+    bare = _BARE.fullmatch(title) if title else None
+    number = None if bare is None else _number(bare.group(1))
+    if number is not None and not (_is_percent(number) or _is_kwh(number)):
+        number = None
     if not text:
-        return None
+        return None if number is None else EventTarget(number=number)
     percent: float | None = None
     labelled = _LABELLED.search(text)
     if labelled is not None and (labelled.group(2) or "").lower() != "kwh":
@@ -107,17 +135,25 @@ def parse_target(text: str) -> EventTarget | None:
     if percent is None:
         match = _PERCENT.search(text)
         percent = None if match is None else _number(match.group(1))
-    if percent is not None and not 1 <= percent <= 100:
+    if percent is not None and not _is_percent(percent):
         percent = None
     kwh: float | None = None
     match = _KWH.search(text)
     if match is not None:
         value = _number(match.group(1))
-        if value is not None and 0 < value <= MAX_EVENT_KWH:
+        if value is not None and _is_kwh(value):
             kwh = value
-    if percent is None and kwh is None:
+    if percent is None and kwh is None and number is None:
         return None
-    return EventTarget(percent=percent, kwh=kwh)
+    return EventTarget(percent=percent, kwh=kwh, number=number)
+
+
+def _is_percent(value: float) -> bool:
+    return 1 <= value <= 100
+
+
+def _is_kwh(value: float) -> bool:
+    return 0 < value <= MAX_EVENT_KWH
 
 
 def _number(text: str) -> float | None:
@@ -266,7 +302,7 @@ def calendar_departure(
             at=time(local.hour, local.minute),
             instant=instant,
             event=event,
-            target=parse_target(text),
+            target=parse_target(text, title=event.summary),
         )
     if calendar_only or daily_kept is None or daily_kept == daily_next:
         # The calendar moves nothing (or, deciding alone, has no departure ahead): the daily departure stands as the planner already finds it.

@@ -273,6 +273,44 @@ async def test_an_events_level_is_not_an_amount(harness: Harness, calendar: Cale
     assert status["target_percent"] == 90.0 and status["target_used"] is None
 
 
+async def test_a_title_that_is_only_a_number_is_an_amount_for_a_charger_planning_one(
+    harness: Harness, calendar: Calendar
+) -> None:
+    _publish(harness)
+    calendar.add("2026-10-02T10:00:00+02:00", summary="6")
+    controller = await harness.auto(departure=time(8, 0), requested_kwh=10.0, departure_calendar=CALENDAR)
+    assert controller.snapshot().proposal.requested_kwh == pytest.approx(6.0)
+    status = controller.calendar_status()
+    assert (status["target_percent"], status["target_kwh"], status["target_used"]) == (None, 6.0, "kwh")
+
+
+async def test_a_title_that_is_only_a_number_is_a_level_for_a_charger_planning_one(
+    harness: Harness, calendar: Calendar
+) -> None:
+    _publish(harness)
+    calendar.add("2026-10-02T10:00:00+02:00", summary="50")
+    controller = await harness.auto(
+        departure=time(8, 0), driver="target_soc", target=TargetSocIntent(vehicle_id="car", target_percent=80),
+        departure_calendar=CALENDAR,
+    )
+    status = controller.calendar_status()
+    assert (status["target_percent"], status["target_kwh"], status["target_used"]) == (50.0, None, "percent")
+    assert harness.store.settings("entry-a").target.target_percent == 80
+
+
+async def test_a_bare_number_out_of_the_chargers_bounds_is_dropped(harness: Harness, calendar: Calendar) -> None:
+    """150 is no level: a charger planning to one plans to its stored target, and the dialog names no target."""
+    _publish(harness)
+    calendar.add("2026-10-02T10:00:00+02:00", summary="150")
+    controller = await harness.auto(
+        departure=time(8, 0), driver="target_soc", target=TargetSocIntent(vehicle_id="car", target_percent=80),
+        departure_calendar=CALENDAR,
+    )
+    status = controller.calendar_status()
+    assert status["state"] == "used"
+    assert (status["target_percent"], status["target_kwh"], status["target_used"]) == (None, None, None)
+
+
 async def test_a_new_event_is_planned_for_at_the_next_read(
     harness: Harness, calendar: Calendar, clock: Clock
 ) -> None:

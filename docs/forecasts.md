@@ -138,6 +138,10 @@ minutes, up to seven days ahead.
   `30 kWh`. A percentage is used where the charger plans to a level and kWh where it plans an amount; the other kind is
   not used and the dialog says so. While the event is ahead the card shows its target and need, in the car line and the
   Plan cell; your stored target stays as it is and counts again after the event.
+* **Two shorter forms.** The word for percent counts as the sign, as dictation writes it: `80 procent`, `80 percent`,
+  `80 Prozent`. A title that is nothing but a number, such as `50`, is the target in the charger's own unit: a level
+  where it plans to one, kWh where it plans an amount. It is dropped outside the same bounds as a written target
+  (1-100 % or up to 200 kWh), and a number anywhere else in the title or in the description is not a target.
 * An all-day event is a departure at the daily time (unless a timed event that day starts earlier). A multi-day event is a
   departure at its start.
 * Tick **Only the calendar decides** and a day without an event has no departure. Otherwise such days keep the daily

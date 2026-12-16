@@ -152,8 +152,9 @@ def _calendar_used(found: CalendarDeparture, applied: str | None) -> dict[str, A
         "departure": found.instant.astimezone(timezone.utc).isoformat(),
         "summary": None if event is None else (event.summary or None),
         "all_day": bool(event is not None and event.all_day),
-        "target_percent": None if target is None else target.percent,
-        "target_kwh": None if target is None else target.kwh,
+        # What the plan used, else what the text says: a bare number not used (out of its unit's bounds) is neither.
+        "target_percent": None if target is None else target.level() if applied == "percent" else target.percent,
+        "target_kwh": None if target is None else target.amount() if applied == "kwh" else target.kwh,
         "target_used": applied,
     }
 
@@ -1027,10 +1028,11 @@ class AutoPlannerController:
         target = found.target
         if target is None:
             return updated, None
-        if settings.driver == DRIVER_TARGET_SOC and target.percent is not None:
-            return replace(updated, target=replace(updated.target, target_percent=target.percent)), "percent"
-        if settings.driver == DRIVER_MANUAL_KWH and target.kwh is not None:
-            return replace(updated, requested_kwh=target.kwh, fill_to_limit=False), "kwh"
+        level, amount = target.level(), target.amount()
+        if settings.driver == DRIVER_TARGET_SOC and level is not None:
+            return replace(updated, target=replace(updated.target, target_percent=level)), "percent"
+        if settings.driver == DRIVER_MANUAL_KWH and amount is not None:
+            return replace(updated, requested_kwh=amount, fill_to_limit=False), "kwh"
         return updated, None
 
     def calendar_status(self) -> dict[str, Any] | None:
