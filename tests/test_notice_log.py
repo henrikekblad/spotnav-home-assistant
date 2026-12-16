@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+from freezegun import freeze_time
+
 from custom_components.spotnav.notifications.notice_log import KEEP, KEEP_DAYS, NoticeLog, SENT
 
 T0 = datetime(2026, 12, 1, 4, 5, tzinfo=timezone.utc)
@@ -24,6 +26,8 @@ def test_an_attempt_keeps_its_figures_its_outcome_and_its_failures_but_no_words(
     assert second["outcome"] == "held_person_stop" and "phones" not in second
 
 
+# A restore drops what is older than a week from now: the clock stands where the test's notices are.
+@freeze_time(T0 + timedelta(days=KEEP_DAYS, hours=3))
 def test_at_most_fifty_and_a_week_are_kept_and_a_restart_reads_them_back() -> None:
     log = NoticeLog()
     for minute in range(KEEP + 5):
