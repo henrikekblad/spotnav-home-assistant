@@ -47,6 +47,8 @@ export function vehicleLineFor(
   language: Language,
   soc: Soc | null,
   settings: SettingsRecord | null,
+  /** The level the departure calendar's event gives the plan (`model.calendarDeparture`): it goes before the stored one. */
+  calendarTarget: number | null = null,
 ): VehicleLineFacts | null {
   if (soc === null || soc.vehicle_id === null || soc.value === null) {
     return null;
@@ -54,7 +56,7 @@ export function vehicleLineFor(
   const name = soc.vehicle_name !== null && soc.vehicle_name.trim() !== "" ? soc.vehicle_name : null;
   const target =
     settings?.driver === SETTINGS_DRIVER_TARGET_SOC
-      ? (settings.target.target_percent ?? soc.target_percent)
+      ? (calendarTarget ?? settings.target.target_percent ?? soc.target_percent)
       : null;
   const now = percentAmount(language, soc.value);
   const charge =

@@ -1175,16 +1175,18 @@ export function planSummaryParts(
   language: Language,
   settings: SettingsRecord | null,
   today: string | null = null,
-  calendar: { date: string; time: string } | null = null,
+  calendar: { date: string; time: string; targetPercent?: number | null } | null = null,
   kwPerA?: number,
 ): string[] {
   const summaries = settingsSummaries(language, settings, today, calendar, kwPerA);
-  // A target-SoC charger leads with the target (`80 %`), a manual one with its energy (`20 kWh`).
+  // A target-SoC charger leads with the target (`80 %`), a manual one with its energy (`20 kWh`). The calendar's
+  // event's level goes before the stored target, as its departure goes before the stored time.
+  const target = calendar?.targetPercent ?? settings?.target.target_percent ?? null;
   const first =
     settings?.driver === SETTINGS_DRIVER_TARGET_SOC
-      ? settings.target.target_percent === null || !Number.isFinite(settings.target.target_percent)
+      ? target === null || !Number.isFinite(target)
         ? translate(language, "settings.energy.unset")
-        : percentAmount(language, settings.target.target_percent)
+        : percentAmount(language, target)
       : summaries.energy;
   return [first, summaries.deadline, summaries.current];
 }
