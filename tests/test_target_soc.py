@@ -8,6 +8,8 @@ price wait.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import math
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
@@ -409,19 +411,26 @@ async def test_the_soc_block_counts_on_the_calendars_level_while_the_plan_uses_i
         "all_day": False, "target_percent": 50.0, "target_kwh": None, "target_used": "percent",
     }
     monkeypatch.setattr(preview, "calendar_status", lambda: dict(status))
+    auto_store = domain_data(hass).auto_store
+    assert auto_store is not None
+    # A calendar decides only with the departure on.
+    await auto_store.async_update(charger.entry_id, mutate=lambda settings: replace(settings, departure_enabled=True))
 
     def soc() -> dict[str, Any]:
         return dashboard_api.serialize_dashboard(dashboard_api.capture_dashboard(hass, charger), can_act=True)["soc"]
 
     # 40 % to 50 % of 77 kWh at 0.9: 8.56 kWh from the wall.
     assert (soc()["target_percent"], soc()["need_kwh"]) == (50.0, 8.56)
-    auto_store = domain_data(hass).auto_store
-    assert auto_store is not None and auto_store.settings(charger.entry_id).target.target_percent == 80
+    assert auto_store.settings(charger.entry_id).target.target_percent == 80
 
     # A level the plan does not use (a charger planning an amount), or no event ahead: the stored target.
     status["target_used"] = None
     assert (soc()["target_percent"], soc()["need_kwh"]) == (80.0, 34.22)
     status.update(state="daily", target_percent=None, target_used=None)
+    assert soc()["target_percent"] == 80.0
+    # The departure turned off: the calculation's last word on the calendar no longer counts.
+    status.update(state="used", target_percent=50.0, target_used="percent")
+    await auto_store.async_update(charger.entry_id, mutate=lambda settings: replace(settings, departure_enabled=False))
     assert soc()["target_percent"] == 80.0
 
 

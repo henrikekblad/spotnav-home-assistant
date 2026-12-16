@@ -849,7 +849,7 @@ def capture_soc(
     capacity = reader.capacity_kwh(vehicle_id)
     preview = preview_for(hass, entry_id)
     # The plan's target: an event's in the departure calendar while it is ahead, else the stored one.
-    calendar_target = calendar_target_percent(preview)
+    calendar_target = calendar_target_percent(preview) if settings.departure_enabled else None
     target = settings.target.target_percent if calendar_target is None else calendar_target
     target_max = ceiling_for(max_percent, target, None if data is None else data.controller.limit_raise_max(vehicle_id))
     value = None if reading is None else reading.soc_percent
