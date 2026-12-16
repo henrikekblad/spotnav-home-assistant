@@ -50,6 +50,7 @@ from ..const import (
     CURRENT_CONTROL_CHANGE_CONFIGURATION,
     CURRENT_CONTROL_EASEE,
     CURRENT_CONTROL_NUMBER,
+    CURRENT_CONTROL_POWER,
     MEASUREMENT_MODE_DIRECT,
     MODE_DETECTED,
     MODE_OCPP,
@@ -189,6 +190,8 @@ class SpotNavChargingOptionsFlow(config_entries.OptionsFlow):
                 for kind, applies in (
                     (CURRENT_CONTROL_NUMBER, profile is not None and bool(profile.current_keys)),
                     (CURRENT_CONTROL_EASEE, profile is not None and profile.easee_current),
+                    # A DC charger is given a power: its kW number is the control (`chargers/sigenergy.py`).
+                    (CURRENT_CONTROL_POWER, profile is not None and bool(profile.power_keys)),
                 )
                 if applies
             )
@@ -216,16 +219,23 @@ class SpotNavChargingOptionsFlow(config_entries.OptionsFlow):
                 )
                 if path is None:
                     errors = {CONF_CHARGE_CONTROL: "control_path_unknown"}
-                elif (user_input.get(CONF_CURRENT_CONTROL) or "") == CURRENT_CONTROL_NUMBER and not user_input.get(
-                    CONF_CURRENT_LIMIT
-                ):
+                elif (user_input.get(CONF_CURRENT_CONTROL) or "") in (
+                    CURRENT_CONTROL_NUMBER,
+                    CURRENT_CONTROL_POWER,
+                ) and not user_input.get(CONF_CURRENT_LIMIT):
                     errors = {CONF_CURRENT_CONTROL: "current_limit_required"}
             if not errors:
                 updated_data = {
                     **self._entry.data,
                     CONF_CHARGE_CONTROL: user_input[CONF_CHARGE_CONTROL],
                     CONF_CURRENT_LIMIT: user_input.get(CONF_CURRENT_LIMIT) or "",
-                    CONF_CURRENT_CONTROL: user_input.get(CONF_CURRENT_CONTROL) or "",
+                    # A form without the choice (a charger that offers no way to set a current) keeps the stored
+                    # one: saving other fields never turns the current control off.
+                    CONF_CURRENT_CONTROL: (
+                        user_input.get(CONF_CURRENT_CONTROL) or ""
+                        if current_control_field in schema_fields
+                        else self._entry.data.get(CONF_CURRENT_CONTROL) or ""
+                    ),
                     CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY) or "",
                 }
                 if updated_data[CONF_CURRENT_LIMIT] or updated_data[CONF_CURRENT_CONTROL]:

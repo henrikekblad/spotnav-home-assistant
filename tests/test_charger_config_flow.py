@@ -417,6 +417,46 @@ async def test_the_options_flow_of_a_detected_charger_keeps_its_path_and_takes_t
     assert updated.data[CONF_CHARGING_STATE] == entry.data[CONF_CHARGING_STATE]
 
 
+async def test_the_options_flow_of_a_dc_charger_offers_its_power_limit(hass: HomeAssistant) -> None:
+    """A DC charger set up to start and stop only can be given its power limit as the control later."""
+    entry = await _loaded_detected_charger(hass, "sigen", current_control="")
+    assert entry.data[CONF_CURRENT_CONTROL] == ""
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    choices = [
+        option["value"] for option in result["data_schema"].schema[CONF_CURRENT_CONTROL].config["options"]
+    ]
+    assert choices == ["", "power"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_CHARGE_CONTROL: entry.data[CONF_CHARGE_CONTROL],
+            CONF_CURRENT_LIMIT: entry.data[CONF_CURRENT_LIMIT],
+            CONF_CURRENT_CONTROL: "power",
+        },
+    )
+
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    updated = hass.config_entries.async_get_entry(entry.entry_id)
+    assert updated.data[CONF_CURRENT_CONTROL] == "power"
+    assert controller_for(hass, entry.entry_id).is_commandable
+
+
+async def test_saving_a_chargers_options_without_the_choice_keeps_its_current_control(hass: HomeAssistant) -> None:
+    """A form that does not carry the choice (none offered) never turns a stored current control off."""
+    entry = await _loaded_detected_charger(hass, "myenergi")
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_CURRENT_CONTROL: "number"})
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert CONF_CURRENT_CONTROL not in result["data_schema"].schema
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_CHARGE_CONTROL: entry.data[CONF_CHARGE_CONTROL]}
+    )
+
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert hass.config_entries.async_get_entry(entry.entry_id).data[CONF_CURRENT_CONTROL] == "number"
+
+
 async def test_the_dashboard_says_what_the_adapter_supports(hass: HomeAssistant) -> None:
     with_current = await _loaded_detected_charger(hass, "wallbox")
     start_stop_only = await _loaded_detected_charger(hass, "myenergi")
