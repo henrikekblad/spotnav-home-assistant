@@ -289,7 +289,7 @@ export interface CardModel {
    * The departure the charger's calendar made the plan's, as its local date and wall time in the market's zone;
    * `null` when no calendar moved it (or the zone is unknown). The Plan cell shows it in place of the stored time.
    */
-  calendarDeparture: { date: string; time: string } | null;
+  calendarDeparture: CalendarDeparture | null;
   dashboardFiscal: Fiscal | null;
   status: string | null;
   /** The codes of the lines the status headline is made of: what `issues` can be told to repeat. */
@@ -1103,8 +1103,11 @@ export function buildModel(input: BuildInput): CardModel {
   };
 }
 
-/** The departure the charger's calendar made the plan's, in the market's zone, or `null`. */
-export function calendarDepartureOf(dashboard: Dashboard, timeZone: string): { date: string; time: string } | null {
+/**
+ * The departure the charger's calendar made the plan's, in the market's zone, or `null`. `targetPercent` is the level
+ * its event gives the plan (`target_used: percent`), shown in place of the stored target; `null` without one.
+ */
+export function calendarDepartureOf(dashboard: Dashboard, timeZone: string): CalendarDeparture | null {
   const block = dashboard.departure_calendar;
   if (block === null || block.state !== "used" || block.departure === null || dashboard.settings?.departure_enabled !== true) {
     return null;
@@ -1115,5 +1118,16 @@ export function calendarDepartureOf(dashboard: Dashboard, timeZone: string): { d
   }
   const minutes = Math.floor(msOfDay(instant, timeZone) / 60_000);
   const time = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-  return { date: localDayKey(instant, timeZone), time };
+  const targetPercent =
+    block.target_used === "percent" && block.target_percent !== null && Number.isFinite(block.target_percent)
+      ? block.target_percent
+      : null;
+  return { date: localDayKey(instant, timeZone), time, targetPercent };
+}
+
+/** The departure the charger's calendar made the plan's (`calendarDepartureOf`). */
+export interface CalendarDeparture {
+  date: string;
+  time: string;
+  targetPercent: number | null;
 }

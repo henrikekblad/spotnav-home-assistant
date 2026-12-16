@@ -374,7 +374,9 @@ an event only moved the daily departure to its next day, `target_percent`/`targe
 `target_used` `percent`, `kwh` or `null`), `daily` (no event moves the daily departure), `date` (a chosen date
 wins), `unavailable` (it cannot be read: the daily departure is used), `no_event` (the calendar alone decides and
 has no event ahead: no departure), `off` (no departure, or a guest car), or `null` (none chosen, or not calculated
-yet).
+yet). While `state` is `used` and `target_used` is `percent`, the `soc` block's `target_percent` (and so its
+`need_kwh` and `target_max_percent`) is the event's level, the one the plan charges to; the settings record's
+`target.target_percent` stays the stored one.
 
 The additive root block `sun` is present where the site has a solar forecast (ask with `"reads": ["sun"]`):
 `{"hours": [{"start", "kw", "measured"}], "quarters": [{"start", "kw"}], "peak_kw"}`, the sun's mean power per local hour of today and tomorrow in kW. Before the
