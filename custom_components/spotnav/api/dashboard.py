@@ -93,7 +93,7 @@ from ..setup_checklist import (
     serialize_setup,
     with_site_rows,
 )
-from ..planning.auto_controller import AutoSnapshot, fiscal_choice_for
+from ..planning.auto_controller import AutoPlannerController, AutoSnapshot, fiscal_choice_for
 from ..pricing.price_source import effective_settings, wire_revision
 from ..planning.auto_settings import (
     AutoSettings,
@@ -820,6 +820,16 @@ def target_soc_capable(hass: HomeAssistant, entry_id: str) -> bool:
     return preview is not None and learned_capacity_kwh(preview.learned_energy(vehicle_id, None), None) is not None
 
 
+def calendar_target_percent(preview: AutoPlannerController | None) -> float | None:
+    """The level the departure calendar's event gives the plan (`AutoPlannerController._calendar_overlay`), or
+    `None` when the plan charges to the stored target: no event ahead, none with a level, or a charger planning an
+    amount. The stored target stays the person's; this is the one the plan and the card count on."""
+    status = None if preview is None else preview.calendar_status()
+    if status is None or status.get("state") != "used" or status.get("target_used") != "percent":
+        return None
+    return finite_number(status.get("target_percent"))
+
+
 def capture_soc(
     hass: HomeAssistant, entry_id: str, settings: AutoSettings | None
 ) -> CapturedSoc | None:
@@ -837,11 +847,13 @@ def capture_soc(
     raise_max = None if span is None else span["max"]
     reading = reader.read(vehicle_id)
     capacity = reader.capacity_kwh(vehicle_id)
-    target = settings.target.target_percent
+    preview = preview_for(hass, entry_id)
+    # The plan's target: an event's in the departure calendar while it is ahead, else the stored one.
+    calendar_target = calendar_target_percent(preview)
+    target = settings.target.target_percent if calendar_target is None else calendar_target
     target_max = ceiling_for(max_percent, target, None if data is None else data.controller.limit_raise_max(vehicle_id))
     value = None if reading is None else reading.soc_percent
     # The planner's own learned figure for this car (`learned_energy.target_need`): the need here is the plan's.
-    preview = preview_for(hass, entry_id)
     learned = NOTHING_LEARNED if preview is None else preview.learned_energy(vehicle_id, capacity)
     # Nobody states a battery size: the one learned from charging stands in, as it does for the plan.
     capacity = capacity if capacity is not None else learned_capacity_kwh(learned, None)

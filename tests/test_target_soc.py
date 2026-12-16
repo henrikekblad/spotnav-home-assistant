@@ -396,6 +396,36 @@ async def test_the_soc_block_and_the_capability_follow_the_reader(
 
 
 @freeze_time(NOW)
+async def test_the_soc_block_counts_on_the_calendars_level_while_the_plan_uses_it(
+    hass: HomeAssistant, offline_relay: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An event's level is the plan's for its departure (`_calendar_overlay`): the card's target and need follow it,
+    and the stored target stays the person's."""
+    charger, _, _ = await charger_and_car(hass)
+    preview = preview_for(hass, charger.entry_id)
+    assert preview is not None
+    status: dict[str, Any] = {
+        "entity_id": "calendar.trips", "state": "used", "departure": "2026-10-02T08:00:00+00:00", "summary": "50%",
+        "all_day": False, "target_percent": 50.0, "target_kwh": None, "target_used": "percent",
+    }
+    monkeypatch.setattr(preview, "calendar_status", lambda: dict(status))
+
+    def soc() -> dict[str, Any]:
+        return dashboard_api.serialize_dashboard(dashboard_api.capture_dashboard(hass, charger), can_act=True)["soc"]
+
+    # 40 % to 50 % of 77 kWh at 0.9: 8.56 kWh from the wall.
+    assert (soc()["target_percent"], soc()["need_kwh"]) == (50.0, 8.56)
+    auto_store = domain_data(hass).auto_store
+    assert auto_store is not None and auto_store.settings(charger.entry_id).target.target_percent == 80
+
+    # A level the plan does not use (a charger planning an amount), or no event ahead: the stored target.
+    status["target_used"] = None
+    assert (soc()["target_percent"], soc()["need_kwh"]) == (80.0, 34.22)
+    status.update(state="daily", target_percent=None, target_used=None)
+    assert soc()["target_percent"] == 80.0
+
+
+@freeze_time(NOW)
 async def test_without_a_battery_size_the_capability_is_off_and_the_block_says_so(
     hass: HomeAssistant, offline_relay: None
 ) -> None:
