@@ -75,7 +75,7 @@ BELOW = FloorFacts(floor_percent=30, soc_percent=20, connected=True, paused=Fals
         (replace(BELOW, connected=False), FLOOR_NONE),
         (replace(BELOW, paused=True), FLOOR_NONE),
         (replace(BELOW, origin="manual"), FLOOR_NONE),
-        (replace(BELOW, balancing_holds_floor=True), FLOOR_NONE),
+        (replace(BELOW, balancing_holds_charge=True), FLOOR_NONE),
         (replace(BELOW, retry_wait=True), FLOOR_NONE),
         # Ended at the floor in this plug-in: started again only clearly below it, never at a reading's wobble.
         (replace(BELOW, soc_percent=29, ended_at_floor=True), FLOOR_NONE),
@@ -227,6 +227,14 @@ async def test_a_charge_load_balancing_stopped_for_the_fuse_is_not_started_again
     await hass.async_block_till_done()
 
     assert len(world.starts) == starts and not _on(hass)
+
+    # The held charge let go (the wish to charge is gone): the floor is the floor's again.
+    world.controller.forget_balancing_pause()
+    await hass.async_block_till_done()
+    assert not world.controller.balancing_holds_charge
+    await floor.async_evaluate()
+    await hass.async_block_till_done()
+    assert _on(hass) and world.controller.charge_origin == "min_soc"
     await world.shutdown()
 
 
