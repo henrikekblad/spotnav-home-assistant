@@ -151,6 +151,13 @@ STOP_ACK_S: Final = 120.0
 #: a charger that has ended the transaction rejects a second stop. Shorter than the retry of a stop that did not go
 #: out (`STOP_RETRY_S`) and the person's hold's gap (`PERSON_HOLD_STOP_GAP_S`), so neither changes.
 STOP_SETTLE_S: Final = 15.0
+#: How long load balancing's safety stop is taken as the one on its way for its next safety stops
+#: (`_safety_stop_settling`): the regulator's next passes, which may come several a second on a fast meter while the
+#: charger still reads charging, send no second stop (a Sigen DC charger rejected the seventh of ten in 1.6 s, and the
+#: rejected ones were logged as failed safety stops). Only after a safety stop: one after a pause always goes out.
+#: Shorter than `STOP_SETTLE_S`, as the fuse waits on it: a stop the charger has not taken by then is sent again. The
+#: DC charger's write interval, the slowest charger answer a safety stop meets.
+SAFETY_STOP_RESEND_S: Final = 10.0
 #: A charger turning to "the car finished" this long after a stop of ours (with no charge or start since) is that stop
 #: landing (a Zaptec's `connected_finished`), not the car ending the charge (`_observe_finished`).
 FINISHED_AFTER_STOP_S: Final = 300.0

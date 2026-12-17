@@ -278,6 +278,9 @@ class ChargingController(
         # When the last stop went out, while it settles (`_stop_settling`): cleared by a start of ours sent after it
         # and by the charger seen charging again after it was seen not to. `_seen_charging` is the last report.
         self._stop_settle_since: datetime | None = None
+        # When load balancing's last safety stop went out, while it is still the stop settling (`_stop_settle_since`
+        # the same): the regulator's next passes are that stop on its way (`_safety_stop_settling`).
+        self._safety_stop_since: datetime | None = None
         # Whether the charger's "the car finished" (`charger_connection.FINISHED`) came without a stop of ours behind
         # it, as seen when it began (`_observe_finished`); `None` while it does not say so, or since a restart.
         self._finished_by_car: bool | None = None

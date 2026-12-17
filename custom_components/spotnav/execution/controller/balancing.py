@@ -228,17 +228,18 @@ class Balancing(ChargerHost):
         if not refused.stop:
             # Already at or below what the fuse needs: nothing to lower.
             return RegulatedWrite(REGULATED_HELD, outcome, False)
-        if refused.note_interval_stop:
-            # A DC charger's limit is written at most every 10 s: a must-lower inside it stops the charge (the
-            # fail-safe), counted for the tester's report.
-            note = getattr(self.adapter.current, "note_interval_stop", None)
-            if callable(note):
-                note()
         if refused.rate_limited:
             # Load balancing keeps room free with this charger's writes for a week (`rate_limited_stop_at`).
             self._rate_limited_stop_at = dt_util.utcnow()
             self._async_spawn(self._async_save_quietly(), "saving the charger's rate-limited stop")
-        return await self._regulated_stop("safety_stop", cause=outcome)
+        stopped = await self._regulated_stop("safety_stop", cause=outcome)
+        if refused.note_interval_stop and stopped.stop_sent:
+            # A DC charger's limit is written at most every 10 s: a must-lower inside it stops the charge (the
+            # fail-safe), counted for the tester's report once per stop sent, not per pass that met it on its way.
+            note = getattr(self.adapter.current, "note_interval_stop", None)
+            if callable(note):
+                note()
+        return stopped
 
     def reports_lowering(self, amps: float) -> bool:
         """Whether the charger itself shows a lowering to `amps` as taken (`CurrentPath.reports_lowering`)."""
@@ -316,6 +317,12 @@ class Balancing(ChargerHost):
                 if self._shut_down:
                     # Shut down while this stop waited for the lock: nothing more goes to the charger.
                     return RegulatedWrite(REGULATED_HELD, REGULATED_SHUT_DOWN, False)
+                if code != "pause" and self._safety_stop_settling():
+                    # A stop of ours is on its way and the charger has not shown it yet: the regulator's next pass is
+                    # that stop again. Sent again it meets an ended transaction, which the charger rejects
+                    # (`SAFETY_STOP_RESEND_S`); one it has not taken by then is sent again.
+                    _LOGGER.debug("SpotNav charger %s: a safety stop is already on its way; not sent again", self.entry_id)
+                    return RegulatedWrite(REGULATED_STOPPED, code, False, stop_sent=False)
                 self._log_regulated_stop(code, cause)
                 # Only a charge that was running can be one balancing interrupted; a pause written to a charger
                 # somebody already stopped must not make it look wanted. Read under the operation lock: a person's
@@ -341,6 +348,8 @@ class Balancing(ChargerHost):
                     self._runner.end(token, pause, outcome=outcome)
                     self._balancing_stop_in_flight = False
                 stop_sent = self._stop_sent_at is not None and self._stop_sent_at != stop_sent_before
+                if stop_sent and code != "pause":
+                    self._safety_stop_since = self._stop_settle_since
                 if overload and stop_sent:
                     # What the charger drew was too much for the fuse: its own solar mode, where it draws what it
                     # likes, comes back only with room for all of it (`_start_command_locked`).
