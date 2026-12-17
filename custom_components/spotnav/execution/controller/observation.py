@@ -27,7 +27,13 @@ from ...core.ownership import SOC_DROP_PCT
 from ...planning.first_run import site_for_charger
 from ...planning.phases import async_record_charge_phases
 from ...runtime import site_controller_for
-from .const import FINISHED_AFTER_STOP_S, PHASE_SAMPLE_INTERVAL, PLAN_WATCH_INTERVAL, STOP_SETTLE_S
+from .const import (
+    FINISHED_AFTER_STOP_S,
+    PHASE_SAMPLE_INTERVAL,
+    PLAN_WATCH_INTERVAL,
+    SAFETY_STOP_RESEND_S,
+    STOP_SETTLE_S,
+)
 from .decide.stop import stop_settling
 from .plan_record import _parse_datetime
 
@@ -119,6 +125,21 @@ class Observation(ChargerHost):
         if since is not None and since > now:
             self._stop_settle_since = since = now
         return stop_settling(since, now, STOP_SETTLE_S)
+
+    def _safety_stop_settling(self) -> bool:
+        """Whether load balancing's last safety stop went out less than `SAFETY_STOP_RESEND_S` ago and is still the
+        stop settling (nothing has started the charge since, and no other stop went out after it): another safety stop
+        now is that one on its way, not sent again (`_regulated_stop`). A safety stop after a pause or any other stop
+        of ours always goes out: the charger may have resumed between two of its reports.
+
+        A stop stamped after now (the system clock stepped back since it went out) is counted from now."""
+        since = self._safety_stop_since
+        if since is None or since != self._stop_settle_since:
+            return False
+        now = dt_util.utcnow()
+        if since > now:
+            self._safety_stop_since = self._stop_settle_since = since = now
+        return stop_settling(since, now, SAFETY_STOP_RESEND_S)
 
     def _charge_clock_running(self) -> bool:
         """Whether the charge clock runs: the charger charges or its control is on, or this cannot be

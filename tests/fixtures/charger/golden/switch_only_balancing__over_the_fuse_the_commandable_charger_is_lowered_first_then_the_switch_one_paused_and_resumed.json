@@ -831,6 +831,7 @@ true
 "_runner.session.safety_stops": 0,
 "_runner.session.span_pause": null,
 "_runner.session.spotnav_resumed": false,
+"_safety_stop_since": null,
 "_saved_handback": [
 false,
 [
@@ -1719,6 +1720,7 @@ true
 "_runner.session.safety_stops": 0,
 "_runner.session.span_pause": null,
 "_runner.session.spotnav_resumed": false,
+"_safety_stop_since": null,
 "_saved_handback": [
 false,
 [

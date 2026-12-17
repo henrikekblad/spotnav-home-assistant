@@ -648,6 +648,7 @@ false
 "_runner.session.safety_stops": 0,
 "_runner.session.span_pause": null,
 "_runner.session.spotnav_resumed": false,
+"_safety_stop_since": null,
 "_saved_handback": null,
 "_saved_memory": null,
 "_seen_charging": null,
@@ -1056,6 +1057,7 @@ null
 "_runner.coverage._kinds.balancing_pause.last_seen": "2026-11-20T09:00:00+00:00",
 "_runner.session.owner": "none",
 "_runner.session.pending": [],
+"_safety_stop_since": "2026-11-20T09:00:00+00:00",
 "_saved_handback": [
 true,
 [
