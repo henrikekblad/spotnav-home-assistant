@@ -104,7 +104,8 @@ class FloorFacts:
     paused: bool
     #: Who started the running charge (`ChargingController.charge_origin`).
     origin: str | None
-    #: Load balancing holds a floor charge back already: its regulator gives it back.
+    #: Load balancing holds a charge back, the floor's or any other (a person's, the plan's): its regulator gives it
+    #: back once there is room. A floor start now would meet the same fuse, right after a safety stop.
     balancing_holds_floor: bool = False
     #: A floor charge ended at the floor in this plug-in.
     ended_at_floor: bool = False
@@ -238,7 +239,7 @@ class MinSocFloor:
             connected=controller.adapter.vehicle_connected(),
             paused=pause_blocks_execution(settings),
             origin=controller.charge_origin,
-            balancing_holds_floor=controller.balancing_holds(ORIGIN_MIN_SOC),
+            balancing_holds_floor=controller.balancing_holds_charge,
             ended_at_floor=self._ended_at_floor_in is not None and self._ended_at_floor_in == plugged_in_at,
             # Only while nothing charges: a charge the plan or the sun took over meanwhile is taken back at once.
             retry_wait=started is not None

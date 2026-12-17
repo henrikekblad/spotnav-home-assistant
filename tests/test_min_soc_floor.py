@@ -208,6 +208,28 @@ async def test_under_the_sun_it_charges_at_once_and_hands_the_charge_to_the_sun_
     await world.shutdown()
 
 
+async def test_a_charge_load_balancing_stopped_for_the_fuse_is_not_started_again_by_the_floor(
+    hass: HomeAssistant, timers
+) -> None:
+    """A beta site: a person's charge of a car at 7 % (floor 10 %) was stopped for the fuse, and the floor started the
+    charger again a second later, into the same fuse. Load balancing holds that charge back: its regulator gives it
+    back once there is room, whoever's charge it was."""
+    world, car, floor = await _world(hass, timers)
+    car.at(20.0, min_percent=30)
+    assert await world.controller.async_start(amps=16, manual=True) is True
+    await hass.async_block_till_done()
+    await world.controller._regulated_stop("safety_stop")
+    await hass.async_block_till_done()
+    assert world.controller.balancing_holds("manual")
+    starts = len(world.starts)
+
+    await floor.async_evaluate()
+    await hass.async_block_till_done()
+
+    assert len(world.starts) == starts and not _on(hass)
+    await world.shutdown()
+
+
 async def test_a_persons_pause_wins_over_the_floor(hass: HomeAssistant, timers) -> None:
     world, car, floor = await _world(hass, timers)
     await world.executor.async_pause(PAUSE_UNTIL_RESUMED)

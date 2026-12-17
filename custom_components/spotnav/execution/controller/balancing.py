@@ -159,6 +159,12 @@ class Balancing(ChargerHost):
         """What the charge load balancing holds back was (`manual` for a person's), or `None`."""
         return None if self._balancing.charge is None else self._balancing.charge[0]
 
+    @property
+    def balancing_holds_charge(self) -> bool:
+        """Whether load balancing holds a charge back (paused for the fuse), whoever's it was: its regulator gives it
+        back once there is room, so nothing else starts the charger meanwhile (the minimum charge level)."""
+        return self._balancing.paused
+
     def balancing_holds(self, origin: str) -> bool:
         """Whether load balancing holds a charge of `origin` back, to give it back when there is room."""
         return self._balancing.paused and self._balancing.charge is not None and self._balancing.charge[0] == origin
