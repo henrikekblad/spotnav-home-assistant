@@ -12,6 +12,7 @@ and the hardware test's dead-man step. Nothing here has run on a plant."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -51,7 +52,10 @@ from custom_components.spotnav.battery.executor import (
     grid_charge_cap_kw,
     preview,
 )
-from custom_components.spotnav.battery.facts import Management
+from custom_components.spotnav.battery.conversion_loss import LOSS_RANGE
+from custom_components.spotnav.battery.facts import BatteryFacts, Management
+from custom_components.spotnav.core.electric import phase_volts
+from custom_components.spotnav.planning.grid_voltage import stored_voltage_between_phases_v
 from tests import battery_patch
 from tests.battery_control_fakes import T0, TICK, FakeBattery, events, inputs, written
 
@@ -1231,6 +1235,37 @@ def test_the_inverters_own_top_up_counts_against_a_grid_charge_only_near_its_for
         amps = control._own_import_a(SOLIS_CONTROL)
         assert (amps > 0) is counted, soc
     assert SOLIS_CONTROL.autonomous_import is not None and SOLIS_CONTROL.autonomous_import.near_reserve_only
+
+
+def test_an_unread_top_up_size_is_bounded_by_the_batterys_own_charge_rating(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The Force-charge Power Limitation not read (its entity off): the inverter's own top-up only charges the battery,
+    # so it can draw no more than the battery takes (plus the most conversion loss), never "without end", which left a
+    # 20 A site at its reserve with no grid charge at all.
+    values = {"solis_modbus_inverter_force_charge_soc": "11"}
+
+    def read(_hass: Any, _config: Any, match: Any) -> str | None:
+        return next((value for key, value in values.items() if match is not None and match.matches("number", key)), None)
+
+    battery_patch.patch(monkeypatch, "read_plant_entity", read)
+    control = BatteryControl.__new__(BatteryControl)
+    control.hass = None  # type: ignore[assignment]
+    control.site = SimpleNamespace(config={}, site_phases=("L1", "L2", "L3"))  # type: ignore[assignment]
+    monkeypatch.setattr(BatteryControl, "_plant_phases", lambda _self, _control: 3)
+    assert SOLIS_CONTROL.autonomous_import is not None and SOLIS_CONTROL.autonomous_import.trigger == "below_reserve"
+    control.facts = BatteryFacts(soc_pct=11.0, reserve_soc_pct=11.0, rated_charge_kw=6.234)  # type: ignore[assignment]
+    amps = control._own_import_a(SOLIS_CONTROL)
+    volts = phase_volts(stored_voltage_between_phases_v({}))
+    assert amps == pytest.approx(6.234 / (1.0 - LOSS_RANGE[1]) * 1000.0 / (3 * volts))
+    # The 20 A fuse less its 1 A margin still leaves a grid charge, and less than with no top-up counted.
+    room = gate.ha_down_accepted_cap_kw(20.0, 400.0, margin_a=1.0, plant_phases=3, own_import_a=amps)
+    assert gate.MIN_RATE_KW <= room < gate.ha_down_accepted_cap_kw(20.0, 400.0, margin_a=1.0, plant_phases=3)
+    # The rating unknown too: still counted without end (no grid charge), as before.
+    control.facts = BatteryFacts(soc_pct=11.0, reserve_soc_pct=11.0)  # type: ignore[assignment]
+    assert control._own_import_a(SOLIS_CONTROL) == math.inf
+    # Read where the entity is on: its own figure, not the rating.
+    values["solis_modbus_inverter_battery_force_charge_limit"] = "3000"
+    control.facts = BatteryFacts(soc_pct=11.0, reserve_soc_pct=11.0, rated_charge_kw=6.234)  # type: ignore[assignment]
+    assert control._own_import_a(SOLIS_CONTROL) == pytest.approx(3.0 * 1000.0 / (3 * volts))
 
 
 # --- the first tester's run (3.0.0b6, a 25 A fuse, the house at about 4.7 kW) ----------------------------------------
