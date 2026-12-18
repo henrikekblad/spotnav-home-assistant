@@ -111,7 +111,8 @@ class Caps:
         """What a top-up that only charges the battery can draw from the grid at most (kW, AC side): the battery's own
         charge rating as read now (`BatteryFacts.max_charge_kw`) plus the most conversion loss learnt
         (`conversion_loss.LOSS_RANGE`); `None` while the rating is unknown (the import then counts without end)."""
-        rated = self.facts.max_charge_kw
+        host: Any = self  # the facts are the host's, as `BatteryControl` has them
+        rated = host.facts.max_charge_kw
         if rated is None or not math.isfinite(rated) or rated <= 0:
             return None
         return rated / (1.0 - LOSS_RANGE[1])
