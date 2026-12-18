@@ -37,6 +37,7 @@ from .decide.overload import (
     forgets_pause,
     highest_basis_current,
     is_a_raise,
+    lowering_fits_a,
     magnitude_lowering,
     magnitude_raise,
     must_lower_cut,
@@ -778,6 +779,9 @@ class Lowering(_Host):
                     and not target_pause
                     and self._target_lowering(decision, previous_setpoint),
                 ),
+                # A lowering into the write margin only, no overload: the charger's interval may hold it back while
+                # what the charger carries still fits the fuse, rather than stop the charge for it.
+                fits_a=lowering_fits_a(decision=decision, damping_reason=damping.reason),
             )
         if not write.written:
             if write.outcome == REGULATED_STOPPED and decision.reason == REASON_IMPORT_TARGET_PAUSED:

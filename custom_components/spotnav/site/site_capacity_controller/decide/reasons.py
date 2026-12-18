@@ -38,6 +38,23 @@ REASON_MAGNITUDE_RAISE = MAGNITUDE_RAISE_REASON
 # (`magnitude_decision`), and a charge that lowering paused is still resumed.
 DIRECTION_UNKNOWN_REASONS = frozenset({"phase_direction_unknown", "phase_direction_unknown_at_charge_start"})
 
+#: The regulator's raise within the room the fuse leaves, its write margin kept (`regulator._decide_phase`).
+REASON_INCREASE_WITHIN_MARGIN = "increase_within_safe_uncredited_margin"
+
+#: The same decision told in the log and the decision record where it gives the charger less than it is set to: it is
+#: an increase on what the charger draws (its own reading lags a start or a raise), a lowering on what it was given.
+REASON_LOWERING_WITHIN_MARGIN = "lowering_within_safe_uncredited_margin"
+
+
+def logged_reason(reason: str, proposed_a: float | None, from_a: float | None) -> str:
+    """The reason a decision is told under: the regulator's own, but its raise within the room the fuse leaves
+    (`REASON_INCREASE_WITHIN_MARGIN`) is a lowering (`REASON_LOWERING_WITHIN_MARGIN`) when it proposes less than the
+    charger was set to (`from_a`). Every other reason is told as it is."""
+    if reason == REASON_INCREASE_WITHIN_MARGIN and proposed_a is not None and from_a is not None and proposed_a < from_a:
+        return REASON_LOWERING_WITHIN_MARGIN
+    return reason
+
+
 #: Why a release ended (`_release_end`, in the change log).
 RELEASE_END_DEPARTURE_PASSED = "departure_passed"
 

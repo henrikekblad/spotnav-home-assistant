@@ -187,7 +187,7 @@ async def test_an_import_overload_always_ends_in_a_lower_write_or_a_safety_stop(
     async def probe(*_args: Any) -> bool:
         return current["probe_claims"]
 
-    async def write(amps: int, *, must_lower: bool) -> RegulatedWrite:
+    async def write(amps: int, *, must_lower: bool, fits_a: float | None = None) -> RegulatedWrite:
         writes.append((amps, must_lower))
         if current["stop_instead"]:
             return RegulatedWrite(REGULATED_STOPPED, "safety_stop", False)
@@ -335,7 +335,7 @@ async def test_the_same_reading_hold_never_raises_and_never_hides_a_newer_overlo
     async def no_start(*_args: Any) -> bool:
         return False
 
-    async def write(amps: int, *, must_lower: bool) -> RegulatedWrite:
+    async def write(amps: int, *, must_lower: bool, fits_a: float | None = None) -> RegulatedWrite:
         writes.append((amps, must_lower))
         if current["stop_instead"]:
             return RegulatedWrite(REGULATED_STOPPED, "safety_stop", False)

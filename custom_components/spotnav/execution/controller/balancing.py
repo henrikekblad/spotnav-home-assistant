@@ -177,7 +177,9 @@ class Balancing(ChargerHost):
         self._runner.feed(core_events.BalancingDropped())
         self._save_memory_soon()
 
-    async def async_apply_regulated_current(self, amps: int, *, must_lower: bool) -> RegulatedWrite:
+    async def async_apply_regulated_current(
+        self, amps: int, *, must_lower: bool, fits_a: float | None = None
+    ) -> RegulatedWrite:
         """The regulator's one write to this charger, through the same `_assign_lock`.
 
         The write goes through the platform's policy and can be refused; a refusal is then judged against
@@ -187,7 +189,9 @@ class Balancing(ChargerHost):
           (OCPP keeps its old behaviour of sending nothing);
         * a refusal when `must_lower` (an overload, or a reduction in the protection band) and the
           proposal is below what the charger is set to, or what it is set to is unknown: the charge
-          is **stopped**, since nothing slower than a stop can be trusted to protect the fuse. Known means
+          is **stopped**, since nothing slower than a stop can be trusted to protect the fuse; unless what it is
+          set to fits the fuse with its own margin kept (`fits_a`, given by the site for a lowering into a
+          rate-limited charger's write margin only): that lowering holds and is tried again. Known means
           read from the charger now (`_async_known_carried_a`, a few seconds at most); the request on record and
           the last write are not what the charger carries after a reboot of its own. A refusal that already says
           the charger cannot be read (`decide.balancing.UNREADABLE_OUTCOMES`) stops without reading again;
@@ -229,10 +233,14 @@ class Balancing(ChargerHost):
             return judged.answer
         applied = await self._async_known_carried_a() if judged.read_carried else None
         refused = decide.refused_lowering(
-            amps, applied, outcome=outcome, power_control=self.current_control == CURRENT_CONTROL_POWER
+            amps,
+            applied,
+            outcome=outcome,
+            power_control=self.current_control == CURRENT_CONTROL_POWER,
+            fits_a=fits_a,
         )
         if not refused.stop:
-            # Already at or below what the fuse needs: nothing to lower.
+            # Already at or below what the fuse needs, or within what it allows (`fits_a`): nothing to lower now.
             return RegulatedWrite(REGULATED_HELD, outcome, False)
         if refused.rate_limited:
             # Load balancing keeps room free with this charger's writes for a week (`rate_limited_stop_at`).

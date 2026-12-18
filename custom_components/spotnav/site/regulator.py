@@ -253,6 +253,13 @@ class RegulatorDecision:
     # The phases over the limit on the headroom this decision was made on (the site's, or what the chargers decided
     # before it left): each of them asks for the cut on its own reckoning, not only the limiting one.
     overloaded_phases: frozenset[PhaseName] = frozenset()
+    # On an increase not overloaded (`increase_within_safe_uncredited_margin` on every phase the charger draws on): the
+    # most it may carry with the fuse's own margin kept, on the tightest of those phases (`increase_cap_a`), the room a
+    # rate-limited charger's write keeps free (`write_margin_a`) not left out. A charger set at or under it stays under
+    # the fuse at its full setting on this reading: a lowering into the write margin is no fuse matter, so a write the
+    # charger's interval refuses may wait for its next write (`ChargingController.async_apply_regulated_current`).
+    # `None` for every other decision.
+    fuse_room_a: float | None = None
 
 
 def is_import_overload(decision: RegulatorDecision) -> bool:
@@ -395,6 +402,25 @@ def _legalize_or_pause(
     return proposed, natural_reason
 
 
+def increase_cap_a(
+    current_a: float,
+    safe_uncredited_headroom_a: float,
+    *,
+    signed_increase_headroom_a: float | None,
+    increase_reserved_a: float,
+) -> float:
+    """The most a charger drawing `current_a` may be given on one phase that is not overloaded, the fuse's own margin
+    kept and before any write margin: capped by the worst case of the new draw. Where the direction is known that
+    judges the signed rest of the site (export leaves room); otherwise the charger is additive on |net|. Room another
+    writer was given and has not drawn yet (`increase_reserved_a`) is not given again."""
+    increase_headroom = (
+        safe_uncredited_headroom_a
+        if signed_increase_headroom_a is None
+        else max(safe_uncredited_headroom_a, signed_increase_headroom_a)
+    )
+    return current_a + max(0.0, increase_headroom - increase_reserved_a)
+
+
 def _decide_phase(
     *,
     safe_uncredited_headroom_a: float | None,
@@ -469,17 +495,12 @@ def _decide_phase(
         return current, "held_still_no_raise"
 
     if requested_current_a > current:
-        # Increase, not overloaded: capped by the worst case of the new draw. Where the direction
-        # is known that judges the signed rest of the site (export leaves room); otherwise the
-        # charger is additive on |net|.
-        increase_headroom = (
-            safe_uncredited_headroom_a
-            if signed_increase_headroom_a is None
-            else max(safe_uncredited_headroom_a, signed_increase_headroom_a)
+        cap = increase_cap_a(
+            current,
+            safe_uncredited_headroom_a,
+            signed_increase_headroom_a=signed_increase_headroom_a,
+            increase_reserved_a=increase_reserved_a,
         )
-        # Room another writer was given and has not drawn yet is not given again.
-        increase_headroom = max(0.0, increase_headroom - increase_reserved_a)
-        cap = current + increase_headroom
         if write_margin_a > 0.0 and cap >= min_current_a:
             # A rate-limited charger's write keeps room free for a house step until its next write; never so much
             # that the margin alone pauses (or keeps from starting) a charge the fuse allows, nor below its draw.
@@ -720,6 +741,8 @@ def decide_charging_current(
     per_phase: dict[PhaseName, tuple[float | None, RegulatorReason]] = {}
     overloaded_phases: set[PhaseName] = set()
     basis: dict[PhaseName, PhaseDecisionBasis] = {}
+    # Each phase's room for the charger on an increase (`increase_cap_a`), `None` where its decision is no increase.
+    rooms: list[float | None] = []
     for phase in phases:
         measured = request.measured_current_a.get(phase)
         signed_w = site_result.phase_signed_active_power_w.get(phase)
@@ -760,6 +783,16 @@ def decide_charging_current(
             write_margin_a=request.write_margin_a,
         )
         per_phase[phase] = (value, reason)
+        if reason == "increase_within_safe_uncredited_margin" and headroom is not None and measured.value is not None:
+            room = increase_cap_a(
+                measured.value,
+                headroom,
+                signed_increase_headroom_a=signed_headroom,
+                increase_reserved_a=(increase_reserved_by_phase or {}).get(phase, 0.0),
+            )
+            rooms.append(room)
+        else:
+            rooms.append(None)
         if headroom is not None and headroom < 0.0:
             overloaded_phases.add(phase)
         basis[phase] = PhaseDecisionBasis(
@@ -809,6 +842,8 @@ def decide_charging_current(
             overloaded_phases=frozenset(overloaded_phases),
         )
 
+    # Known only where every phase the charger draws on is an increase within its room: the tightest of them.
+    fuse_room = None if not rooms or any(room is None for room in rooms) else min(r for r in rooms if r is not None)
     first_measured = request.measured_current_a.get(phases[0]).value or 0.0
     is_increase = request.requested_current_a > first_measured
 
@@ -817,7 +852,7 @@ def decide_charging_current(
     else:
         limiting_phase, (proposed, reason) = max(per_phase.items(), key=lambda kv: kv[1][0])
 
-    return RegulatorDecision(proposed, reason, limiting_phase, basis)
+    return RegulatorDecision(proposed, reason, limiting_phase, basis, fuse_room_a=fuse_room)
 
 
 def decide_switched_load(
