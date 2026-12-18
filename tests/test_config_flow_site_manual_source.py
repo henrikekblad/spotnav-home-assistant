@@ -678,7 +678,15 @@ async def test_the_existing_separate_entities_manual_path_is_unchanged_in_both_f
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["step_id"] == "site_details"
     assert _default(result["data_schema"], "direct_L1") == "sensor.separate_l1"
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    # Left untouched: the frontend submits the stored L2 and L3, shown as suggestions so they can be cleared.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            str(field): (field.description or {}).get("suggested_value") or field.default()
+            for field in result["data_schema"].schema
+            if str(field).startswith("direct_")
+        },
+    )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     updated = hass.config_entries.async_get_entry(site_entry_id)
