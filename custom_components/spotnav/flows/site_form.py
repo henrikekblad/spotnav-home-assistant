@@ -408,11 +408,7 @@ def site_details_schema(
         if mode == MEASUREMENT_MODE_DIRECT:
             for phase in PHASES:
                 key = f"direct_{phase}"
-                marker: Any = vol.Required if phase == "L1" else vol.Optional
-                field_marker: Any = marker(key, default=direct_defaults[phase]) if direct_defaults.get(
-                    phase
-                ) else marker(key)
-                schema_dict[field_marker] = sensor_picker
+                schema_dict[_entity_field(key, direct_defaults.get(phase), required=phase == "L1")] = sensor_picker
         elif mode == MEASUREMENT_MODE_DERIVED:
             for phase in PHASES:
                 existing_phase = derived_defaults.get(phase) or {}
@@ -424,22 +420,12 @@ def site_details_schema(
                         schema_dict[vol.Optional(key)] = sensor_picker
                         continue
                     # L2 and L3 may stay empty: a single-phase supply has only L1.
-                    marker = vol.Required if phase == "L1" else vol.Optional
-                    field_marker = (
-                        marker(key, default=existing_phase[sub_key])
-                        if existing_phase.get(sub_key)
-                        else marker(key)
+                    schema_dict[_entity_field(key, existing_phase.get(sub_key), required=phase == "L1")] = (
+                        sensor_picker
                     )
-                    schema_dict[field_marker] = sensor_picker
                 for sub_key, _quantity in DERIVED_OPTIONAL_SUBKEYS:
                     key = f"derived_{phase}_{sub_key}"
-                    # A stored value is the field's default, not a suggestion: an untouched
-                    # submission must keep the more exact source rather than silently fall back to
-                    # an estimate (clearing one is what the card's editor is for).
-                    optional: Any = vol.Optional(key)
-                    if existing_phase.get(sub_key):
-                        optional = vol.Optional(key, default=existing_phase[sub_key])
-                    schema_dict[optional] = sensor_picker
+                    schema_dict[_entity_field(key, existing_phase.get(sub_key), required=False)] = sensor_picker
     flag_defaults = flag_defaults or {}
     schema_dict[
         vol.Optional(CONF_SITE_CURRENT_SIGNED, default=flag_defaults.get(CONF_SITE_CURRENT_SIGNED, False))
@@ -449,6 +435,26 @@ def site_details_schema(
             vol.Optional(CONF_GRID_POWER_INVERTED, default=flag_defaults.get(CONF_GRID_POWER_INVERTED, False))
         ] = bool
     return vol.Schema(schema_dict)
+
+
+def _entity_field(key: str, stored: str | None, *, required: bool) -> Any:
+    """A site sensor picker's marker with its stored entity filled in. A required one keeps it as the default; an
+    optional one only as a suggestion, so that clearing the field removes the sensor (a default would fill the
+    cleared field in again). An untouched field is submitted with its suggestion, so nothing is lost by it."""
+    if required:
+        return vol.Required(key, default=stored) if stored else vol.Required(key)
+    return vol.Optional(key, description={"suggested_value": stored}) if stored else vol.Optional(key)
+
+
+def site_details_prefilled(schema: vol.Schema) -> dict[str, Any]:
+    """What `site_details_schema` submits when left untouched, as the frontend sends it: every default and every
+    suggested sensor (`_entity_field`), checked by the schema. Raises `vol.Invalid` as the schema does."""
+    suggested = {
+        str(marker): marker.description["suggested_value"]
+        for marker in schema.schema
+        if isinstance(marker.description, dict) and marker.description.get("suggested_value")
+    }
+    return dict(schema(suggested))
 
 
 def site_details_unit_errors(

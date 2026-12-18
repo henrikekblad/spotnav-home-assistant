@@ -75,7 +75,7 @@ BELOW = FloorFacts(floor_percent=30, soc_percent=20, connected=True, paused=Fals
         (replace(BELOW, connected=False), FLOOR_NONE),
         (replace(BELOW, paused=True), FLOOR_NONE),
         (replace(BELOW, origin="manual"), FLOOR_NONE),
-        (replace(BELOW, balancing_holds_floor=True), FLOOR_NONE),
+        (replace(BELOW, balancing_holds_charge=True), FLOOR_NONE),
         (replace(BELOW, retry_wait=True), FLOOR_NONE),
         # Ended at the floor in this plug-in: started again only clearly below it, never at a reading's wobble.
         (replace(BELOW, soc_percent=29, ended_at_floor=True), FLOOR_NONE),
@@ -205,6 +205,36 @@ async def test_under_the_sun_it_charges_at_once_and_hands_the_charge_to_the_sun_
     await floor.async_evaluate()
     await hass.async_block_till_done()
     assert _on(hass) and world.controller.charge_origin == "solar", "the sun decides from here"
+    await world.shutdown()
+
+
+async def test_a_charge_load_balancing_stopped_for_the_fuse_is_not_started_again_by_the_floor(
+    hass: HomeAssistant, timers
+) -> None:
+    """A beta site: a person's charge of a car at 7 % (floor 10 %) was stopped for the fuse, and the floor started the
+    charger again a second later, into the same fuse. Load balancing holds that charge back: its regulator gives it
+    back once there is room, whoever's charge it was."""
+    world, car, floor = await _world(hass, timers)
+    car.at(20.0, min_percent=30)
+    assert await world.controller.async_start(amps=16, manual=True) is True
+    await hass.async_block_till_done()
+    await world.controller._regulated_stop("safety_stop")
+    await hass.async_block_till_done()
+    assert world.controller.balancing_holds("manual")
+    starts = len(world.starts)
+
+    await floor.async_evaluate()
+    await hass.async_block_till_done()
+
+    assert len(world.starts) == starts and not _on(hass)
+
+    # The held charge let go (the wish to charge is gone): the floor is the floor's again.
+    world.controller.forget_balancing_pause()
+    await hass.async_block_till_done()
+    assert not world.controller.balancing_holds_charge
+    await floor.async_evaluate()
+    await hass.async_block_till_done()
+    assert _on(hass) and world.controller.charge_origin == "min_soc"
     await world.shutdown()
 
 

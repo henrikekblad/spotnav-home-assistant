@@ -563,6 +563,99 @@ async def test_a_must_lower_inside_the_write_interval_stops_and_is_counted(
     await _unload(hass, charger)
 
 
+async def test_a_safety_stop_on_its_way_is_not_sent_again_by_the_next_passes(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, frozen: Any
+) -> None:
+    """A beta site's fast meter ran the regulator several times a second while the DC charger still read charging after
+    the interval stop: the stop went out ten times in 1.6 s, the charger rejected the last three, and each was logged as
+    a failed safety stop. The passes while it is on its way send nothing; one the charger has not taken in
+    `SAFETY_STOP_RESEND_S` goes out again."""
+    from custom_components.spotnav.execution.controller import SAFETY_STOP_RESEND_S
+
+    controller, presses, charger = await _evdc_controller(hass, limit_kw=1.0)
+    _mock_writes(hass)
+    assert await controller.async_start(amps=16, manual=True) is True
+    hass.states.async_set(STATE, "charging", {"device_class": "enum"})
+    await hass.async_block_till_done()
+
+    with caplog.at_level(logging.INFO):
+        first = await controller.async_apply_regulated_current(10, must_lower=True)
+        frozen.tick(0.2)
+        again = [await controller.async_apply_regulated_current(10, must_lower=True) for _ in range(5)]
+
+    assert [call.data["entity_id"] for call in presses] == [START, STOP]
+    assert first.stop_sent is True
+    assert all(write.outcome == first.outcome and write.stop_sent is False for write in again)
+    assert controller.adapter.current.interval_stops == 1
+    assert caplog.text.count("DC charger stopped to protect the fuse (write interval)") == 1
+    assert "the safety stop failed" not in caplog.text
+
+    # Still charging once the wait is over: the charger did not take it, and the fuse gets the stop again.
+    frozen.tick(SAFETY_STOP_RESEND_S + 1)
+
+    async def failing(call) -> None:
+        raise HomeAssistantError("modbus timeout")
+
+    hass.services.async_register("number", "set_value", failing)
+    later = await controller.async_apply_regulated_current(10, must_lower=True)
+
+    assert later.stop_sent is True
+    assert [call.data["entity_id"] for call in presses] == [START, STOP, STOP]
+    controller.adapter.cancel_pending_reads()
+    await _unload(hass, charger)
+
+
+async def test_a_safety_stop_after_a_start_inside_the_wait_goes_out_at_once(hass: HomeAssistant, frozen: Any) -> None:
+    """A start of ours after the safety stop ends its wait: the next safety stop is a new one, sent at once."""
+    controller, presses, charger = await _evdc_controller(hass, limit_kw=1.0)
+    _mock_writes(hass)
+    assert await controller.async_start(amps=16, manual=True) is True
+    hass.states.async_set(STATE, "charging", {"device_class": "enum"})
+    await hass.async_block_till_done()
+    assert (await controller.async_apply_regulated_current(10, must_lower=True)).stop_sent is True
+
+    # The charger shows the stop, a person starts the charge again, and it charges.
+    hass.states.async_set(STATE, "occupied", {"device_class": "enum"})
+    await hass.async_block_till_done()
+    frozen.tick(2)
+    assert await controller.async_start(amps=16, manual=True) is True
+    hass.states.async_set(STATE, "charging", {"device_class": "enum"})
+    await hass.async_block_till_done()
+    later = await controller.async_apply_regulated_current(10, must_lower=True)
+
+    assert later.stop_sent is True
+    assert [call.data["entity_id"] for call in presses] == [START, STOP, START, STOP]
+    controller.adapter.cancel_pending_reads()
+    await _unload(hass, charger)
+
+
+async def test_a_safety_stop_that_did_not_go_out_is_tried_again_on_the_next_pass(hass: HomeAssistant, frozen: Any) -> None:
+    """A stop the charger's control did not take (the press failed) starts no wait: the next pass sends it again."""
+    controller, presses, charger = await _evdc_controller(hass, limit_kw=1.0)
+    _mock_writes(hass)
+    assert await controller.async_start(amps=16, manual=True) is True
+    hass.states.async_set(STATE, "charging", {"device_class": "enum"})
+    await hass.async_block_till_done()
+    pressed: list[str] = []
+
+    async def failing_once(call) -> None:
+        pressed.append(call.data["entity_id"])
+        if len(pressed) == 1:
+            raise HomeAssistantError("Modbus Exception 0x04")
+
+    hass.services.async_register("button", "press", failing_once)
+
+    first = await controller.async_apply_regulated_current(10, must_lower=True)
+    frozen.tick(0.2)
+    second = await controller.async_apply_regulated_current(10, must_lower=True)
+
+    assert first.outcome != second.outcome or first.stop_sent is False
+    assert second.stop_sent is True
+    assert pressed == [STOP, STOP]
+    controller.adapter.cancel_pending_reads()
+    await _unload(hass, charger)
+
+
 # -- the DC charger's own floor --------------------------------------------------------------------------
 #
 # A beta site: a Sigen DC charger on a winter surplus of 1.37-1.57 kW stayed off under the sun (`off_no_surplus`,

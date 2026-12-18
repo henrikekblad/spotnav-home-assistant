@@ -93,14 +93,19 @@ class RefusedLowering:
 
 
 def refused_lowering(
-    amps: float, carried: float | None, *, outcome: str, power_control: bool
+    amps: float, carried: float | None, *, outcome: str, power_control: bool, fits_a: float | None = None
 ) -> RefusedLowering:
     """The refused must-lower rule: the charge is **stopped** unless what the charger carries is known and the proposal
-    is not below it; nothing slower than a stop can be trusted to protect the fuse. `carried` is what the charger
-    itself reports (`carried_a`), never the request on record; `None` (unknown, unreadable) is a stop."""
-    if carried is not None and amps >= carried:
-        return RefusedLowering(False)
+    is not below it, or what it carries fits the fuse (`fits_a`); nothing slower than a stop can be trusted to protect
+    the fuse. `carried` is what the charger itself reports (`carried_a`), never the request on record; `None` (unknown,
+    unreadable) is a stop. `fits_a`: the most the charger may carry with the fuse's own margin kept, given for a
+    lowering into a rate-limited charger's write margin only (`RegulatorDecision.fuse_room_a`): a charger carrying no
+    more keeps the site under the fuse until its next write, so the lowering waits for it (held, tried again)."""
     rate_limited = outcome == ASSIGN_RATE_LIMITED
+    # `fits_a` holds only a lowering the charger's own write interval refused: any other refusal is no write margin.
+    fits = fits_a is not None and rate_limited and carried is not None and carried <= fits_a + 1e-9
+    if carried is not None and (amps >= carried or fits):
+        return RefusedLowering(False)
     return RefusedLowering(True, note_interval_stop=rate_limited and power_control, rate_limited=rate_limited)
 
 

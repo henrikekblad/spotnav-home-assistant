@@ -19,6 +19,7 @@ from ...site.phase_peaks import MIN_READY_DAYS, Learned
 from .. import gate
 from ..gate import BEST_ACCEPTED, BEST_LIVE, BEST_PHASE_HOLD
 from ..commands import plant_phases, BrandControl, control_for
+from ..conversion_loss import LOSS_RANGE
 from ..executor import HEADROOM_MARGIN_A
 from ..outside_control import RESERVE_MARGIN_PCT
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE
@@ -77,8 +78,10 @@ class Caps:
 
     def _own_import_a(self, control: BrandControl | None, *, live: bool = False) -> float:
         """What the plant may import by itself on each phase it spreads that over (A, `commands.AutonomousImport`):
-        read from its entity where it has one, else the recipe's figure; neither known: infinite (no grid charge, no
-        hold start). For the HA-down caps whatever the trigger (the SoC drifts while Home Assistant is down); `live`
+        read from its entity where it has one, else the recipe's figure; neither known: for a top-up below the reserve,
+        which only ever charges the battery, never the house, the battery's own charge rating
+        (`_own_import_battery_bound_kw`), else, or with that unknown too, infinite (no grid charge, no hold start).
+        For the HA-down caps whatever the trigger (the SoC drifts while Home Assistant is down); `live`
         (the executor's room now): only while the trigger may fire (`below_reserve`: the SoC within
         `outside_control.RESERVE_MARGIN_PCT` of the reserve, or not read; so too for the HA-down caps where the recipe says
         its top-up can only start that low, `AutonomousImport.near_reserve_only`). 0 for a recipe that declares none."""
@@ -97,10 +100,21 @@ class Caps:
             kw = None if read is None else read * spec.scale
         if kw is None:
             kw = spec.kw
+        if kw is None and spec.trigger == "below_reserve":
+            kw = self._own_import_battery_bound_kw()
         if kw is None or not math.isfinite(kw):
             return math.inf
         phases = min(max(int(spec.phases or self._plant_phases(control)), 1), 3)
         return max(kw, 0.0) * 1000.0 / (phases * phase_volts(stored_voltage_between_phases_v(self.site.config)))
+
+    def _own_import_battery_bound_kw(self) -> float | None:
+        """What a top-up that only charges the battery can draw from the grid at most (kW, AC side): the battery's own
+        charge rating as read now (`BatteryFacts.max_charge_kw`) plus the most conversion loss learnt
+        (`conversion_loss.LOSS_RANGE`); `None` while the rating is unknown (the import then counts without end)."""
+        rated = self.facts.max_charge_kw
+        if rated is None or not math.isfinite(rated) or rated <= 0:
+            return None
+        return rated / (1.0 - LOSS_RANGE[1])
 
     def _learned(self, now: datetime) -> Learned | None:
         """The site's learned per-phase house peaks (`site/phase_peaks.py`), `None` when it keeps none."""

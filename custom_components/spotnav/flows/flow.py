@@ -154,6 +154,7 @@ from .site_form import (
     site_margin_errors,
     voltage_between_phases_from_form,
     voltage_between_phases_selector,
+    site_details_prefilled,
     site_details_schema,
     site_details_unit_errors,
     charger_wiring_schema,
@@ -1224,7 +1225,7 @@ class SpotNavChargingConfigFlow(
             flag_defaults=flag_defaults,
         )
         try:
-            details = dict(schema({}))
+            details = site_details_prefilled(schema)
         except vol.Invalid:
             return None
         if site_details_unit_errors(self.hass, details, mode, skip_direct_fields=skip_direct_fields):

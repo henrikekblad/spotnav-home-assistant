@@ -4,6 +4,8 @@ is created."""
 
 from __future__ import annotations
 
+import voluptuous as vol
+
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
@@ -36,9 +38,18 @@ async def to_basic_submitted(hass: HomeAssistant):
 
 
 def default_of(schema, key: str):
+    """A field's pre-filled value: its default, else its suggestion (an optional sensor that may be cleared)."""
     field = next(field for field in schema.schema if str(field) == key)
     default = field.default
-    return default() if callable(default) else default
+    if default is not vol.UNDEFINED:
+        return default() if callable(default) else default
+    return (field.description or {}).get("suggested_value", vol.UNDEFINED)
+
+
+def prefilled(schema) -> dict:
+    """What the frontend submits for a form left untouched: every default and every suggestion."""
+    values = {str(field): default_of(schema, str(field)) for field in schema.schema}
+    return {key: value for key, value in values.items() if value is not vol.UNDEFINED}
 
 
 async def test_without_a_detected_meter_the_flow_is_unchanged(hass: HomeAssistant) -> None:
@@ -80,7 +91,7 @@ async def test_choosing_the_meter_sets_the_mode_prefills_the_form_and_creates_th
     # Nothing is enabled until the site is created.
     assert er.async_get(hass).async_get(made["meter_current_a"]).disabled_by == er.RegistryEntryDisabler.INTEGRATION
 
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], prefilled(result["data_schema"]))
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     data = result["data"]
@@ -121,7 +132,7 @@ async def test_a_direct_meter_keeps_direct_mode(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"adjust": True})
     assert result["step_id"] == "site_details"
     assert default_of(result["data_schema"], "direct_L3") == made["tibber_current_l3"]
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], prefilled(result["data_schema"]))
 
     assert result["data"][CONF_MEASUREMENT_MODE] == "direct_phase_current"
     assert result["data"]["direct_entities"]["L1"] == made["tibber_current_l1"]
@@ -167,7 +178,7 @@ async def test_the_options_flow_keeps_a_stored_optional_source_and_flags(hass: H
         },
     )
     assert result["step_id"] == "site_details"
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], prefilled(result["data_schema"]))
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     data = hass.config_entries.async_get_entry(entry.entry_id).data

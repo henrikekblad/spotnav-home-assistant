@@ -63,7 +63,7 @@ from ..runtime import site_controller_for
 from ..site.site_capacity_controller import async_release_held_charges, SiteCapacityController, SiteControllerClosed
 from ..site.site_membership import site_membership_errors
 from ..vehicles.choices import entity_option, flow_language
-from ..texts import table
+from ..texts import async_load as async_load_texts, table
 from ..vehicles.discovery import async_discover_site_current_sources, DiscoveryCandidate
 from ..vehicles.ocpp_identity import apply_target, discover_controls, resolve_target
 from ..execution.charger_entities import control_path_for_entity
@@ -109,6 +109,8 @@ class SpotNavChargingOptionsFlow(config_entries.OptionsFlow):
         self._entry = config_entry
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        # An entry whose setup failed never read SpotNav's texts: read them off the event loop here.
+        await async_load_texts(self.hass)
         detected = self._entry.data.get(CONF_MODE) == MODE_DETECTED
         current_limit_field: Any = vol.Optional(CONF_CURRENT_LIMIT)
         if current_limit_default := self._entry.data.get(CONF_CURRENT_LIMIT) or None:
@@ -337,6 +339,8 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
         A distinctly named method (not just another `step_id`) so its translations do not collide with
         `SpotNavChargingOptionsFlow`'s "init"; Home Assistant requires a method for every declared step_id.
         """
+        # An entry whose setup failed never read SpotNav's texts: read them off the event loop here.
+        await async_load_texts(self.hass)
         return await self.async_step_site_init(user_input)
 
     def _site_init_schema(self) -> vol.Schema:

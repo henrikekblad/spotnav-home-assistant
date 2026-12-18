@@ -545,7 +545,7 @@ async def test_load_balancing_must_lower_during_the_settle_still_lowers(
     site_patch.patch(monkeypatch, "applyability_failure", lambda **_kwargs: None)
     writes: list[tuple[int, bool]] = []
 
-    async def write(amps: int, *, must_lower: bool) -> RegulatedWrite:
+    async def write(amps: int, *, must_lower: bool, fits_a: float | None = None) -> RegulatedWrite:
         writes.append((amps, must_lower))
         return RegulatedWrite(REGULATED_WROTE, "ok", True)
 

@@ -17,6 +17,7 @@ from ..site_capacity import ACTIVE_CONTROL_READY, PhaseName, PHASES
 from .const import (
     ENABLE_ALREADY, ENABLE_ENABLED, ENABLE_UNAVAILABLE, RESTORE_CHARGER_NOT_LOADED, RESTORE_MEMBERSHIP_CONFLICT,
 )
+from .decide.reasons import logged_reason
 from .state import ChargerRestoreReport, RestoreReport, SiteControllerClosed
 from .helpers import async_release_held_charges
 
@@ -61,6 +62,10 @@ class ActiveControl(_Host):
         if self._logged_apply_outcomes.get(charger_entry_id) == signature:
             return
         self._logged_apply_outcomes[charger_entry_id] = signature
+        # A raise on what the charger draws that gives it less than it was set to is told as the lowering it is.
+        reason = logged_reason(
+            decision.reason, decision.proposed_current_a, self._set_from_a(charger_entry_id, previous_setpoint)
+        )
         self._record_decision(
             charger_entry_id,
             decision,
@@ -81,7 +86,7 @@ class ActiveControl(_Host):
                 setpoint,
                 was,
                 detail,
-                decision.reason,
+                reason,
                 decision.limiting_phase,
             )
             return
@@ -96,8 +101,17 @@ class ActiveControl(_Host):
             decision.proposed_current_a,
             detail,
             f" phase={detail_phase}" if detail_phase is not None else "",
-            decision.reason,
+            reason,
         )
+
+    def _set_from_a(self, charger_entry_id: str, previous_setpoint: int | None) -> int | None:
+        """What the charger was set to before this decision, as told in the log: `previous_setpoint` where the caller
+        knows it (a write), else what its damper last wrote."""
+        if previous_setpoint is not None:
+            return previous_setpoint
+        damper = self._dampers.get(charger_entry_id)
+        last_written = None if damper is None else damper.last_written_a
+        return None if last_written is None else round(last_written)
 
     def _record_decision(
         self,
@@ -114,11 +128,7 @@ class ActiveControl(_Host):
         """Append one entry to the decision log: when, from and to amps, why, which phase limited,
         the battery's power and the measured currents. Plain values only, so it serialises as is.
         """
-        damper = self._dampers.get(charger_entry_id)
-        last_written = None if damper is None else damper.last_written_a
-        from_a = previous_setpoint if previous_setpoint is not None else (
-            None if last_written is None else round(last_written)
-        )
+        from_a = self._set_from_a(charger_entry_id, previous_setpoint)
         battery = self.battery_aggregate_power()
         wiring: dict[str, Any] = (self.config.get(CONF_PHASE_WIRING) or {}).get(
             charger_entry_id
@@ -135,7 +145,7 @@ class ActiveControl(_Host):
             "to_a": setpoint,
             "proposed_a": decision.proposed_current_a,
             "requested_a": requested,
-            "reason": decision.reason,
+            "reason": logged_reason(decision.reason, decision.proposed_current_a, from_a),
             "detail": detail,
             "yield_reason": None if yield_verdict is None else yield_verdict.reason,
             "yield_state": None if yield_verdict is None else yield_verdict.state,

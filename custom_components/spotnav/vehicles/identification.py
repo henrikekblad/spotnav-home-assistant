@@ -69,7 +69,9 @@ never switches by itself. **Off** does nothing.
 (`buttons`, at most three: with one or two cars each car and "Guest car"; with more, the likeliest car, "Guest car"
 and "Open SpotNav"); "Guest car" goes first when every car is ruled out or the camera saw none of them. The action
 ids carry an unguessable nonce, and the first valid answer wins. A choice in the card or the app is an answer, and so is a person
-changing the vehicle in the settings meanwhile. Once answered or decided the question is replaced on every
+changing the vehicle in the settings meanwhile. A person changing it in the settings while a car is plugged in and
+nothing is being identified (identification off, a decision kept across a restart) is that plug-in's decision too
+(`manual`), whatever was decided before. Once answered or decided the question is replaced on every
 phone; unplugging for longer than `UNPLUG_DEBOUNCE_S` clears it (a shorter unplug is the same plug-in, so what
 was decided or answered holds). Nobody answering, or the question dismissed, keeps the current car.
 
@@ -790,7 +792,8 @@ class VehicleIdentifier:
             method = self._method or METHOD_MANUAL
             if settings.identify_mode == IDENTIFY_OFF and method == METHOD_MANUAL:
                 # Identification off: nothing chose the car at this plug-in (no question, no detection), so the
-                # block names no method; a person's correction still says it was answered.
+                # block names no method; a person's correction still says it was answered, and a person's choice
+                # in the settings while the car is plugged in that it was chosen (each makes a session).
                 method = None
             return {
                 "state": STATE_DECIDED,
@@ -915,9 +918,38 @@ class VehicleIdentifier:
             return
         self._expected_vehicle = stored
         self._manual_at = dt_util.utcnow()
+        if self._session is None and self._connected is True and stored is not None:
+            # Nothing is being identified (identification off, a car chosen just before the plug-in, a decision kept
+            # across a restart) and a car is plugged in: the choice is that plug-in's decision from now, as a
+            # correction in the card is (`async_answer`), so what was decided before no longer says how the car was
+            # decided. With one car at the charger there is nothing to choose between, and with none plugged in
+            # nothing is claimed: a choice just before a plug-in is that plug-in's answer (`_begin`).
+            cars = [car for car, _ in self._candidates(self._settings())]
+            if len(cars) >= 2 and stored in cars:
+                self._open_choice()
         session = self._session
         if session is not None and stored is not None and stored in session.cars:
             self._settle(stored, METHOD_MANUAL, "chosen")
+
+    def _open_choice(self) -> _Session:
+        """Make the plug-in's session for a person's choice where nothing was being identified, or of a car that
+        came after the question did: decided at once, on the plug-in's history entry (a new one, `TRIGGER_CORRECTION`,
+        where the plug-in has none: after a restart). It closes the session there was."""
+        settings = self._settings()
+        cars = self._candidates(settings)
+        entry = self._entry
+        self._close()
+        now = dt_util.utcnow()
+        ids = tuple(car for car, _ in cars)
+        session = _Session(
+            t0=now, mode=settings.identify_mode, cars=ids,
+            names=self._names(cars), order=[car for car, _ in cars], state=STATE_DECIDED, listening=False,
+            entry=entry if entry is not None else self._open_entry(now, TRIGGER_CORRECTION, settings.identify_mode, ids),
+        )
+        self._session = session
+        # It listens as a plug-in's session does: a short unplug after this is rechecked until `recheck_until`.
+        self._listen(session)
+        return session
 
     # ------------------------------------------------------------------ a plug-in
 
@@ -1864,21 +1896,9 @@ class VehicleIdentifier:
             asking = session is not None and session.state == STATE_ASKING
             if asking:
                 retire_on = session.phones
-            settings = self._settings()
-            cars = self._candidates(settings)
-            entry = self._entry
-            self._close()
-            now = dt_util.utcnow()
-            ids = tuple(car for car, _ in cars)
-            self._session = _Session(
-                t0=now, mode=settings.identify_mode, cars=ids,
-                names=self._names(cars), order=[car for car, _ in cars], state=STATE_DECIDED, listening=False,
-                entry=entry if entry is not None else self._open_entry(now, TRIGGER_CORRECTION, settings.identify_mode, ids),
-            )
-            # It listens as a plug-in's session does: a short unplug after this is rechecked until `recheck_until`.
-            self._listen(self._session)
+            chosen = self._open_choice()
             if retire_on and self._notifier is not None:
-                name = self._session.names.get(vehicle_id, vehicle_id)
+                name = chosen.names.get(vehicle_id, vehicle_id)
                 self._notifier.retire_vehicle_question(self.tag, retire_on, "chosen", name)
             if asking and self._notifier is not None:
                 self._notifier.vehicle_question_settled()

@@ -154,7 +154,10 @@ def test_a_held_regulator_decision_logs_at_debug_and_a_write_at_info(caplog: pyt
 
     from custom_components.spotnav.site.site_capacity_controller import SiteCapacityController
 
-    site = SimpleNamespace(entry_id="s1", _logged_apply_outcomes={}, _record_decision=lambda *a, **k: None)
+    site = SimpleNamespace(
+        entry_id="s1", _logged_apply_outcomes={}, _record_decision=lambda *a, **k: None,
+        _set_from_a=lambda _charger, previous: previous,
+    )
     caplog.set_level(logging.DEBUG, logger="custom_components.spotnav.site.site_capacity_controller")
     for proposed in (7.0, 8.0):
         decision = SimpleNamespace(proposed_current_a=proposed, reason="room", limiting_phase="L1")
