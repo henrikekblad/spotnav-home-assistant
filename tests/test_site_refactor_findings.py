@@ -96,7 +96,9 @@ class _SwitchedCharger:
     def __init__(self) -> None:
         self.must_lower: list[bool] = []
 
-    async def async_apply_regulated_current(self, amps: float, *, must_lower: bool) -> RegulatedWrite:
+    async def async_apply_regulated_current(
+        self, amps: float, *, must_lower: bool, fits_a: float | None = None
+    ) -> RegulatedWrite:
         self.must_lower.append(must_lower)
         return RegulatedWrite("held", "refused", False)
 
