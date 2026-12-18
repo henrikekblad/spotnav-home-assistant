@@ -15,6 +15,8 @@ for this file only, so no existing test module's fixture order changes.
 
 from __future__ import annotations
 
+from custom_components.spotnav.flows.site_form import site_details_prefilled
+
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
@@ -581,7 +583,10 @@ async def test_options_flow_roundtrip_preserves_a_manually_entered_charger_sourc
     assert result["step_id"] == "site_current_suggestions"
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["step_id"] == "site_details"
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    # Left untouched: the frontend submits every pre-filled sensor (`site_details_prefilled`).
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], site_details_prefilled(result["data_schema"])
+    )
     assert result["step_id"] == "site_charger_wiring"
     assert _default(result["data_schema"], "measured_source") == "manual"
 
@@ -717,7 +722,10 @@ async def test_options_flow_roundtrip_leaves_other_chargers_and_the_site_source_
     assert result["step_id"] == "site_current_suggestions"
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["step_id"] == "site_details"
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    # Left untouched: the frontend submits every pre-filled sensor (`site_details_prefilled`).
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], site_details_prefilled(result["data_schema"])
+    )
     assert result["step_id"] == "site_charger_wiring"
     assert _default(result["data_schema"], "measured_source") == "manual"
 
