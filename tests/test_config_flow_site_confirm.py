@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from custom_components.spotnav.flows.site_form import site_details_prefilled
+
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -108,7 +110,7 @@ async def test_an_unambiguous_detection_is_confirmed_and_equals_the_form_path(ha
     form = await hass.config_entries.flow.async_configure(result["flow_id"], {"choice": choice})
     form = await hass.config_entries.flow.async_configure(form["flow_id"], {"adjust": True})
     assert form["step_id"] == "site_details"
-    form = await hass.config_entries.flow.async_configure(form["flow_id"], {})
+    form = await hass.config_entries.flow.async_configure(form["flow_id"], site_details_prefilled(form["data_schema"]))
     assert form["step_id"] == "site_charger_wiring"
     via_form = await hass.config_entries.flow.async_configure(
         form["flow_id"], {"measured_source": source_candidate(wiring, hass, charger_ids[0])}
@@ -226,7 +228,7 @@ async def test_the_detected_total_grid_power_is_stored_with_the_meter(hass: Home
     form = await hass.config_entries.flow.async_configure(result["flow_id"], {"choice": choice})
     form = await hass.config_entries.flow.async_configure(form["flow_id"], {"adjust": True})
     assert form["step_id"] == "site_details"
-    form = await hass.config_entries.flow.async_configure(form["flow_id"], {})
+    form = await hass.config_entries.flow.async_configure(form["flow_id"], site_details_prefilled(form["data_schema"]))
     assert form["step_id"] == "site_charger_wiring"
     schema_keys = {str(key): key for key in form["data_schema"].schema}
     measured = schema_keys["measured_source"].default()
