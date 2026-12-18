@@ -1,4 +1,5 @@
-"""A lowering into a rate-limited charger's write margin waits for its next write instead of stopping the charge.
+"""A lowering into a rate-limited charger's write margin waits for its next write instead of stopping the charge, and
+is logged as a lowering.
 
 A beta site (2026-12-17 16:56 UTC): a Sigenergy DC charger, which takes a new limit only every 10 s, on a 20 A fuse
 with yield stepping on. The charge started at 12 A with the room the write keeps free for a house step
@@ -24,6 +25,7 @@ from custom_components.spotnav.execution.chargers.base import ASSIGN_RATE_LIMITE
 from custom_components.spotnav.execution.controller.decide.balancing import refused_lowering
 from custom_components.spotnav.site.regulator import RegulatorDecision
 from custom_components.spotnav.site.site_capacity_controller.decide.overload import lowering_fits_a
+from custom_components.spotnav.site.site_capacity_controller.decide.reasons import logged_reason
 
 from .test_field_safety_stop_23_november import _the_night
 
@@ -85,6 +87,15 @@ def test_only_an_urgent_lowering_that_is_no_overload_may_wait_for_the_charger() 
     assert lowering_fits_a(decision=RegulatorDecision(10.0, "decrease_confirmed_safe", "L1"), damping_reason="urgent") is None
 
 
+def test_a_raise_on_the_chargers_draw_that_gives_it_less_than_it_was_set_to_is_told_as_a_lowering() -> None:
+    increase = "increase_within_safe_uncredited_margin"
+    assert logged_reason(increase, 11.0, 12) == "lowering_within_safe_uncredited_margin"
+    assert logged_reason(increase, 12.0, 12) == increase
+    assert logged_reason(increase, 13.0, 12) == increase
+    assert logged_reason(increase, 12.0, None) == increase  # the first write after a start
+    assert logged_reason("decrease_confirmed_safe", 10.0, 12) == "decrease_confirmed_safe"
+
+
 # -- end to end: a rate-limited charger with yield stepping on ------------------------------------------------------
 
 
@@ -114,9 +125,7 @@ async def test_a_lowering_into_the_write_margin_inside_the_interval_waits_for_th
     assert await night.cc.async_start(amps=16, manual=True)
     for _ in range(6):
         await night.step()
-        if night.sc.regulator_decision_log[-1]["detail"] == "first_write" or any(
-            entry["detail"] == "first_write" for entry in night.sc.regulator_decision_log[-2:]
-        ):
+        if any(entry["detail"] == "first_write" for entry in night.sc.regulator_decision_log[-2:]):
             break
     first = night.limit
     stops, writes = night.stops, len(night.writes)
@@ -132,6 +141,12 @@ async def test_a_lowering_into_the_write_margin_inside_the_interval_waits_for_th
         await night.step()
     assert night.stops == stops and night.on, night.log()
     assert night.writes[writes:] == [first - 1], f"{night.writes}\n{night.log()}"
+    # Told as what each write is: the start's first write a raise, the lowering a lowering, not "increase_...".
+    wrote = [entry for entry in night.sc.regulator_decision_log if entry["outcome"] == "wrote"]
+    assert [(entry["to_a"], entry["reason"]) for entry in wrote[-2:]] == [
+        (first, "increase_within_safe_uncredited_margin"),
+        (first - 1, "lowering_within_safe_uncredited_margin"),
+    ], wrote[-2:]
 
 
 async def test_an_overload_inside_the_interval_still_stops_the_charge(hass: HomeAssistant, monkeypatch, freezer) -> None:

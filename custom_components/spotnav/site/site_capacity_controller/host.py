@@ -914,6 +914,9 @@ class SiteHost(Protocol):
     def _schedule_recompute(self) -> None:
         ...
 
+    def _set_from_a(self, charger_entry_id: str, previous_setpoint: int | None) -> int | None:
+        ...
+
     def _single_phase_conflict(self) -> bool:
         ...
 
