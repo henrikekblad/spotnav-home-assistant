@@ -14,7 +14,7 @@ from dataclasses import replace
 
 from homeassistant.util import dt as dt_util
 
-from ...const import CONF_MAX_AGE_S, CONF_PHASE_WIRING, DEFAULT_MAX_AGE_S, DEFAULT_MIN_CURRENT_A
+from ...const import CONF_CHARGER_ENTRY_IDS, CONF_MAX_AGE_S, CONF_PHASE_WIRING, DEFAULT_MAX_AGE_S, DEFAULT_MIN_CURRENT_A
 from ...execution.controller import ChargingController, REGULATED_FLOORED, REGULATED_STOPPED, RegulatedWrite
 from ...execution.yield_stepping import YieldVerdict
 from ...util import amps_at_floor
@@ -781,7 +781,11 @@ class Lowering(_Host):
                 ),
                 # A lowering into the write margin only, no overload: the charger's interval may hold it back while
                 # what the charger carries still fits the fuse, rather than stop the charge for it.
-                fits_a=lowering_fits_a(decision=decision, damping_reason=damping.reason),
+                fits_a=lowering_fits_a(
+                    decision=decision,
+                    damping_reason=damping.reason,
+                    sole_charger=len(self.config.get(CONF_CHARGER_ENTRY_IDS) or []) == 1,
+                ),
             )
         if not write.written:
             if write.outcome == REGULATED_STOPPED and decision.reason == REASON_IMPORT_TARGET_PAUSED:

@@ -51,6 +51,12 @@ def test_a_refused_lowering_is_held_only_while_what_the_charger_carries_fits(
     assert refused.stop is stop
 
 
+def test_only_the_chargers_own_write_interval_holds_a_lowering_that_fits() -> None:
+    # Refused for any other reason (the write failed, the charger is unreadable): no write margin, the stop.
+    assert refused_lowering(11, 12.0, outcome="failed", power_control=True, fits_a=13.0).stop
+    assert not refused_lowering(11, 12.0, outcome=ASSIGN_RATE_LIMITED, power_control=True, fits_a=13.0).stop
+
+
 # -- the room the regulator gives ----------------------------------------------------------------------------------
 
 
@@ -82,6 +88,8 @@ def test_only_an_urgent_lowering_that_is_no_overload_may_wait_for_the_charger() 
     assert lowering_fits_a(decision=room, damping_reason="urgent") == 13.7
     # The protection band (the site within an ampere of its limit) is a fuse matter: never held.
     assert lowering_fits_a(decision=room, damping_reason="protection") is None
+    # Another charger on the site may be given the room of the lower proposal: no wait there.
+    assert lowering_fits_a(decision=room, damping_reason="urgent", sole_charger=False) is None
     overload = RegulatorDecision(8.0, "reducing_current_due_to_active_import_overload", "L1", overload=True)
     assert lowering_fits_a(decision=overload, damping_reason="urgent") is None
     assert lowering_fits_a(decision=RegulatorDecision(10.0, "decrease_confirmed_safe", "L1"), damping_reason="urgent") is None

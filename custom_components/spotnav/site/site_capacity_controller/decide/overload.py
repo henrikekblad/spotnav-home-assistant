@@ -430,13 +430,15 @@ def write_must_lower(
     )
 
 
-def lowering_fits_a(*, decision: RegulatorDecision, damping_reason: str) -> float | None:
+def lowering_fits_a(*, decision: RegulatorDecision, damping_reason: str, sole_charger: bool = True) -> float | None:
     """What a charger may go on carrying while an urgent lowering of it waits for the charger's next write
     (`ChargingController.async_apply_regulated_current`'s `fits_a`): the room the fuse leaves it with its own margin
     kept (`RegulatorDecision.fuse_room_a`), for a lowering that is no overload and not in the protection band only;
     such a lowering gives back the room a rate-limited charger's write keeps free, which is there for a house step
-    within the write interval. `None` (the refused lowering stops the charge as before) for every other write."""
-    if damping_reason != "urgent" or is_must_lower(decision):
+    within the write interval. `None` (the refused lowering stops the charge as before) for every other write, and on a
+    site with more than one charger (`sole_charger` false): the allocator gives the chargers decided after this one the
+    room of its lower proposal, not of the setting a held lowering keeps, so only a charger alone on the site may wait."""
+    if not sole_charger or damping_reason != "urgent" or is_must_lower(decision):
         return None
     return decision.fuse_room_a
 
