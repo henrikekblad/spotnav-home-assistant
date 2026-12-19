@@ -14268,7 +14268,7 @@
     ],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:59 | solis_modbus 4.6.0 r2",
+     "hardware_test_started:59 | solis_modbus 4.6.0 r3",
      "enabled:opt_in",
      "enter:hold",
      "write:charge_power",
@@ -14384,7 +14384,7 @@
     ],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:59 | solis_modbus 4.6.0 r2",
+     "hardware_test_started:59 | solis_modbus 4.6.0 r3",
      "enabled:opt_in",
      "enter:hold",
      "write:charge_power",
@@ -15069,7 +15069,7 @@
     "hardware_brands": [],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:59 | solis_modbus 4.6.0 r2",
+     "hardware_test_started:59 | solis_modbus 4.6.0 r3",
      "enabled:opt_in",
      "enter:hold",
      "write:charge_power",
@@ -15313,7 +15313,7 @@
     "hardware_brands": [],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:59 | solis_modbus 4.6.0 r2",
+     "hardware_test_started:59 | solis_modbus 4.6.0 r3",
      "enabled:opt_in",
      "enter:hold",
      "write:charge_power",
@@ -15327,7 +15327,7 @@
      "write:discharge_power",
      "confirmed:discharge_power",
      "handed_back:hardware_test_deadline",
-     "verify_started:59 | solis_modbus 4.6.0 r2"
+     "verify_started:59 | solis_modbus 4.6.0 r3"
     ],
     "needs": [],
     "phase": "idle",
@@ -19180,7 +19180,7 @@
      "write:discharge_power",
      "confirmed:discharge_power",
      "handed_back:no_plan_now",
-     "verify_started:59 | solis_modbus 9.9.9 r2",
+     "verify_started:59 | solis_modbus 9.9.9 r3",
      "enter:hold",
      "write:rc_force",
      "confirmed:rc_force",

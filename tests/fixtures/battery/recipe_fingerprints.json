@@ -502,7 +502,7 @@
   "recipe_rev": 1
  },
  "solis": {
-  "fingerprint": "8d2c85185d0bfe46",
+  "fingerprint": "3be0bac0bade0621",
   "parts": {
    "control_trace_brands/solis/enter_and_stop": "cd094f088bdcb187",
    "control_trace_brands/solis/hardware_test": "176975ab265f3d8d",
@@ -522,7 +522,7 @@
    "golden/solis/foreign_command_lapsed": "b146f50e34c7126e",
    "golden/solis/fuse_charge": "848a5c74fe233b86",
    "golden/solis/fuse_hold": "78ddf6e349c7216b",
-   "golden/solis/mode_change": "3587936a6d9dc2fb",
+   "golden/solis/mode_change": "42eae23c401656d0",
    "golden/solis/renewal": "0da4cc38f3abda6f",
    "golden/solis/restart": "b146f50e34c7126e",
    "golden/solis/restart_in_flight": "ad7d16ddacf7d297",
@@ -535,7 +535,7 @@
    "golden/solis/write_drops": "f7500494829a5a35",
    "recipe": "5310a39d9da91ef7"
   },
-  "recipe_rev": 2
+  "recipe_rev": 3
  },
  "sungrow": {
   "fingerprint": "88614db745cd3b4a",

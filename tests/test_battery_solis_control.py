@@ -388,7 +388,7 @@ def test_the_dead_man_is_five_minutes_renewed_every_two_bounded_a_day_and_never_
     # test or control code is asked for (`gate_record._gated_control`).
     assert control.deadman_must_pass and control.hardware_test_first and control.field_tested
     assert field_tested("solis") and not hardware_test_first("solis")
-    assert control.recipe_rev == 2
+    assert control.recipe_rev == 3
 
 
 def test_the_inverters_own_force_charge_below_its_force_charge_soc_is_counted_as_its_own_import() -> None:
