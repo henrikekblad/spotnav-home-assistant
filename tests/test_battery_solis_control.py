@@ -825,6 +825,51 @@ def test_a_force_that_lapses_by_itself_is_handed_back_and_started_again_not_bloc
     assert plant.reg[43135] == 1 and executor.state.phase == "active", "started again"
 
 
+def test_a_holds_peak_cover_stopping_the_force_itself_is_never_counted_as_a_lapse() -> None:
+    # A day of holds with a short peak in each (a kettle, an oven near the fuse): SpotNav lifts the hold by stopping
+    # its own force (`peak_first`), which reads as the force's fallback. That is SpotNav's own write, never the force
+    # lapsing by itself: the hold is held again, nothing is handed back, and four peaks never block the control.
+    executor, plant = _plant()
+    now, _results = _run(executor, plant, T0, 8, "hold")
+    results: list[StepResult] = []
+    for _peak in range(LAPSES_A_DAY + 1):
+        now, more = _run(executor, plant, now, 1, "hold", headroom_a=1.2)
+        results += more
+        now, more = _run(executor, plant, now, 100, "hold")
+        results += more
+    assert len(events(results, "peak_cover")) == LAPSES_A_DAY + 1
+    assert not events(results, "lapsed") and not events(results, "hand_back")
+    assert executor.state.lapses_today == 0 and executor.state.phase == "active"
+    assert plant.reg[43135] == 1, "held again after each peak"
+
+
+def test_a_change_to_the_inverters_own_self_use_is_never_counted_as_a_lapse() -> None:
+    # Discharge to the house is the force stopped (Self-Use): SpotNav's own stop, read back as the fallback, is no
+    # lapse however often a day the action changes to it.
+    executor, plant = _plant(bms_kw=10.0)
+    now = T0
+    results: list[StepResult] = []
+    for _change in range(LAPSES_A_DAY + 1):
+        for action, rate in (("hold", 0.0), ("grid_charge", 2.0), ("discharge_house", 0.0)):
+            now, more = _run(executor, plant, now, 6, action, rate)
+            results += more
+    assert not events(results, "lapsed") and not events(results, "hand_back")
+    assert executor.state.lapses_today == 0 and executor.state.phase == "active"
+
+
+def test_a_force_lapsing_while_spotnavs_change_of_power_is_awaited_still_counts() -> None:
+    # SpotNav's own write is the value it awaits, not any value: a force that falls back while a new power is in
+    # flight lapsed by itself, as before.
+    executor, plant = _plant(bms_kw=10.0)
+    now, _results = _run(executor, plant, T0, 8, "grid_charge", 2.0)
+    plant.lose_all = True  # the change of power and every renewal after it are lost
+    results: list[StepResult] = []
+    while not events(results, "lapsed") and now - T0 < timedelta(minutes=12):
+        now, more = _run(executor, plant, now, 1, "grid_charge", 3.0)
+        results += more
+    assert events(results, "lapsed") and executor.state.lapses_today == 1
+
+
 def test_lapses_repeated_in_a_day_block_the_control_until_it_clears_by_itself() -> None:
     executor, plant = _plant()
     executor.state = replace(executor.state, lapses_today=LAPSES_A_DAY - 1, day=T0.date().isoformat())
