@@ -148,6 +148,14 @@ async def async_hand_back_charger(hass: HomeAssistant, entry: ConfigEntry, *, wh
         except Exception:  # noqa: BLE001 - logged; the current is still handed back
             _LOGGER.warning("SpotNav charger %s: %s could not %s", label, found, wanted, exc_info=True)
 
+    try:
+        # The charger's own mode select back from its own solar mode where SpotNav selected that (a Peblar's Pure
+        # solar back to Default).
+        if await adapter.path.async_leave_own_solar():
+            done.append("its own solar mode left")
+    except Exception:  # noqa: BLE001 - logged; the current is still handed back
+        _LOGGER.warning("SpotNav charger %s: its own solar mode could not be left", label, exc_info=True)
+
     if adapter.capabilities.set_current:
         if before is None:
             left.append("the current it had before SpotNav is not known, so its current is left as it is")
