@@ -160,6 +160,10 @@ class SelectPath(StartStopPath):
         return await self._select(self.own_solar_option)
 
     @property
+    def learns_rest(self) -> bool:
+        return self.own_solar_option is not None
+
+    @property
     def rests(self) -> bool:
         return self.own_solar_option is not None and self._rests
 

@@ -147,6 +147,9 @@ class OwnModeRule:
     #: mode: what is the charger's ordinary work in any other mode (a zappi's status reads
     #: Boosting in Fast) works against SpotNav in this one (its boost timer charges from the grid in Eco+).
     only_on_own_solar: bool = False
+    #: Values that are no conflict while the charger's own solar mode is one of SpotNav's modes for it: that mode
+    #: itself, on an entity beside the charge control that carries it (a Peblar's smart charging on Pure solar).
+    own_solar_values: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,9 +168,17 @@ class StartStop:
     #: surplus by itself. A charger added with one is handed the sun under Solar and Hybrid, with no setting for it:
     #: switched whole it would start on the sun only at a surplus a house seldom has (a three-phase zappi's 11 kW).
     #: Empty where the select has none SpotNav hands the sun to, or the regulation is untried.
+    #: switch: the same, on the charger's own mode select beside the switch (`own_solar_select_keys`).
     own_solar_options: tuple[str, ...] = ()
-    #: select: the charger's own phase setting, and its options on which that regulation starts a charge on one
-    #: phase (a zappi set to one phase or to automatic). The sun a plan counts on then starts at one phase's minimum.
+    #: switch: the charger's own mode select that carries its own solar regulation (a Peblar's smart charging), and
+    #: the option of it that charges as commanded (Default), which a start that is not the sun's puts back from the
+    #: solar option. The sun's start selects the solar option there and turns the switch on; a stop turns the switch
+    #: off and leaves the select as it is. Any other option of it stays the person's (an own mode, `own_modes`).
+    own_solar_select_keys: tuple[str, ...] = ()
+    own_solar_off_options: tuple[str, ...] = ()
+    #: select or switch: the charger's own phase setting, and its states in which that regulation starts a charge on
+    #: one phase (a zappi set to one phase or to automatic, a Peblar forced to one phase). The sun a plan counts on
+    #: then starts at one phase's minimum.
     own_solar_phase_keys: tuple[str, ...] = ()
     own_solar_one_phase_values: tuple[str, ...] = ()
     #: select: the integration's own service (`domain.service`) that ends a boost of the charger's own and leaves its
@@ -369,8 +380,9 @@ def _rule(
     *,
     active: tuple[str, ...] = (),
     only_on_own_solar: bool = False,
+    own_solar_values: tuple[str, ...] = (),
 ) -> OwnModeRule:
-    return OwnModeRule(domain, keys, inactive, label, exclude, active, only_on_own_solar)
+    return OwnModeRule(domain, keys, inactive, label, exclude, active, only_on_own_solar, own_solar_values)
 
 
 _PROFILES: Final[tuple[PlatformProfile, ...]] = (
@@ -526,7 +538,18 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
     PlatformProfile(
         platform="peblar",
         name="Peblar",
-        start_stop=StartStop(PATH_SWITCH_BUDGET, keys=("charge",)),
+        # Pure solar is the Peblar's own regulation on the surplus alone (the library's PureSolar); Smart solar and Fast
+        # solar take part of the charge from the grid. The core integration offers the solar modes only where the
+        # charger has a power meter configured (`solar_charging_allowed`). No phase setting is named for it: Force
+        # single phase is said to take effect only while smart charging is Default, so a charge on Pure solar is
+        # counted at three phases' minimum, the side that never counts on more sun than the charger takes.
+        start_stop=StartStop(
+            PATH_SWITCH_BUDGET,
+            keys=("charge",),
+            own_solar_options=("pure_solar",),
+            own_solar_select_keys=("smart_charging",),
+            own_solar_off_options=("default",),
+        ),
         current_keys=("charge_current_limit",),
         policy=WritePolicy(min_interval_s=10.0, zero_pauses=True, max_pauses_per_10min=3),
         energy_keys=("energy_total",),
@@ -535,12 +558,22 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         charging_values=("charging",),
         vehicle_idle_values=("suspended",),
         current_sensor_keys=("current_phase_1", "current_phase_2", "current_phase_3"),
-        own_modes=(_rule("select", ("smart_charging",), ("default",), "smart charging"),),
+        # IEC 61851 state B: the car is connected and the charger offers nothing, as in Pure solar without surplus. A
+        # full car reads the same, so nothing says full on its own solar regulation.
+        own_solar_waiting_values=("suspended",),
+        own_modes=(
+            _rule("select", ("smart_charging",), ("default",), "smart charging", own_solar_values=("pure_solar",)),
+        ),
         note="The switch and the current share one register. While paused a current written to the number "
         "is only stored, so the current is written before the switch is turned on, never after. Peblar "
         "allows at most three pauses in ten minutes (relay protection): beyond that a stop holds the "
         "charge at 6 A instead. SpotNav does not take that for a stop: it says so, load balancing counts "
-        "the 6 A, and the stop is tried again until a pause is allowed.",
+        "the 6 A, and the stop is tried again until a pause is allowed. "
+        "Under Solar and Hybrid the sun's charge runs on the Peblar's own Pure solar, on a site without a home "
+        "battery, where the Peblar has a power meter configured (it offers its solar modes only then): SpotNav "
+        "selects Pure solar and turns the charge on, and selects Default again for a planned period. A Peblar "
+        "already added gets this when it is added again. Charging on the surplus in Pure solar is untested on real "
+        "hardware.",
         phase_switching="the Force single phase switch; needs the smart charging strategy Default. A running "
         "charge is paused around a switch, which spends one of the three pauses; with none left the switch waits",
     ),

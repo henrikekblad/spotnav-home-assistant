@@ -329,6 +329,18 @@ class StartStopPath(ABC):
         return False
 
     @property
+    def learns_rest(self) -> bool:
+        """Whether a start out of the stop is watched for the charger refusing it (`learn_rest`): only where the stop
+        and the own solar mode are options of one control (a zappi's charge mode), so that a stop can be a rest."""
+        return False
+
+    async def async_leave_own_solar(self) -> bool:
+        """At a hand-back: put the charger's own mode select back from its own solar mode where SpotNav selected that
+        mode and it still reads it (a Peblar left on Pure solar goes back to Default); `False` where nothing was
+        written."""
+        return False
+
+    @property
     def rests(self) -> bool:
         """Whether the charger has learnt to rest (`learn_rest`): its stop ends a session of its own that no command
         begins again (a zappi whose operator authorises each session, by a PIN or a charge card at the charger), so

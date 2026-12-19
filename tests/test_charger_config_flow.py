@@ -101,6 +101,9 @@ async def test_a_charger_is_found_from_its_device_and_confirmed(hass: HomeAssist
         "kind": "switch_budget",
         "entity_id": "switch.peblar_charge",
         "inverted": False,
+        "own_solar_select": "select.peblar_smart_charging",
+        "own_solar_option": "pure_solar",
+        "own_solar_off_option": "default",
     }
     assert data[CONF_CHARGING_STATE] == {"entity_id": "sensor.peblar_cp_state", "charging_values": ["charging"]}
     assert len(data[CONF_CHARGER_CURRENT_ENTITIES]) == 3

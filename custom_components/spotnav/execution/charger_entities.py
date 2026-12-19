@@ -415,6 +415,9 @@ def _active_rules(
         match = _rule_match(hass, matcher, rule)
         if match is None:
             continue
+        if own_solar and match[1] in rule.own_solar_values:
+            # The charger's own solar mode, SpotNav's for it now (a Peblar's smart charging on Pure solar).
+            continue
         if rule.only_on_own_solar and not _read_since_own_solar(hass, matcher, profile, match[0]):
             # What the entity says is from before the control went to the charger's own solar mode (a zappi left on
             # Boosting by the Fast charge it was just taken out of, until its next report): it says nothing of that
@@ -450,16 +453,25 @@ def _on_own_solar(hass: HomeAssistant, matcher: EntityMatcher, profile: Platform
     rule = profile.start_stop
     if rule is None or not rule.own_solar_options:
         return False
-    entry = matcher.first("select", rule.keys)
+    entry = matcher.first("select", _own_solar_select_keys(profile))
     text = None if entry is None else state_text(hass, entry.entity_id)
     return text is not None and text in rule.own_solar_options
+
+
+def _own_solar_select_keys(profile: PlatformProfile) -> tuple[str, ...]:
+    """The keys of the select that carries the charger's own solar mode: its own mode select beside a switch (a
+    Peblar's smart charging), else the charge control select itself (a zappi's charge mode)."""
+    rule = profile.start_stop
+    if rule is None:
+        return ()
+    return rule.own_solar_select_keys or rule.keys
 
 
 def _read_since_own_solar(hass: HomeAssistant, matcher: EntityMatcher, profile: PlatformProfile, entity_id: str) -> bool:
     """Whether `entity_id` was reported since the charger's control last changed (to its own solar mode): a state
     older than that was read under another mode. Where either cannot be read, nothing is held against it."""
     rule = profile.start_stop
-    control = None if rule is None else matcher.first("select", rule.keys)
+    control = None if rule is None else matcher.first("select", _own_solar_select_keys(profile))
     control_state = None if control is None else hass.states.get(control.entity_id)
     state = hass.states.get(entity_id)
     if control_state is None or state is None:

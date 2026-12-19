@@ -33,6 +33,7 @@ import math
 from dataclasses import dataclass, replace
 from typing import Literal, Mapping
 
+from ..const import PROTECTION_BAND_A
 from ..core.electric import PHASE_V
 from ..site.battery_probe import held_band_extra_a
 from ..site.site_capacity import PhaseName
@@ -820,10 +821,12 @@ class YieldStepper:
             return self._verdict(
                 now, "hold", None, "held_at_yield_setpoint", False
             )
-        reason: YieldReason = (
-            "passthrough_site_rising" if self._reference is not None else "passthrough_raw_reduce"
-        )
-        return self._verdict(now, "passthrough", None, reason, True)
+        if self._reference is not None:
+            return self._verdict(now, "passthrough", None, "passthrough_site_rising", True)
+        # A reduction is the fuse's matter only over the limit or within the protection band of it: urgent there (the
+        # damper writes such a one at once anyway). Elsewhere it is regulation, paced by the damper's deadband and dwell
+        # as it is with yield stepping off; urgent, a rate-limited charger was walked down an ampere a minute.
+        return self._verdict(now, "passthrough", None, "passthrough_raw_reduce", _near_limit(site_a, limit_a))
 
     def _consider_step_up(
         self,
@@ -1320,3 +1323,12 @@ class YieldStepper:
                 )
             ),
         )
+
+
+def _near_limit(site_a: Mapping[PhaseName, float], limit_a: Mapping[PhaseName, float] | None) -> bool:
+    """Whether a phase is over its limit or within `PROTECTION_BAND_A` of it; with no limit known, taken as near."""
+    if limit_a is None:
+        return True
+    return any(
+        limit_a.get(phase) is None or limit_a[phase] - amps <= PROTECTION_BAND_A for phase, amps in site_a.items()
+    )
