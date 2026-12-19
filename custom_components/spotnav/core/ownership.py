@@ -179,7 +179,8 @@ PERSON_HOLD_WINDOW_S: Final = 600.0
 #: A charge load balancing stopped for safety (not its below-floor pause) is held back for the regulator's resume when
 #: it was a person's, the plan's or a top-off's (2.5.7: before, only a person's, and a plan's charge stopped for the
 #: fuse waited for the next window however much room came back), or one left on after the car ended it full (its
-#: top-off's successor). Another owner's is not held, as before.
+#: top-off's successor). A charge the charger began by itself while a person's Start stood is held as that person's
+#: (`_persons_own_charge`). Another owner's is not held, as before.
 SAFETY_STOP_HELD: Final = frozenset({OWNER_PERSON, OWNER_PLAN, OWNER_TOP_OFF, OWNER_LEFT_ON})
 #: Such a charge is resumed by the regulator no sooner than this many seconds after the last such stop (and then only
 #: with its margin and dwell, within its resume limit), so a fuse that keeps needing the stop never cycles it. Each
@@ -1430,7 +1431,11 @@ def _command_result(session: ChargeSession, event: CommandResult, now: datetime)
         elif pending.was_on and (
             (
                 pending.owner_before not in (OWNER_NONE, OWNER_RESTING)
-                and (pending.code == "pause" or pending.owner_before in SAFETY_STOP_HELD)
+                and (
+                    pending.code == "pause"
+                    or pending.owner_before in SAFETY_STOP_HELD
+                    or _persons_own_charge(session, pending)
+                )
             )
             or (pending.owner_before == OWNER_RESTING and not event.rested)
         ):
@@ -1441,7 +1446,11 @@ def _command_result(session: ChargeSession, event: CommandResult, now: datetime)
             # A charger at rest in its own solar mode that was stopped all the same (an overload: what it drew
             # there was too much for the fuse) is held back too, as nobody's: only the regulator's resume, with
             # room for its whole current, puts it back in that mode. One the pause only rested again holds nothing.
-            origin = pending.owner_before if pending.owner_before in SPOTNAV_OWNERS else None
+            origin = (
+                OWNER_PERSON
+                if _persons_own_charge(session, pending)
+                else pending.owner_before if pending.owner_before in SPOTNAV_OWNERS else None
+            )
             safety = pending.code != "pause"
             s = s.with_changes(
                 balancing_paused=True,
@@ -1455,6 +1464,13 @@ def _command_result(session: ChargeSession, event: CommandResult, now: datetime)
         # plug-in that ended before the result came back (the hold belongs to the one it was made in).
         s = s.with_changes(held=True, overridden=False)
     return s, ()
+
+
+def _persons_own_charge(session: ChargeSession, pending: PendingCommand) -> bool:
+    """Whether a stop load balancing sent stopped a charge the charger was seen to begin by itself while a person's
+    Start stood: that charge is the person's (their Start answered late, a DC charger's handshake), so the stop holds
+    it back as theirs, and it is never taken for the car ending their charge. Under their Stop it is not theirs."""
+    return pending.owner_before == OWNER_CHARGER_SELF and session.person_started
 
 
 _HANDLERS: Final[dict[type[Event], Callable[[ChargeSession, Event, datetime], Decision]]] = {
