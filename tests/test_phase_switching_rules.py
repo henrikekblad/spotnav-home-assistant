@@ -11,6 +11,7 @@ from custom_components.spotnav.execution.phase_switching import (
     CONFIRM_S,
     PAUSE_AFTER_SWITCH_S,
     PAUSE_S,
+    PAUSE_START_RETRY_S,
     PAUSE_STOP_WAIT_S,
     PhaseSwitchState,
     SETTLE_S,
@@ -169,6 +170,23 @@ def test_a_pause_is_stored_and_a_restart_starts_the_charge_again_at_its_end() ->
     assert stopping.restored_pause(_at(5)) == 0.0
     assert stopping.pause_step == "pausing"
     assert PhaseSwitchState().restored_pause(T0) is None
+
+
+def test_a_start_again_that_did_not_take_is_tried_again_without_a_settle_and_is_stored() -> None:
+    state = PhaseSwitchState()
+    state.begin_pause(1, T0)
+    state.pause_after_switch(_at(5))
+    state.starting(_at(5 + PAUSE_S), first=True)
+    assert state.start_owed and not state.pause_running
+    # The first start settles as a switch does; the tries after it do not.
+    assert state.settling(_at(5 + PAUSE_S + SETTLE_S - 1))
+    later = _at(5 + PAUSE_S + SETTLE_S + 100)
+    state.starting(later, first=False)
+    assert not state.settling(later)
+    assert state.pause_until == later + timedelta(seconds=PAUSE_START_RETRY_S)
+    restored = PhaseSwitchState.from_store(state.to_store())
+    assert restored.pause_step == "starting"
+    assert restored.restored_pause(later) == 0.0, "tried again at once after a restart"
 
 
 def test_a_stored_pause_of_the_wrong_kind_reads_as_none() -> None:

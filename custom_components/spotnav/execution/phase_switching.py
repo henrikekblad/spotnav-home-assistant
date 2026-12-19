@@ -16,8 +16,10 @@ what follows here, per plug-in:
   interrupt the charge for it by itself (`PhaseSwitch.pauses_itself`) has the charge stopped first, the switch sent
   once it reads not charging (or `PAUSE_STOP_WAIT_S` passed), and the charge started again `PAUSE_S` after the switch.
   Some cars do not take a switch under load (they fault, or stay paused); none minds a short stop and a new start.
-  The whole of it counts as the switch's settle, and as one switch of the budget. A restart in the middle of it
-  starts the charge again (`restored_pause`), never leaves it stopped.
+  The whole of it counts as the switch's settle, and as one switch of the budget. A start again that does not take
+  (no room on the fuse, a command that failed) is tried again every `PAUSE_START_RETRY_S` (`starting`, no settle)
+  until it takes or something else ends the hold. A restart in the middle of it starts the charge again
+  (`restored_pause`), never leaves it stopped.
 * The confirmation: the read-back must show the new phases within `CONFIRM_S`. If it does not, switching is given
   up for this plug-in (`given_up`): the charge goes on, by the rules without switching, on whatever phases the
   read-back shows (unknown: three).
@@ -60,6 +62,10 @@ PAUSE_POLL_S: Final = 3.0
 #: switches are `MIN_BETWEEN_S` (15 min) apart, so the pause never meets the next one.
 PAUSE_S: Final = 60.0
 
+#: A start again after the pause that did not take is tried again this often (seconds), until it takes or the hold
+#: ends. A start spends none of a charger's pauses (Peblar counts its stops only).
+PAUSE_START_RETRY_S: Final = 30.0
+
 #: The key the charger's record keeps this under (only while there is something to keep).
 STORE_KEY: Final = "phase_switching"
 
@@ -90,12 +96,13 @@ class PhaseSwitchState:
     confirming: Literal[1, 3] | None = None
     confirm_by: datetime | None = None
     #: The pause around a switch (module docstring): `stopping` from the charge's stop until the switch goes out,
-    #: `pausing` from the switch until the charge is started again; `None` when none runs. Stored, so a restart
-    #: starts the charge again.
-    pause_step: Literal["stopping", "pausing"] | None = None
+    #: `pausing` from the switch until the charge is started again, `starting` while a start again that did not take
+    #: is tried again; `None` when none runs. Stored, so a restart starts the charge again.
+    pause_step: Literal["stopping", "pausing", "starting"] | None = None
     #: The phases the pause switches to.
     pause_phases: Literal[1, 3] | None = None
-    #: The end of the step: the stop's wait (`PAUSE_STOP_WAIT_S`), or the start again (`PAUSE_S`).
+    #: The end of the step: the stop's wait (`PAUSE_STOP_WAIT_S`), the start again (`PAUSE_S`), or its next try
+    #: (`PAUSE_START_RETRY_S`).
     pause_until: datetime | None = None
     #: Load balancing stopped the charge too while the pause ran: its regulator gives it back, not the pause's end.
     pause_to_balancing: bool = False
@@ -109,15 +116,30 @@ class PhaseSwitchState:
 
     def _pause_settles(self, now: datetime) -> bool:
         return (
-            self.pause_step is not None
+            self.pause_step in ("stopping", "pausing")
             and self.pause_until is not None
             and now < self.pause_until + timedelta(seconds=SETTLE_S)
         )
 
     @property
     def pause_running(self) -> bool:
-        """Whether a pause around a switch runs."""
-        return self.pause_step is not None
+        """Whether a pause around a switch runs: the charge is stopped for it (not a start again that is being tried
+        again, which waits for room as any charge load balancing holds back)."""
+        return self.pause_step in ("stopping", "pausing")
+
+    @property
+    def start_owed(self) -> bool:
+        """Whether a start again after the pause did not take and is tried again (`starting`)."""
+        return self.pause_step == "starting"
+
+    def starting(self, now: datetime, *, first: bool) -> None:
+        """The start again goes out (`first`: the pause's end, which settles from now as a switch does), or did not
+        take and is tried again in `PAUSE_START_RETRY_S`. No settle runs for the tries: load balancing's regulator may
+        give the charge back meanwhile too."""
+        if first:
+            self.sent_at = now
+        self.pause_step = "starting"
+        self.pause_until = now + timedelta(seconds=PAUSE_START_RETRY_S)
 
     def begin_pause(self, phases: Literal[1, 3], now: datetime) -> None:
         """The charge was stopped for a switch to `phases`: the stop is waited for, and it is one switch of the
@@ -156,8 +178,8 @@ class PhaseSwitchState:
             return None
         until = self.pause_until
         latest = now + timedelta(seconds=PAUSE_S)
-        if self.pause_step == "stopping" or until is None or until > latest:
-            until = now if self.pause_step == "stopping" else latest
+        if self.pause_step in ("stopping", "starting") or until is None or until > latest:
+            until = now if self.pause_step in ("stopping", "starting") else latest
         self.pause_step = "pausing"
         self.pause_until = max(until, now)
         return (self.pause_until - now).total_seconds()
@@ -280,7 +302,7 @@ class PhaseSwitchState:
         pause = record.get("pause")
         step = pause.get("step") if isinstance(pause, dict) else None
         phases = pause.get("phases") if isinstance(pause, dict) else None
-        running = step in ("stopping", "pausing")
+        running = step in ("stopping", "pausing", "starting")
         return cls(
             switched_phases=1 if record.get("switched_phases") == 1 else None,
             switches=switches if isinstance(switches, int) and not isinstance(switches, bool) and switches > 0 else 0,

@@ -587,7 +587,7 @@ class ChargerDay:
     def note_phase_switch(self, what: str, *, phases: int | None = None, read_back: int | None = None) -> None:
         """A phase switch `sent`, `not_sent`, `deferred`, `confirmed`, `given_up` or `reconciled`, and the steps of the
         pause around one: `pause_stopped`, `pause_stop_failed`, `pause_stop_not_seen`, `pause_ended`, `pause_resumed`,
-        `pause_resume_refused`, `pause_cancelled`, `pause_met_balancing_stop`, `pause_left_to_balancing`,
+        `pause_resume_refused`, `pause_start_taken_over`, `pause_cancelled`, `pause_met_balancing_stop`, `pause_left_to_balancing`,
         `pause_restored` (`ChargingController`)."""
         self._note(
             "phase_switch",

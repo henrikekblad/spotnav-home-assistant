@@ -20,7 +20,12 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from custom_components.spotnav.execution.chargers.base import STOP_HELD_AT_FLOOR
 from custom_components.spotnav.execution.chargers.peblar import PAUSE_WINDOW_S, PauseBudgetSwitchPath
 from custom_components.spotnav.execution.chargers.phase_switches import ForceSinglePhaseSwitch
-from custom_components.spotnav.execution.phase_switching import PAUSE_S, PAUSE_STOP_WAIT_S, SETTLE_S
+from custom_components.spotnav.execution.phase_switching import (
+    PAUSE_S,
+    PAUSE_START_RETRY_S,
+    PAUSE_STOP_WAIT_S,
+    SETTLE_S,
+)
 from custom_components.spotnav.site.solar_surplus import MIN_BETWEEN_S
 
 from .test_solar_phase_execution import (
@@ -239,3 +244,82 @@ async def test_a_restart_before_the_switch_went_out_starts_the_charge_again_unsw
     assert w.force_calls() == [], "the switch is not sent after the restart: the sun decides again"
     assert charge_starts(w) == starts + 1
     assert not controller.phase_pause_running
+
+
+def _failing_starts(w: _World, failures: int) -> list[str]:
+    """The charger's start fails `failures` times, then works; returns each try's outcome."""
+    adapter = w.controller.adapter
+    start = adapter.async_start
+    tries: list[str] = []
+
+    async def flaky(amps: int | None) -> Any:
+        if len(tries) < failures:
+            tries.append("failed")
+            return False
+        tries.append("sent")
+        return await start(amps)
+
+    adapter.async_start = flaky  # type: ignore[method-assign]
+    return tries
+
+
+async def test_with_active_control_off_a_start_again_that_fails_is_tried_again_until_it_takes(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    w = await _switched_down(hass, freezer)
+    switched_at = w.t
+    await w.site.async_disable_active_control()
+    assert not w.site.active_control_enabled
+    await w.charger_takes(1)
+    tries = _failing_starts(w, 2)
+    pauses_before = w.charge_stops()
+    await w.run(switched_at + PAUSE_S + 5.0, step=5.0)
+    assert tries == ["failed"]
+    assert w.controller.phase_switching_facts()["pause_step"] == "starting"
+    assert not w.controller.phase_pause_running, "waiting for a start is no pause: no settle, the status may say why"
+    assert w.controller.paused_by_balancing, "still held back for its start"
+    # Tried again every `PAUSE_START_RETRY_S`, nothing more often.
+    await w.run(w.t + PAUSE_START_RETRY_S - 10.0, step=5.0)
+    assert tries == ["failed"]
+    await w.run(w.t + 10.0 + PAUSE_START_RETRY_S + 5.0, step=5.0)
+    assert tries == ["failed", "failed", "sent"]
+    assert hass.states.get(SWITCH).state == "on"
+    assert w.controller.phase_switching_facts()["pause_step"] is None
+    await w.run(w.t + 2 * PAUSE_START_RETRY_S, step=5.0)
+    assert tries == ["failed", "failed", "sent"], "nothing more once it took"
+    assert w.charge_stops() == pauses_before, "a start spends no pause"
+
+
+async def test_a_persons_stop_ends_the_tries_of_the_start_again(hass: HomeAssistant, freezer: Any) -> None:
+    w = await _switched_down(hass, freezer)
+    switched_at = w.t
+    await w.site.async_disable_active_control()
+    tries = _failing_starts(w, 100)
+    await w.run(switched_at + PAUSE_S + 5.0, step=5.0)
+    assert tries == ["failed"]
+    await w.coordinator._executor.async_manual_stop()  # noqa: SLF001
+    await hass.async_block_till_done()
+    await w.run(w.t + 3 * PAUSE_START_RETRY_S, step=5.0)
+    assert len(tries) <= 2, tries
+    assert w.controller.phase_switching_facts()["pause_step"] is None
+    assert hass.states.get(SWITCH).state == "off"
+
+
+async def test_a_restart_while_the_start_again_is_tried_again_tries_it_at_once(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    w = await _switched_down(hass, freezer)
+    switched_at = w.t
+    await w.charger_takes(1)
+    _failing_starts(w, 1)
+    await w.run(switched_at + PAUSE_S + 5.0, step=5.0)
+    assert w.controller.phase_switching_facts()["pause_step"] == "starting"
+    starts = charge_starts(w)
+    await hass.config_entries.async_reload(w.charger.entry_id)
+    await hass.async_block_till_done()
+    controller = controller_of(hass, w.charger.entry_id)
+    freezer.tick(timedelta(seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert charge_starts(w) == starts + 1
+    assert controller.phase_switching_facts()["pause_step"] is None
