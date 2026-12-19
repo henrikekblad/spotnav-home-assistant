@@ -1,4 +1,27 @@
 {
+ "alphaess": {
+  "fingerprint": "ce9810e054744cb7",
+  "parts": {
+   "expiry/alphaess/pv_only_zero/balanced": "97f12ffc8a2460dd",
+   "golden/alphaess/day_cap": "c7f093e3b54694fe",
+   "golden/alphaess/expiry": "33ba6a3304c4058d",
+   "golden/alphaess/foreign": "7a4ce5a65facd204",
+   "golden/alphaess/fuse_charge": "dbff2f6759d653c4",
+   "golden/alphaess/fuse_hold": "65351189ccba4363",
+   "golden/alphaess/mode_change": "ee4de932b10dc471",
+   "golden/alphaess/renewal": "1d47f5722fd6404a",
+   "golden/alphaess/restart": "aad999fc6335501a",
+   "golden/alphaess/restart_in_flight": "5fc803c0ab66046e",
+   "golden/alphaess/restart_not_taken": "5267ed8680720d51",
+   "golden/alphaess/restart_unread": "c7f093e3b54694fe",
+   "golden/alphaess/start_discharge_house": "4f53cda18c2baa0c",
+   "golden/alphaess/start_grid_charge": "c7f093e3b54694fe",
+   "golden/alphaess/start_hold": "1c5701ae922a4d52",
+   "golden/alphaess/write_drops": "cd904ab832dcc3c0",
+   "recipe": "58b4d6e3c1a3ca9e"
+  },
+  "recipe_rev": 1
+ },
  "deye": {
   "fingerprint": "366922af76395ab5",
   "parts": {

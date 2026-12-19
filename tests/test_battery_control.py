@@ -1405,8 +1405,9 @@ def test_no_other_recipe_is_bounded_by_its_entitys_range(brand: str, monkeypatch
     battery_patch.patch(monkeypatch, "plant_entity_id", lambda _hass, _config, _match: "number.any")
     assert bare._within_charge_power(5.0) == 5.0 and bare._within_charge_power(None) is None
     # Sungrow's forced power is a template number whose maximum is the package's own battery maximum (W).
+    # Alpha ESS's Dispatch Power is signed (charge negative): its range is the Inverter AC Limit, read by its minimum.
     assert [c.brand for c in commands_module.CONTROLS if c.charge_power_bound is not None] == [
-        "marstek", "kostal", "sungrow",
+        "marstek", "kostal", "sungrow", "alphaess",
     ]
 
 
