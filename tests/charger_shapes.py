@@ -130,7 +130,13 @@ SHAPES: dict[str, Shape] = {
         ),
         {
             "charge_control": "switch.peblar_charge",
-            "path": {"kind": "switch_budget", "inverted": False},
+            "path": {
+                "kind": "switch_budget",
+                "inverted": False,
+                "own_solar_select": "select.peblar_smart_charging",
+                "own_solar_option": "pure_solar",
+                "own_solar_off_option": "default",
+            },
             "current_limit": "number.peblar_charge_current_limit",
             "current_control": "number",
             "energy_register": "sensor.peblar_energy_total",
