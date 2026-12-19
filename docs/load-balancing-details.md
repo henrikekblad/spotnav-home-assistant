@@ -90,6 +90,21 @@ With **Load balancing** on (see [Active load balancing](site-and-load-balancing.
   already at or below the lower current is not written again. The one exception is a home battery whose
   yield is verified on this site (see yield stepping below): up to the yield ceiling, yield stepping
   judges that overload as before.
+- **A charger that takes a new current only every so often** (every 10 s for a local Alfen or Peblar, once a
+  minute for a cloud charger such as Charge Amps) cannot be lowered again until that time has passed. If the house
+  steps up right after a write, the lowering the fuse needs is refused, and the charge is stopped instead (the
+  safety stop). Two rules make that rarer:
+  - **The lowering may wait for the next write.** When the charger is the only one on the site, what it carries is
+    known, every phase of the site is read fresh and stays at or below the main fuse's own rating (not the
+    rating less your safety margin, and never above it), and the next write is allowed within 60 s, the lowering
+    waits and goes out at that write. Only your safety margin is used for that time. Anything else stops the
+    charge at once, as before. The same overload waits only once: if it still needs a lowering after that write,
+    the charge is stopped.
+  - **Room is kept free after such a stop.** Once a charger has had a safety stop like this, each of its writes for
+    the next three days keeps some room free below the limit: 1.5 A per phase for a charger that takes a write
+    every 10 s, up to 3 A for one that takes a write once a minute or less often. A step that fits in that room
+    needs no lowering before the next write. Each new stop starts the three days again. A charger never stopped
+    this way keeps no room free. The debug report shows the last such stop and the room kept.
 - **A lost measurement steps the car to its minimum.** While the site's measurement is stale, missing or
   unusable, load balancing decides nothing and writes nothing on it: the site's status says **Measurement
   stale** or **Measurement missing**. Once the measurement has been lost for 60 seconds on a phase a charger

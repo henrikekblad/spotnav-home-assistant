@@ -162,7 +162,9 @@ It is best effort and is not a protective device. Turning it off gives back any 
 What it does, in short:
 
 - **An overload is lowered at once**: a lower current, a pause when the room left is below the charger's minimum,
-  or a safety stop if the charger cannot take it in time.
+  or a safety stop if the charger cannot take it in time. A charger alone on the site that only takes a new current
+  every so often may wait up to 60 s for its next write, as long as every phase stays within the main fuse's rating
+  (see [the details](load-balancing-details.md#the-rules-active-load-balancing-follows)).
 - **Other changes are damped** (2 A deadband, 60 s dwell), so the charger does not dither. A step up stops one amp
   short of the room there is, and a start never gives the car more than the site has room for now.
 - **A lost meter reading steps the car to its minimum** until the reading is back.
