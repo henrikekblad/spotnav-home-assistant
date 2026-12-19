@@ -164,3 +164,14 @@ class RegulatedStep:
     setpoint: int | float | None = None
     site_read_at: float | None = None
     phases_read_at: Mapping[PhaseName, float | None] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class UnmeasuredSign:
+    """A line a site's meter does not measure (`unmeasured_phase.py`): which, how it showed (`voltage`: it read 0 V;
+    `charger`: it read nothing while a three-phase charger drew on every line), and by what (the voltage entity, or
+    the charger's entry id)."""
+
+    phase: PhaseName
+    how: Literal["voltage", "charger"]
+    by: str

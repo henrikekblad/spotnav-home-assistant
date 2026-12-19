@@ -168,6 +168,9 @@ REASON_OBSERVING = "observing"
 REASON_PHASE_CONFLICT = "single_phase_site_charger_on_several_phases"
 #: A leg reads 120 V: a split-phase supply, not modelled yet (`site_capacity_controller/split_phase.py`).
 REASON_SPLIT_PHASE = "split_phase_not_supported"
+#: A site on 230 V between phases whose meter does not measure one line's current (a two-element meter): that line
+#: carries current all the same (`site_capacity_controller/unmeasured_phase.py`).
+REASON_UNMEASURED_PHASE = "unmeasured_phase"
 # An "Automatic" single-phase charger that cannot be reckoned on any phase: some phase's headroom is
 # unknown. `calculate_site_capacity` only allocates with every phase known, so it never gives this.
 REASON_UNKNOWN_PHASE = "single_phase_charger_wiring_unknown"
@@ -528,6 +531,9 @@ class SiteCalculationConfig:
     #: A leg reads 120 V (`site_capacity_controller/split_phase.py`): unusable as `phase_conflict` is
     #: (`REASON_SPLIT_PHASE`) while SpotNav does not model split-phase.
     split_phase: bool = False
+    #: On 230 V between phases, one line's current is not measured (`site_capacity_controller/unmeasured_phase.py`):
+    #: unusable as `split_phase` is (`REASON_UNMEASURED_PHASE`), never counted as free room.
+    unmeasured_phase: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1318,12 +1324,12 @@ def calculate_site_capacity(
     # describes a proposal made from a flat reading.
     mode_confidence: Confidence = "high" if config.measurement_mode == "direct_phase_current" else "low"
 
-    if config.split_phase:
-        # As `phase_conflict` below, and before a phase's own problem: a split-phase site's missing third leg is no
-        # meter fault, and the reason is what the person can act on.
+    if config.split_phase or config.unmeasured_phase:
+        # As `phase_conflict` below, and before a phase's own problem: a split-phase site's missing third leg, or a
+        # two-element meter's line read as 0 V, is no meter fault, and the reason is what the person can act on.
         return _short_circuit(
             "invalid_measurements",
-            REASON_SPLIT_PHASE,
+            REASON_SPLIT_PHASE if config.split_phase else REASON_UNMEASURED_PHASE,
             config,
             requests,
             empty_currents,

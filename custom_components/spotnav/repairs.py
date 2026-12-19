@@ -41,6 +41,7 @@ from .const import (
     PRICE_SOURCE_MISSING_ISSUE,
     SINGLE_PHASE_SITE_CONFLICT_ISSUE,
     SPLIT_PHASE_SITE_ISSUE,
+    UNMEASURED_PHASE_SITE_ISSUE,
 )
 from .vehicles.duplicate_chargers import duplicate_pairs
 from .vehicles.choices import (
@@ -177,6 +178,10 @@ async def async_sync_resolution_repairs(
         if issue_id.startswith(f"{SPLIT_PHASE_SITE_ISSUE}_"):
             # A site whose legs read 120 V (`site/site_capacity_controller/split_phase.py`): raised and deleted by
             # the site.
+            continue
+        if issue_id.startswith(f"{UNMEASURED_PHASE_SITE_ISSUE}_"):
+            # A line a site's meter does not measure (`site/site_capacity_controller/unmeasured_phase.py`): raised
+            # and deleted by the site.
             continue
         if issue_id.startswith(f"{CHARGER_CURRENT_UNREAD_ISSUE}_"):
             # A charger's current that cannot be read (`site/site_capacity_controller/unread.py`): raised and deleted
