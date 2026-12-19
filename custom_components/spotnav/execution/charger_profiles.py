@@ -541,7 +541,8 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         "allows at most three pauses in ten minutes (relay protection): beyond that a stop holds the "
         "charge at 6 A instead. SpotNav does not take that for a stop: it says so, load balancing counts "
         "the 6 A, and the stop is tried again until a pause is allowed.",
-        phase_switching="the Force single phase switch; needs the smart charging strategy Default",
+        phase_switching="the Force single phase switch; needs the smart charging strategy Default. A running "
+        "charge is paused around a switch, which spends one of the three pauses; with none left the switch waits",
     ),
     PlatformProfile(
         platform="nrgkick",
@@ -619,7 +620,8 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         charging_values=("charging",),
         current_sensor_keys=("current_l1", "current_l2", "current_l3"),
         own_modes=(_rule("select", ("load_balancing_mode",), ("disabled", "none", "off"), "load balancing"),),
-        phase_switching="the Force single phase switch (three-phase models)",
+        phase_switching="the Force single phase switch (three-phase models); a running charge is paused around "
+        "a switch",
     ),
     PlatformProfile(
         platform="openevse",

@@ -127,7 +127,10 @@ class PhaseCountNumber(PhaseSwitch):
 
 class PhaseModeSelect(PhaseSwitch):
     """A select of auto, one phase or three phases: one or three is written (as the select's own option text), never
-    auto; auto, or anything else, reads as unknown."""
+    auto; auto, or anything else, reads as unknown. The charger interrupts the charge for a switch by itself and
+    waits out its minimum pause before it charges again (`pauses_itself`)."""
+
+    pauses_itself = True
 
     def __init__(
         self,
