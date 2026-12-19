@@ -541,6 +541,51 @@ async def test_start_is_pressed_when_the_carried_limit_is_already_within_the_req
     await _unload(hass, charger)
 
 
+async def test_a_start_stays_ours_through_the_chargers_handshake(hass: HomeAssistant, frozen: Any) -> None:
+    """The DC charger works through its communication and insulation checks for about 40 s before it charges (seen on
+    site, 19 Dec 2026). The start stays on its way through them, past the usual acknowledgement: the charge it then
+    begins is still the start's owner's, never read as off with nobody's start pending, nor as one begun by itself."""
+    controller, _presses, charger = await _evdc_controller(hass, limit_kw=1.0)
+    _mock_writes(hass)
+    assert await controller.async_start(amps=10, manual=True) is True
+    owner = controller._runner.session.owner  # noqa: SLF001
+    assert owner not in ("none", "charger_self")
+    hass.states.async_set(STATE, "preparing_comm", {"device_class": "enum"})
+    await hass.async_block_till_done()
+
+    frozen.tick(35)
+    hass.states.async_set(STATE, "preparing_insulation", {"device_class": "enum"})
+    await hass.async_block_till_done()
+    assert controller.start_pending, "the handshake answers no start yet, nor ends it"
+    assert controller._runner.session.owner == owner  # noqa: SLF001
+
+    frozen.tick(10)
+    hass.states.async_set(STATE, "charging", {"device_class": "enum"})
+    await hass.async_block_till_done()
+    assert not controller.start_pending
+    assert controller._runner.session.owner == owner  # noqa: SLF001
+    controller.adapter.cancel_pending_reads()
+    await _unload(hass, charger)
+
+
+async def test_a_handshake_keeps_a_start_pending_no_longer_than_its_bound(hass: HomeAssistant, frozen: Any) -> None:
+    """A charger stuck in its checks: the start is no longer on its way after `START_HANDSHAKE_TIMEOUT_S`, and a stop
+    sent meanwhile ends it at once."""
+    from custom_components.spotnav.execution.charge_progress import START_HANDSHAKE_TIMEOUT_S
+
+    controller, _presses, charger = await _evdc_controller(hass, limit_kw=1.0)
+    _mock_writes(hass)
+    assert await controller.async_start(amps=10, manual=True) is True
+    hass.states.async_set(STATE, "preparing_comm", {"device_class": "enum"})
+    await hass.async_block_till_done()
+    frozen.tick(START_HANDSHAKE_TIMEOUT_S - 1)
+    assert controller.start_pending
+    frozen.tick(2)
+    assert not controller.start_pending
+    controller.adapter.cancel_pending_reads()
+    await _unload(hass, charger)
+
+
 async def test_a_must_lower_inside_the_write_interval_stops_and_is_counted(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture, frozen: Any
 ) -> None:

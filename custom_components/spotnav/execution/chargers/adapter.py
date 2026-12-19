@@ -55,7 +55,7 @@ from ..charger_connection import (
     PAUSED,
     UNKNOWN,
 )
-from ..charger_profiles import OCPP_NUMBER_POLICY, OCPP_POLICY, WritePolicy
+from ..charger_profiles import OCPP_NUMBER_POLICY, OCPP_POLICY, profile_for, WritePolicy
 from .base import (
     _amps_factor,
     _finite,
@@ -650,6 +650,15 @@ class ChargerAdapter:
         """
         status = self._status()
         return status is not None and status in self._held_values
+
+    def in_start_handshake(self) -> bool:
+        """Whether the charger works through a start before it charges (its profile's `handshake_values`, Sigenergy's
+        DC charger's `preparing_comm` and `preparing_insulation`): neither charging nor off."""
+        profile = profile_for(self.platform)
+        if profile is None or not profile.handshake_values:
+            return False
+        status = self._status()
+        return status is not None and status in profile.handshake_values
 
     @property
     def reports_connection(self) -> bool:

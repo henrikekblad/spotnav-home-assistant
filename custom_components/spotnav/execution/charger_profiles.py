@@ -257,6 +257,10 @@ class PlatformProfile:
     #: Statuses in which the charger's own scheduler or load balancer holds the charge: a Start was
     #: taken, and nothing SpotNav sends will release it.
     held_values: tuple[str, ...] = ()
+    #: Statuses in which the charger works through a start before it charges (Sigenergy's DC charger: its
+    #: communication and insulation checks, 30 to 60 s): a Start of ours is still on its way there, past the usual
+    #: acknowledgement (`charge_progress.START_HANDSHAKE_TIMEOUT_S`). Filled only where seen on the hardware.
+    handshake_values: tuple[str, ...] = ()
     #: Statuses in which a charger on its own solar regulation holds the car back for want of surplus: the car is
     #: plugged in and neither it nor a fault ended the charge. Read only while the sun is handed to the charger.
     own_solar_waiting_values: tuple[str, ...] = ()
@@ -962,6 +966,8 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         ),
         status_keys=("dc_charger_running_state",),
         charging_values=("charging",),
+        # A start goes through its communication and insulation checks first, about 40 s on site: still our start.
+        handshake_values=("preparing_comm", "preparing_insulation"),
         soc_live_values=("charging", "discharging"),
         note="A DC charger given a power (kW), not a current: SpotNav's current per phase is written as the power "
         "three phases carry at the site's voltage (16 A is 11.1 kW at 400 V), within the charger's rating. It "
