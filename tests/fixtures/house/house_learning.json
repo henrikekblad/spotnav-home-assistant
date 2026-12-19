@@ -835,6 +835,7 @@
       "sensor": null,
       "source": "weather"
     },
+    "production_missing": [],
     "solar_forecasts": [],
     "weather": "ok",
     "weather_entity": "weather.forecast_home"

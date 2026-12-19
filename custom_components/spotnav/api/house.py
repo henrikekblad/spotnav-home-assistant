@@ -920,6 +920,7 @@ def house_answer(
                 outdoor_source=forecast.outdoor_source,
                 outdoor_sensor=forecast.outdoor_entity_id,
                 holiday_calendar=forecast.holiday_entity_id,
+                production_missing=tuple(forecast.production_missing),
             ),
             sun=_sun(hass, controller),
             battery=_battery(controller),

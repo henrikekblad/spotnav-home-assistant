@@ -620,6 +620,14 @@ def test_the_day_block_on_today() -> None:
     assert house_view(full_inputs())["day"] == {"date": "2026-11-13", "today": True, "first": "2026-10-31", "has_data": True}
 
 
+def test_the_solar_sources_without_hours_are_named() -> None:
+    from dataclasses import replace
+
+    inputs = full_inputs()
+    sources = replace(inputs.sources, production_missing=("sensor.cloud_pv",))
+    assert house_view(replace(inputs, sources=sources))["sources"]["production_missing"] == ["sensor.cloud_pv"]
+
+
 def test_a_house_alone_still_learning() -> None:
     """No sun, no battery, and the forecast only two days old: nothing reviewed yet, the hours ahead forecast."""
     rows = history(NOW, days=2)
@@ -645,6 +653,7 @@ def test_a_house_alone_still_learning() -> None:
     assert all(row["house_kw"] is not None and row["house_forecast_kw"] is None for row in hours[:PAST_HOURS])
     assert all(row["sun_forecast_kwh"] is None and row["soc_plan_pct"] is None for row in hours)
     assert view["sources"]["holiday_calendar"] is None and view["sources"]["solar_forecasts"] == []
+    assert view["sources"]["production_missing"] == []
     # No heat pump meter: no heat block, no heat figures.
     assert view["heat"] is None and all(row["heat_kw"] is None and row["heat_forecast_kw"] is None for row in hours)
     # No median made yet and no band learnt: the card draws neither.

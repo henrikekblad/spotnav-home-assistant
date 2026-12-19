@@ -104,6 +104,8 @@ def test_the_sun_and_the_production() -> None:
     assert solar_forecast([], {}, None).why == "not_configured"
     assert production([], "none").why == "energy_dashboard_has_no_solar"
     assert production(["sensor.pv"], "ok").chosen == ("sensor.pv",)
+    gap = production(["sensor.pv", "sensor.cloud_pv"], "source_missing_hours", ["sensor.cloud_pv"])
+    assert gap.detail == {"status": "source_missing_hours"} and _reasons(gap) == [("sensor.cloud_pv", "missing_hours")]
 
 
 def test_the_weather_the_outdoor_sensor_and_the_holidays() -> None:

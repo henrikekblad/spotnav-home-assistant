@@ -151,7 +151,7 @@ async def _sun(hass: HomeAssistant, site: ConfigEntry, controller: Any) -> tuple
     forecast = controller.house_forecast
     return (
         solar_forecast(configured, capable, controller.solar_correction.status),
-        production(list(forecast.solar_statistics), forecast.production_status),
+        production(list(forecast.solar_statistics), forecast.production_status, list(forecast.production_missing)),
     )
 
 
