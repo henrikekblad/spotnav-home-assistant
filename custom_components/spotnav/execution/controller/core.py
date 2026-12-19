@@ -523,6 +523,10 @@ class ChargingController(
         self._phase_warned = False
         # Three phases were tried back once after switching was given up in this plug-in (`_restore_three_phases_locked`).
         self._phase_restore_tried = False
+        # The pause around a switch (`PhaseSwitchState.pause_step`): its next look's timer, and whether the last switch
+        # the sun asked for waited because the charger had no pause left in its budget (`phase_switch_deferred`).
+        self._phase_pause_cancel: Callable[[], None] | None = None
+        self._phase_switch_deferred = False
         self._core_report_verdict: frozenset[tuple[str, str]] | None = None
         # The manual pause the core decided for the plug-in or unplug being told (`core_connection_manual`).
         self._core_connection_manual: Any = ...

@@ -338,6 +338,8 @@ class Balancing(ChargerHost):
                     _LOGGER.debug("SpotNav charger %s: a safety stop is already on its way; not sent again", self.entry_id)
                     return RegulatedWrite(REGULATED_STOPPED, code, False, stop_sent=False)
                 self._log_regulated_stop(code, cause)
+                # A charge stopped around a phase switch is load balancing's to give back from now on.
+                self.phase_pause_meets_balancing_stop()
                 # Only a charge that was running can be one balancing interrupted; a pause written to a charger
                 # somebody already stopped must not make it look wanted. Read under the operation lock: a person's
                 # Stop that lands first is never remembered as a charge to resume. Decided before the stop goes out

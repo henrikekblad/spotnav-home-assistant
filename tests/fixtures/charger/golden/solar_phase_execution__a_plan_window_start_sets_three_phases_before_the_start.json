@@ -129,7 +129,9 @@ false
 "_phase_observer._announced": false,
 "_phase_observer._best": 0,
 "_phase_observer._samples": 0,
+"_phase_pause_cancel": null,
 "_phase_restore_tried": false,
+"_phase_switch_deferred": false,
 "_phase_switching_config": true,
 "_phase_timer_cancel": null,
 "_phase_warned": false,
@@ -139,6 +141,10 @@ false
 "_phases.given_up": false,
 "_phases.given_up_count": 0,
 "_phases.last_switch_at": null,
+"_phases.pause_phases": null,
+"_phases.pause_step": null,
+"_phases.pause_to_balancing": false,
+"_phases.pause_until": null,
 "_phases.sent_at": null,
 "_phases.switched_phases": null,
 "_phases.switches": 0,
@@ -955,11 +961,52 @@ null
 "kept": "solar_charger#0",
 "after": "notify solar_charger",
 "diff": {
-"_charge_progress._current.reason": "start_pending",
+"_charge_clock_since": "2026-11-20T09:02:05+00:00",
+"_charge_progress._current.reason": "connector_status_unavailable",
+"_charge_progress._current.state": "unknown",
+"_core_hold_verdict": [],
+"_core_report_verdict": [],
+"_hold._on": true,
 "_owner_told": [
 "solar",
 false
 ],
+"_runner._open": [
+[
+"<Task>",
+2
+]
+],
+"_runner._ticks": 7,
+"_seen_charging": true,
+"_start_cause": null,
+"_start_sent_at": null
+}
+},
+{
+"kept": "solar_charger#0",
+"after": "after switch.turn_on",
+"diff": {
+"_core_hold_verdict": null,
+"_core_report_verdict": null,
+"_runner._open": [
+[
+"<Task>",
+1
+]
+],
+"_runner._ticks": 8,
+"_runner.counts.events": 4,
+"_runner.counts.quiet": 2,
+"_runner.coverage._kinds.charger_reported_on.events": 1,
+"_runner.coverage._kinds.charger_reported_on.first_seen": "2026-11-20T09:02:05+00:00",
+"_runner.coverage._kinds.charger_reported_on.last_seen": "2026-11-20T09:02:05+00:00"
+}
+},
+{
+"kept": "solar_charger#0",
+"after": "notify solar_charger",
+"diff": {
 "_saved_memory": [
 false,
 null,
@@ -995,46 +1042,210 @@ null
 },
 {
 "kept": "solar_charger#0",
-"after": "notify solar_charger",
+"after": "before switch.turn_off",
 "diff": {
-"_charge_clock_since": "2026-11-20T09:02:05+00:00",
-"_charge_progress._current.reason": "connector_status_unavailable",
-"_charge_progress._current.state": "unknown",
+"_balancing_stop_in_flight": true,
 "_command_unfed": null,
-"_core_hold_verdict": [],
-"_core_report_verdict": [],
-"_hold._on": true,
-"_runner._ticks": 8,
-"_runner.counts.events": 4,
+"_last_switch_command": [
+"off",
+"2026-11-20T09:18:30+00:00"
+],
+"_phase_observer._announced": true,
+"_phase_observer._best": 3,
+"_phase_observer._samples": 24,
+"_runner._ticks": 10,
+"_runner.counts.events": 5,
 "_runner.coverage._kinds.solar_start.events": 1,
 "_runner.coverage._kinds.solar_start.first_seen": "2026-11-20T09:02:05+00:00",
 "_runner.coverage._kinds.solar_start.last_seen": "2026-11-20T09:02:05+00:00",
 "_runner.session.owner": "solar",
-"_runner.session.pending": [],
-"_seen_charging": true,
-"_start_cause": null,
+"_runner.session.pending": [
+{
+"__type": "PendingCommand",
+"clear_schedule": false,
+"code": "pause",
+"command": "stop",
+"earlier_plug_in": false,
+"owner_after": null,
+"owner_before": "solar",
+"paused_origin": null,
+"reason": "balancing",
+"was_on": true
+}
+],
 "_start_in_flight": false,
-"_start_sent_at": null
+"_stop_in_flight": true,
+"_stop_sent_at": "2026-11-20T09:18:30+00:00",
+"adapter._after_reads": [],
+"adapter._started_at": null,
+"idle_seen_at": null
+}
+},
+{
+"call": "switch.turn_off",
+"data": {
+"entity_id": "switch.solar_charger"
 }
 },
 {
 "kept": "solar_charger#0",
-"after": "before switch.turn_on",
+"after": "notify solar_charger",
+"diff": {
+"_charge_clock_s": 985.0,
+"_charge_clock_since": null,
+"_charge_progress._current.reason": "charge_not_expected",
+"_charge_progress._current.state": "normal",
+"_core_hold_verdict": [],
+"_core_report_verdict": [],
+"_hold._on": false,
+"_owner_told": [
+null,
+false
+],
+"_runner._open": [
+[
+"<Task>",
+2
+]
+],
+"_runner._ticks": 11,
+"_runner.session.owner": "none",
+"_seen_charging": false
+}
+},
+{
+"kept": "solar_charger#0",
+"after": "after switch.turn_off",
 "diff": {
 "_core_hold_verdict": null,
 "_core_report_verdict": null,
-"_phase_observer._announced": true,
-"_phase_observer._best": 3,
-"_phase_observer._samples": 24,
+"_runner._open": [
+[
+"<Task>",
+1
+]
+],
+"_runner._ticks": 12,
+"_runner.counts.events": 6,
+"_runner.coverage._kinds.charger_reported_off.events": 2,
+"_runner.coverage._kinds.charger_reported_off.last_seen": "2026-11-20T09:18:30+00:00"
+}
+},
+{
+"kept": "solar_charger#0",
+"after": "notify solar_charger",
+"diff": {
+"_command_unfed": "stop",
+"_own_stop": true,
+"_saved_handback": [
+true,
+[
+false,
+null
+],
+false
+],
+"_saved_memory": [
+false,
+null,
+false,
+false,
+null,
+false,
+[],
+null,
+[
+null,
+null
+],
+true,
+null,
+false,
+[
+false,
+null
+],
+[
+null,
+null,
+null,
+null
+]
+],
+"_session_saved.owner": "none",
+"_stop_in_flight": false,
+"_stop_settle_since": "2026-11-20T09:18:30+00:00",
+"adapter._after_reads": [
+"<fn>"
+]
+}
+},
+{
+"log": "INFO",
+"msg": "SpotNav charger solar_charger: the charge is stopped to switch to 1 phase(s); it starts again 60 s after the switch"
+},
+{
+"kept": "solar_charger#0",
+"after": "notify solar_charger",
+"diff": {
+"_balancing_stop_in_flight": false,
+"_command_unfed": null,
+"_phases.last_switch_at": "2026-11-20T09:18:30+00:00",
+"_phases.pause_phases": 1,
+"_phases.pause_step": "stopping",
+"_phases.pause_until": "2026-11-20T09:19:00+00:00",
+"_phases.switches": 1,
 "_runner._open": {},
-"_runner._ticks": 9,
-"_runner.counts.events": 5,
-"_runner.counts.quiet": 2,
-"_runner.coverage._kinds.charger_reported_on.events": 1,
-"_runner.coverage._kinds.charger_reported_on.first_seen": "2026-11-20T09:02:05+00:00",
-"_runner.coverage._kinds.charger_reported_on.last_seen": "2026-11-20T09:02:05+00:00",
-"adapter._after_reads": [],
-"idle_seen_at": null
+"_runner._ticks": 13,
+"_runner.counts.events": 7,
+"_runner.coverage._kinds.balancing_pause.events": 1,
+"_runner.coverage._kinds.balancing_pause.first_seen": "2026-11-20T09:18:30+00:00",
+"_runner.coverage._kinds.balancing_pause.last_seen": "2026-11-20T09:18:30+00:00",
+"_runner.session.balancing_paused": true,
+"_runner.session.paused_origin": "solar",
+"_runner.session.pending": [],
+"_saved_memory": [
+true,
+[
+"solar",
+false
+],
+false,
+false,
+null,
+false,
+[],
+{
+"given_up": false,
+"last_switch_at": "2026-11-20T09:18:30+00:00",
+"pause": {
+"phases": 1,
+"step": "stopping",
+"until": "2026-11-20T09:19:00+00:00"
+},
+"switched_phases": null,
+"switches": 1
+},
+[
+null,
+null
+],
+true,
+null,
+false,
+[
+false,
+null
+],
+[
+null,
+null,
+null,
+null
+]
+],
+"_session_saved.balancing_paused": true,
+"_session_saved.paused_origin": "solar"
 }
 },
 {
@@ -1045,31 +1256,37 @@ null
 },
 {
 "log": "INFO",
-"msg": "SpotNav charger solar_charger: switching to 1 phase(s)"
+"msg": "SpotNav charger solar_charger: switching to 1 phase(s) with the charge stopped"
 },
 {
 "kept": "solar_charger#0",
 "after": "notify solar_charger",
 "diff": {
-"_charge_clock_s": 985.0,
-"_charge_clock_since": "2026-11-20T09:18:30+00:00",
 "_phase_confirm_cancel": "<fn>",
-"_phases.confirm_by": "2026-11-20T09:19:00+00:00",
+"_phases.confirm_by": "2026-11-20T09:19:01+00:00",
 "_phases.confirming": 1,
-"_phases.last_switch_at": "2026-11-20T09:18:30+00:00",
-"_phases.sent_at": "2026-11-20T09:18:30+00:00",
-"_phases.switches": 1,
+"_phases.pause_step": "pausing",
+"_phases.pause_until": "2026-11-20T09:19:31+00:00",
+"_phases.sent_at": "2026-11-20T09:18:31+00:00",
 "_saved_memory": [
+true,
+[
+"solar",
+false
+],
+false,
 false,
 null,
-false,
-false,
-"solar",
 false,
 [],
 {
 "given_up": false,
 "last_switch_at": "2026-11-20T09:18:30+00:00",
+"pause": {
+"phases": 1,
+"step": "pausing",
+"until": "2026-11-20T09:19:31+00:00"
+},
 "switched_phases": null,
 "switches": 1
 },
@@ -1077,7 +1294,7 @@ false,
 null,
 null
 ],
-false,
+true,
 null,
 false,
 [
@@ -1092,6 +1309,7 @@ null
 ]
 ],
 "adapter._after_reads": [
+"<fn>",
 "<fn>"
 ]
 }
@@ -1104,23 +1322,30 @@ null
 "kept": "solar_charger#0",
 "after": "notify solar_charger",
 "diff": {
-"_charge_clock_s": 995.0,
-"_charge_clock_since": "2026-11-20T09:18:40+00:00",
 "_phase_confirm_cancel": null,
+"_phase_pause_cancel": "<fn>",
 "_phases.confirm_by": null,
 "_phases.confirming": null,
 "_phases.switched_phases": 1,
 "_saved_memory": [
+true,
+[
+"solar",
+false
+],
+false,
 false,
 null,
-false,
-false,
-"solar",
 false,
 [],
 {
 "given_up": false,
 "last_switch_at": "2026-11-20T09:18:30+00:00",
+"pause": {
+"phases": 1,
+"step": "pausing",
+"until": "2026-11-20T09:19:31+00:00"
+},
 "switched_phases": 1,
 "switches": 1
 },
@@ -1128,7 +1353,7 @@ false,
 null,
 null
 ],
-false,
+true,
 null,
 false,
 [
@@ -1142,7 +1367,8 @@ null,
 null
 ]
 ],
-"adapter._after_reads": []
+"adapter._after_reads": [],
+"idle_seen_at": 1795166321.0
 }
 },
 {
@@ -1153,81 +1379,26 @@ null
 }
 },
 {
+"log": "INFO",
+"msg": "SpotNav charger solar_charger: back to three phases before a charge that is not the sun's"
+},
+{
 "kept": "solar_charger#0",
 "after": "notify solar_charger",
 "diff": {
-"_charge_clock_s": 1005.0,
-"_charge_clock_since": null,
-"_charge_progress._current.reason": "charge_not_expected",
-"_charge_progress._current.state": "normal",
-"_core_hold_verdict": [],
-"_core_report_verdict": [],
-"_hold._on": false,
-"_owner_told": [
-null,
-false
-],
-"_requested_current_a": 7,
+"_phase_pause_cancel": null,
+"_phases.pause_phases": null,
+"_phases.pause_step": null,
+"_phases.pause_until": null,
 "_runner._open": [
 [
 "<Task>",
 1
 ]
 ],
-"_runner._ticks": 10,
-"_runner.session.owner": "none",
-"_saved_memory": [
-false,
-null,
-false,
-false,
-null,
-false,
-[],
-{
-"given_up": false,
-"last_switch_at": "2026-11-20T09:18:30+00:00",
-"switched_phases": 1,
-"switches": 1
-},
-[
-null,
-null
-],
-false,
-null,
-false,
-[
-false,
-null
-],
-[
-null,
-null,
-null,
-null
-]
-],
-"_seen_charging": false,
-"_session_saved.owner": "none",
-"adapter.async_set_phases": "<fn>",
-"adapter.async_start": "<fn>"
-}
-},
-{
-"log": "INFO",
-"msg": "SpotNav charger solar_charger: back to three phases before a charge that is not the sun's"
-},
-{
-"kept": "solar_charger#0",
-"after": "before switch.turn_off",
-"diff": {
-"_core_hold_verdict": null,
-"_core_report_verdict": null,
-"_runner._ticks": 12,
-"_runner.counts.events": 6,
-"_runner.coverage._kinds.charger_reported_off.events": 2,
-"_runner.coverage._kinds.charger_reported_off.last_seen": "2026-11-20T09:18:50+00:00",
+"_runner._ticks": 14,
+"_runner.session.balancing_paused": false,
+"_runner.session.paused_origin": null,
 "_runner.session.pending": [
 {
 "__type": "PendingCommand",
@@ -1241,7 +1412,10 @@ null
 "reason": "direct",
 "was_on": false
 }
-]
+],
+"adapter.async_set_phases": "<fn>",
+"adapter.async_start": "<fn>",
+"idle_seen_at": 1795166331.0
 }
 },
 {
@@ -1259,9 +1433,9 @@ null
 "after": "notify solar_charger",
 "diff": {
 "_phase_confirm_cancel": "<fn>",
-"_phases.confirm_by": "2026-11-20T09:19:20+00:00",
+"_phases.confirm_by": "2026-11-20T09:19:21+00:00",
 "_phases.confirming": 3,
-"_phases.sent_at": "2026-11-20T09:18:50+00:00",
+"_phases.sent_at": "2026-11-20T09:18:51+00:00",
 "_phases.switched_phases": null,
 "_saved_memory": [
 false,
@@ -1281,7 +1455,7 @@ false,
 null,
 null
 ],
-false,
+true,
 null,
 false,
 [
@@ -1295,6 +1469,8 @@ null,
 null
 ]
 ],
+"_session_saved.balancing_paused": false,
+"_session_saved.paused_origin": null,
 "adapter._after_reads": [
 "<fn>"
 ]
@@ -1307,16 +1483,16 @@ null
 "_command_unfed": "start",
 "_last_switch_command": [
 "on",
-"2026-11-20T09:18:50+00:00"
+"2026-11-20T09:18:51+00:00"
 ],
 "_requested_current_a": 16,
 "_start_cause": [
 "plan_window",
-"2026-11-20T09:18:50+00:00"
+"2026-11-20T09:18:51+00:00"
 ],
 "_start_in_flight": true,
-"_start_sent_at": "2026-11-20T09:18:50+00:00",
-"adapter._started_at": "2026-11-20T09:18:50+00:00"
+"_start_sent_at": "2026-11-20T09:18:51+00:00",
+"adapter._started_at": "2026-11-20T09:18:51+00:00"
 }
 },
 {
@@ -1329,10 +1505,60 @@ null
 "kept": "solar_charger#0",
 "after": "notify solar_charger",
 "diff": {
-"_charge_progress._current.reason": "start_pending",
+"_charge_clock_since": "2026-11-20T09:18:51+00:00",
+"_charge_progress._current.reason": "connector_status_unavailable",
+"_charge_progress._current.state": "unknown",
+"_core_hold_verdict": [],
+"_core_report_verdict": [],
+"_hold._on": true,
+"_own_stop": false,
 "_owner_told": [
 "plan_window",
 true
+],
+"_runner._open": [
+[
+"<Task>",
+2
+]
+],
+"_runner._ticks": 15,
+"_seen_charging": true,
+"_start_cause": null,
+"_start_sent_at": null,
+"_stop_settle_since": null
+}
+},
+{
+"kept": "solar_charger#0",
+"after": "after switch.turn_on",
+"diff": {
+"_core_hold_verdict": null,
+"_core_report_verdict": null,
+"_runner._open": [
+[
+"<Task>",
+1
+]
+],
+"_runner._ticks": 16,
+"_runner.counts.events": 8,
+"_runner.counts.quiet": 3,
+"_runner.coverage._kinds.charger_reported_on.events": 2,
+"_runner.coverage._kinds.charger_reported_on.last_seen": "2026-11-20T09:18:51+00:00"
+}
+},
+{
+"kept": "solar_charger#0",
+"after": "notify solar_charger",
+"diff": {
+"_saved_handback": [
+false,
+[
+false,
+null
+],
+false
 ],
 "_saved_memory": [
 false,
@@ -1379,11 +1605,11 @@ null
 "diff": {
 "_command_unfed": null,
 "_runner._open": {},
-"_runner._ticks": 13,
-"_runner.counts.events": 7,
+"_runner._ticks": 17,
+"_runner.counts.events": 9,
 "_runner.coverage._kinds.direct_start.events": 1,
-"_runner.coverage._kinds.direct_start.first_seen": "2026-11-20T09:18:50+00:00",
-"_runner.coverage._kinds.direct_start.last_seen": "2026-11-20T09:18:50+00:00",
+"_runner.coverage._kinds.direct_start.first_seen": "2026-11-20T09:18:51+00:00",
+"_runner.coverage._kinds.direct_start.last_seen": "2026-11-20T09:18:51+00:00",
 "_runner.session.owner": "plan",
 "_runner.session.pending": [],
 "_start_in_flight": false

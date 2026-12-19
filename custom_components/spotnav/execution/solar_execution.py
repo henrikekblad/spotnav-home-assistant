@@ -2081,9 +2081,14 @@ class SolarExecutionCoordinator:
 
     async def _switch_phases(self, phases: Literal[1, 3]) -> None:
         """A switch of the running charge (`SolarVerdict.switch_phases`): up writes the minimum current first, down is
-        the switch alone; the charger interrupts the charge itself."""
+        the switch alone; the charger interrupts the charge itself, or the charge is stopped around the switch
+        (`ChargingController._switch_phases_locked`). One that waits for the charger's pause budget is no switch of
+        the plug-in's budget (`SolarController.switch_deferred`)."""
         min_current_a = self._min_current_a()
         switched = await self._executor.async_solar_set_phases(phases, min_current_a=min_current_a)
+        deferred = self._controller.take_phase_switch_deferred()
+        if not switched and deferred and self._solar is not None:
+            self._solar.switch_deferred()
         if switched and phases == 3:
             # The minimum went out before the switch: the sun's next write is a change from it.
             self._written_a = self._amps(min_current_a)
@@ -2092,7 +2097,7 @@ class SolarExecutionCoordinator:
             SOLAR_SURPLUS_LOG_TOKEN,
             self._charger_entry_id,
             phases,
-            "sent" if switched else "not sent",
+            "sent" if switched else ("deferred" if deferred else "not sent"),
         )
 
     def current_writer(self, site: SiteCapacityController) -> str:

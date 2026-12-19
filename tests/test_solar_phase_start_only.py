@@ -16,7 +16,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.spotnav.execution.chargers.phase_switches import ForceSinglePhaseSwitch
-from custom_components.spotnav.execution.phase_switching import CHARGER_SWITCHING_RECHECK_S, SETTLE_S
+from custom_components.spotnav.execution.phase_switching import CHARGER_SWITCHING_RECHECK_S, PAUSE_S, SETTLE_S
 from custom_components.spotnav.site.solar_surplus import UP_DELAY_S
 
 from .test_solar_phase_execution import _charging_three_phases, _switched_down, _world, FORCE, SWITCH
@@ -89,6 +89,8 @@ async def test_three_phases_are_set_back_at_the_next_start_not_while_it_charges(
     hass: HomeAssistant, freezer: Any
 ) -> None:
     w = await _world(hass, freezer)
+    # The charger ignores the sun's stop of the charge it began by itself: it charges throughout.
+    w.obey = False
     hass.states.async_set(FORCE, "on")
     w.controller.reconcile_phases()
     assert w.controller.switched_phases == 1
@@ -116,7 +118,8 @@ async def test_a_charger_that_says_it_is_switching_settles_past_the_settle_time(
     hass.states.async_set(SWITCH, "off")
     w.draw(0.0)
     reported["switching"] = True
-    await w.run(switched_at + SETTLE_S + 30.0)
+    # Past the pause around the switch and the settle after the start again.
+    await w.run(switched_at + PAUSE_S + SETTLE_S + 30.0)
 
     assert w.controller.phase_switch_settling, "the charger still switches"
     assert w.controller.phase_switch_settle_left_s() >= CHARGER_SWITCHING_RECHECK_S
