@@ -81,6 +81,7 @@ from .life import Life
 from .readings import Readings
 from .phases import Phases
 from .split_phase import SplitPhase
+from .inverter_meter import InverterMeter
 from .regulation import Regulation
 from .credits import Credits
 from .apply import Apply
@@ -103,7 +104,7 @@ _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichev
 
 
 class SiteCapacityController(
-    Life, Readings, Phases, SplitPhase, Regulation, Credits, Apply, Lowering, MeasurementLost, Unread, BatteryRules, Resume,
+    Life, Readings, Phases, SplitPhase, InverterMeter, Regulation, Credits, Apply, Lowering, MeasurementLost, Unread, BatteryRules, Resume,
     ActiveControl,
     Stepping, ImportTarget, TargetRelease, TargetStatus, GridSign, Switched, House, Diagnostics,
 ):
@@ -216,6 +217,9 @@ class SiteCapacityController(
         self._split_leg: str | None = None
         self._split_country: str | None = None
         self._split_issue_raised: str | bool | None = None
+        # The inverter's own sensors the fuse is read from as the Repairs issue says them (`inverter_meter.py`; empty:
+        # none raised; `None` until the first judgement).
+        self._inverter_meter_raised: tuple[str, ...] | None = None
         # Each "Automatic" single-phase charger's followed phase (`site/auto_phase.py`), by `_yield_now`.
         self._auto_phases: dict[str, AutoPhaseTracker] = {}
         # Starts on their way, per charger: the amps a start was given, the phases it draws from, and until
@@ -634,6 +638,7 @@ class SiteCapacityController(
         self._recompute_part("noting a charger's unusable reading", self._update_unread)
         self._sync_phase_conflict_issue()
         self._sync_split_phase_issue()
+        self._sync_inverter_meter_issue()
         previous_decisions = self.regulator_decisions
         self.regulator_decisions = self._compute_regulator_decisions()
         self._unread_judged = True

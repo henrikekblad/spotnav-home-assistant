@@ -168,6 +168,8 @@ REASON_OBSERVING = "observing"
 REASON_PHASE_CONFLICT = "single_phase_site_charger_on_several_phases"
 #: A leg reads 120 V: a split-phase supply, not modelled yet (`site_capacity_controller/split_phase.py`).
 REASON_SPLIT_PHASE = "split_phase_not_supported"
+#: The fuse is read from an inverter's own phase sensors, not the grid meter (`site/inverter_meter.py`).
+REASON_INVERTER_METER = "inverter_sensor_as_grid_meter"
 # An "Automatic" single-phase charger that cannot be reckoned on any phase: some phase's headroom is
 # unknown. `calculate_site_capacity` only allocates with every phase known, so it never gives this.
 REASON_UNKNOWN_PHASE = "single_phase_charger_wiring_unknown"
@@ -528,6 +530,9 @@ class SiteCalculationConfig:
     #: A leg reads 120 V (`site_capacity_controller/split_phase.py`): unusable as `phase_conflict` is
     #: (`REASON_SPLIT_PHASE`) while SpotNav does not model split-phase.
     split_phase: bool = False
+    #: The fuse is read from an inverter's own phase sensors (`site/inverter_meter.py`), which never see the house's
+    #: loads: unusable as `phase_conflict` is (`REASON_INVERTER_METER`) until the grid meter is set.
+    inverter_meter: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1324,6 +1329,21 @@ def calculate_site_capacity(
         return _short_circuit(
             "invalid_measurements",
             REASON_SPLIT_PHASE,
+            config,
+            requests,
+            empty_currents,
+            empty_ages,
+            empty_headroom,
+            mode_confidence,
+            report_ages=empty_ages,
+            liveness=empty_liveness,
+        )
+
+    if config.inverter_meter:
+        # As `split_phase`: whatever the inverter's sensors read, they are no measure of the fuse.
+        return _short_circuit(
+            "invalid_measurements",
+            REASON_INVERTER_METER,
             config,
             requests,
             empty_currents,

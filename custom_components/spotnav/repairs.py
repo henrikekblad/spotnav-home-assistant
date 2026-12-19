@@ -38,6 +38,7 @@ from .const import (
     DOMAIN,
     CHARGER_CURRENT_UNREAD_ISSUE,
     HARDWARE_TEST_OUT_OF_SERVICE_ISSUE,
+    INVERTER_METER_SITE_ISSUE,
     PRICE_SOURCE_MISSING_ISSUE,
     SINGLE_PHASE_SITE_CONFLICT_ISSUE,
     SPLIT_PHASE_SITE_ISSUE,
@@ -177,6 +178,10 @@ async def async_sync_resolution_repairs(
         if issue_id.startswith(f"{SPLIT_PHASE_SITE_ISSUE}_"):
             # A site whose legs read 120 V (`site/site_capacity_controller/split_phase.py`): raised and deleted by
             # the site.
+            continue
+        if issue_id.startswith(f"{INVERTER_METER_SITE_ISSUE}_"):
+            # A site whose fuse is read from an inverter's own sensors (`site/site_capacity_controller/
+            # inverter_meter.py`): raised and deleted by the site.
             continue
         if issue_id.startswith(f"{CHARGER_CURRENT_UNREAD_ISSUE}_"):
             # A charger's current that cannot be read (`site/site_capacity_controller/unread.py`): raised and deleted
