@@ -1396,6 +1396,8 @@
   "house.noPlan.no_fees": "Pas de plan de batterie : l'appareil de prix de l'électricité n'a pas de frais renseignés.",
   "house.noPlan.no_house_forecast": "Pas encore de plan de batterie : la consommation de la maison ne peut pas encore être prévue.",
   "house.noPlan.failed": "Pas de plan de batterie : le plan n'a pas pu être établi. Un rapport de débogage (roue dentée → Assistance) dit pourquoi.",
+  "house.noPlan.productionGap": "Pas de plan de batterie : la consommation de la maison ne peut pas être calculée, car la source solaire {names} du tableau de bord Énergie n'a pas de statistiques horaires. Retirez-la dans Paramètres → Tableaux de bord → Énergie, ou corrigez-la pour qu'elle enregistre des statistiques.",
+  "house.productionGap": "La consommation de la maison ne peut pas être calculée : la source solaire {names} du tableau de bord Énergie n'a pas de statistiques horaires. Retirez-la dans Paramètres → Tableaux de bord → Énergie, ou corrigez-la pour qu'elle enregistre des statistiques.",
   "house.days.date": "Jour",
   "house.sources.heading": "Sources",
   "house.sources.weather": "Météo : {name}",

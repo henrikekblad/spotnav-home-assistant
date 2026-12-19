@@ -465,6 +465,32 @@ describe("Now", () => {
     expect(card.querySelector("[data-part='price']")).not.toBeNull();
   });
 
+  it("names a solar source of the Energy dashboard without its hours, and the fix, while it lacks them", () => {
+    const answer = house();
+    const gap = { ...answer, sources: { ...answer.sources, production_missing: ["sensor.cloud_pv"] } };
+    const noPlan = { ...gap, battery: { ...gap.battery!, status: "no_plan", reason: "no_house_forecast", size_learning: null } };
+    // The battery has no plan for it: the plan's line says why, once.
+    let card = render(noPlan, { tab: "now" }, {}, "sv");
+    expect(card.querySelector("[data-line='production-gap']")?.textContent).toBe(
+      "Ingen batteriplan: husets förbrukning går inte att räkna fram, eftersom solkällan sensor.cloud_pv i Energipanelen inte har någon timstatistik. Ta bort den under Inställningar → Kontrollpaneler → Energi, eller rätta den så att den sparar statistik.",
+    );
+    expect(card.querySelector("[data-line='plan']")).toBeNull();
+    // Without a battery: the house's own line.
+    card = render({ ...gap, battery: null }, { tab: "now" });
+    expect(card.querySelector("[data-line='production-gap']")?.textContent).toBe(
+      "The house's use cannot be worked out: the solar source sensor.cloud_pv in the Energy dashboard has no hourly statistics. Remove it under Settings → Dashboards → Energy, or fix it so it records statistics.",
+    );
+    // Fixed: no line, the plan's sentence back.
+    card = render(answer, { tab: "now" });
+    expect(card.querySelector("[data-line='production-gap']")).toBeNull();
+    expect(card.querySelector("[data-line='plan']")).not.toBeNull();
+    // An older backend's answer without the key reads as none.
+    const raw = read("house", "villa_battery_sun.json") as { sources: Record<string, unknown> };
+    delete raw.sources["production_missing"];
+    const decoded = decodeHouse(raw);
+    expect(decoded.ok && decoded.value.sources.production_missing).toEqual([]);
+  });
+
   it("says what the battery does and what its plan does next, and who runs it when SpotNav does not", () => {
     const answer = house();
     const runs = planRuns(answer, NOW);
