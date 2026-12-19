@@ -123,6 +123,15 @@ class Regulation(_Host):
         """Whether active control acts on this charger at all: one whose current it sets, or one it can only pause."""
         return self._is_commandable_charger(charger_controller) or self._is_switch_only_charger(charger_controller)
 
+    def _assigned_current_a(self, charger_entry_id: str, min_current_a: float) -> float | None:
+        """What this charger was last set to, by the site's own record of its last write (`ChargerRequest.
+        assigned_current_a`): `None` with none on record (a first write) or a pause (below its minimum)."""
+        damper = self._dampers.get(charger_entry_id)
+        written = None if damper is None else damper.last_written_a
+        if written is None or written < min_current_a:
+            return None
+        return float(written)
+
     def charger_allowed_a(self, charger_entry_id: str) -> float | None:
         """What this charger may draw per phase if nothing writes it again (A): what load balancing last wrote to it,
         else what SpotNav asked of it or its current limit reads (`resolve_current`); `None` when neither is known.
@@ -341,6 +350,7 @@ class Regulation(_Host):
                 switch_only=switch_only,
                 write_margin_a=0.0 if switch_only else self._write_margin_a(charger_controller),
                 known_idle=self._known_idle(charger_entry_id, charger_controller, measured),
+                assigned_current_a=None if switch_only else self._assigned_current_a(charger_entry_id, min_current_a),
             )
             requests.append(request)
         latest: SiteCapacityResult | None = getattr(self, "result", None)

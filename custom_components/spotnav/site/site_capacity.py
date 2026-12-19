@@ -315,6 +315,11 @@ class ChargerRequest:
     #: no start is on its way (an OCPP charge point sends no meter values while no transaction runs). Such a charger is
     #: left alone in an overload (`regulator.unread_lowering`); any other is taken to draw.
     known_idle: bool = False
+    #: What the charger was last set to (A): the site's own record of its last write, by load balancing or any path
+    #: that told the site (`SiteCapacityController.note_charger_write`); `None` where none is known, a pause, or a
+    #: first write. Where a rate-limited charger's write margin leaves no raise, the charger is held there rather
+    #: than at its draw rounded down (`regulator._decide_phase`).
+    assigned_current_a: float | None = None
 
     def phases_used(self) -> tuple[PhaseName, ...] | None:
         """The phases this request draws from, or `None` if that's unknown (an "Automatic" single-phase
