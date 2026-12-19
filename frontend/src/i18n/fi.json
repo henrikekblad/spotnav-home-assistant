@@ -1989,6 +1989,7 @@
   "battery.tester.error.failed": "Ilmoittautumista ei voitu lähettää. Yritä hetken päästä uudelleen.",
   "battery.need.restoreByHand": "SpotNav ei pystynyt palauttamaan akkua. Aseta nämä käsin tässä järjestyksessä: {list}. Rivi katoaa, kun ne näyttävät niin.",
   "battery.need.selfManaged": "Akkua ohjaa sen oma optimointi. Vaihda akun sovelluksessa omakäyttötilaan, jos SpotNavin halutaan ohjaavan sitä.",
+  "battery.need.selfManagedBy": "Akun asetus estää SpotNavia ohjaamasta sitä: {settings}. Muuta se akun sovelluksessa tai integraatiossa, jos SpotNavin halutaan ohjaavan sitä.",
   "battery.need.inverterPowerZero": "\"Max inverter power\" on Victronin GX:ssä 0, joten akku ei koskaan pura eikä SpotNav voi ajaa purkua. Aseta se GX:n ESS-asetuksissa arvoon -1 (ei rajaa) tai johonkin tehoon, jos akun on katettava talon kulutus.",
   "battery.need.gridSetpointSelling": "Victron GX:n verkon asetusarvo (grid setpoint) on selvästi alle 0, joten akku myy edelleen verkkoon riippumatta siitä, mitä SpotNav suunnittelee. Palauta se ESS-asetuksissa pieneen arvoon (GX:n oletus on 50 W), jos et halua tätä; SpotNav ei muuta sitä.",
   "battery.needs.heading.one": "Yksi asia jäljellä ennen kuin SpotNav voi ohjata akkua",

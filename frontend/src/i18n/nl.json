@@ -1989,6 +1989,7 @@
   "battery.tester.error.failed": "De aanmelding kon niet worden verstuurd. Probeer het over een tijdje opnieuw.",
   "battery.need.restoreByHand": "SpotNav kon de batterij niet teruggeven. Stel deze met de hand in, in deze volgorde: {list}. De regel verdwijnt zodra ze dat tonen.",
   "battery.need.selfManaged": "De batterij draait op zijn eigen optimalisatie. Zet hem in de app van de batterij op eigen verbruik als SpotNav hem moet aansturen.",
+  "battery.need.selfManagedBy": "Een instelling van de batterij houdt SpotNav tegen om haar te sturen: {settings}. Wijzig die in de app of integratie van de batterij als SpotNav haar moet sturen.",
   "battery.need.inverterPowerZero": "\"Max inverter power\" staat op 0 in de Victron GX, dus de batterij ontlaadt nooit en SpotNav kan geen ontlading uitvoeren. Zet hem in de ESS-instellingen van de GX op -1 (geen limiet) of een vermogen als de batterij het huis moet voeden.",
   "battery.need.gridSetpointSelling": "Het netsetpoint (grid setpoint) van de Victron GX staat ver onder 0, dus de batterij blijft aan het net verkopen, wat SpotNav ook plant. Zet het in de ESS-instellingen terug op een kleine waarde (de standaard van de GX is 50 W) als je dat niet wilt; SpotNav wijzigt het niet.",
   "battery.needs.heading.one": "Nog één ding voordat SpotNav de batterij kan aansturen",
