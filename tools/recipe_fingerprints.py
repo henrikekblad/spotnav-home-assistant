@@ -100,6 +100,8 @@ OMITTED_AT_DEFAULT: frozenset[tuple[str, str]] = frozenset({
     ("Role", "mirror"),
     ("BrandControl", "fixed_rate_read"),
     ("Expiry", "fallback_confirm"),
+    ("BrandControl", "charge_power_bound_signed"),
+    ("BrandControl", "stop_leads"),
 })
 
 #: The scenarios left out of the fingerprint, by the start of their name (the last part of a part's key): those

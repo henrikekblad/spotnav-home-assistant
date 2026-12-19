@@ -101,8 +101,12 @@ def test_read_back_kinds_per_brand_keep_the_old_control_facts() -> None:
     # integration's own number.
     assert kinds["foxess"]["work_mode"] == "echo" and kinds["foxess"]["discharge_power"] == "echo"
     assert kinds["foxess"]["charge_current"] == "register"
+    # Alpha ESS's dispatch, power and mode are read from the dispatch registers; the stop SoC, the duration and the
+    # PV preference are the integration's own state (sent in the dispatch block, never read from the device).
+    assert kinds["alphaess"] == {"dispatch": "register", "power": "register", "mode": "register", "soc": "echo",
+                                 "duration": "echo", "pv_enabled": "echo"}
     local = {control.brand for control in CONTROLS if control.local_readback}
-    assert local == {"solax", "goodwe", "tesla", "ferroamp", "ecoflow", "kostal", "foxess"}
+    assert local == {"solax", "goodwe", "tesla", "ferroamp", "ecoflow", "kostal", "foxess", "alphaess"}
 
 
 def test_a_recipe_measurement_of_a_phase_expiry_names_its_phases() -> None:

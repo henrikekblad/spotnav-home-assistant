@@ -209,6 +209,19 @@ ENABLE_KEYS: Final[Mapping[str, tuple[tuple[str, str], ...]]] = {
     ),
     # Local control for Emaldo: the table is written over MQTT; the Optimizer sensor anchors its roles.
     "emaldo_local": (("sensor", "optimizer"),),
+    # `alphaess_modbus` enables its dispatch entities by default; listed so a person's own disable is offered. The
+    # switch and the power are read back from the dispatch registers' sensors (0x0880, 0x0881); Dispatch PV Enabled
+    # is read, never written.
+    "alphaess": (
+        ("number", "dispatch_duration"),
+        ("number", "dispatch_cutoff_soc"),
+        ("number", "dispatch_power"),
+        ("select", "dispatch_mode"),
+        ("switch", "dispatch"),
+        ("switch", "dispatch_pv"),
+        ("sensor", "dispatch_start"),
+        ("sensor", "dispatch_active_power"),
+    ),
 }
 
 #: Where a brand's integration keeps the key in the unique id (`adapters._goodwe`, `_tesla`, `_fronius`, `_package`);

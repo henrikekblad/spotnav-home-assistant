@@ -26,6 +26,7 @@ import pytest
 
 from custom_components.spotnav.battery.commands import (
     ACTION_CURTAIL_EXPORT,
+    ALPHAESS_CONTROL,
     CONTROLS,
     DEYE_CONTROL,
     ECOFLOW_CONTROL,
@@ -58,6 +59,7 @@ from custom_components.spotnav.battery.executor import ExecInputs, ExecState, Ex
 from custom_components.spotnav.battery.ledger import Ledger
 from custom_components.spotnav.battery.monitor import Monitor
 from tests import (
+    test_battery_alphaess as alphaess,
     test_battery_deye_control as deye,
     test_battery_ecoflow as ecoflow,
     test_battery_emaldo_control as emaldo,
@@ -171,6 +173,7 @@ RIGS: tuple[Rig, ...] = (
     Rig("marstek", MARSTEK_CONTROL, lambda: marstek._plant()[1]),
     Rig("sungrow", SUNGROW_CONTROL, lambda: sungrow._plant()[1]),
     Rig("emaldo_local", EMALDO_LOCAL_CONTROL, lambda: emaldo._plant()[1]),
+    Rig("alphaess", ALPHAESS_CONTROL, lambda: alphaess._plant()[1], _fake_look(clocked=True), follows=False),
     Rig("solinteg", SOLINTEG_CONTROL, lambda: solinteg._plant()[1], _solinteg_look, follows=False),
     Rig(
         "solinteg_phased", SOLINTEG_CONTROL, lambda: solinteg._plant(solinteg.PHASED)[1], _solinteg_look,

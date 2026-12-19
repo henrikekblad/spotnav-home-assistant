@@ -347,7 +347,8 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   battery's power is `state_battery_inout` (`Pac_total_W`), discharge-positive, the AC side (the README's table).
 
 * Alpha ESS SMILE, `alphaess_modbus` (senalse/ha-alphaess-modbus `b256f55`, v1.15.0, local Modbus TCP, read 2026-11-23,
-  `plans/research_integrations/alphaess_control_2026-11-23.md`): read only. Unique id `<config entry id>_<key>` on every
+  `plans/research_integrations/alphaess_control_2026-11-23.md`): read here; control through the integration's
+  Generic Dispatch (v1.17.1) in `commands.ALPHAESS_CONTROL`. Unique id `<config entry id>_<key>` on every
   platform, one entry per inverter, the device's manufacturer "AlphaESS". The level is `soc_battery` (%), the size
   `battery_capacity_kwh` (disabled by default: learnt until it is enabled), the counters `total_energy_charge_battery` and
   `total_energy_discharge_battery` (the `_from_grid` one ends otherwise), the firmware the `ems_version` sensor (the EMS
