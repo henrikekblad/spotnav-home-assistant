@@ -498,12 +498,22 @@ class Regulation(_Host):
         """
         charger_controller = controller_for(self.hass, charger_entry_id)
         # Off, and no start of ours on its way: it asks for nothing. A start the charger has not answered yet asks for
-        # what it was given, or the regulator would pause the start it is waiting for.
-        if charger_controller is None or (not charger_controller.charging and not charger_controller.start_pending):
+        # what it was given, or the regulator would pause the start it is waiting for. So does a charger whose current
+        # is set that waits on its own solar regulation (a Peblar on Pure solar): it begins drawing by itself when the
+        # sun comes, so it keeps room for its current, and a pause for asking nothing would undo the hand-over and
+        # spend the charger's pauses. A switch-only one there is the switched path's (`switched.py`).
+        waits_on_own_solar = (
+            charger_controller is not None
+            and getattr(charger_controller, "on_own_solar", False) is True
+            and getattr(charger_controller, "is_switch_only", False) is not True
+        )
+        if charger_controller is None or (
+            not charger_controller.charging and not charger_controller.start_pending and not waits_on_own_solar
+        ):
             return requested_current_a(loaded=False, charging=False, start_pending=False, balancing_a=None)
         return requested_current_a(
             loaded=True,
             charging=charger_controller.charging,
-            start_pending=charger_controller.start_pending,
+            start_pending=charger_controller.start_pending or waits_on_own_solar,
             balancing_a=charger_controller.balancing_current().amps,
         )
