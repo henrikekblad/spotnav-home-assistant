@@ -1619,8 +1619,8 @@ def test_every_profile_that_names_an_own_solar_mode_says_what_waiting_for_surplu
     """Without it a car the charger holds back for want of surplus would be taken for one that stopped drawing."""
     named = [profile for profile in _PROFILES if profile.start_stop and profile.start_stop.own_solar_options]
 
-    # The zappi alone: an SMA EV Charger's Optimised charging has the shape, and is left out until it is tried.
-    assert sorted(profile.platform for profile in named) == ["myenergi"]
+    # The zappi and the Peblar: an SMA EV Charger's Optimised charging has the shape, and is left out until it is tried.
+    assert sorted(profile.platform for profile in named) == ["myenergi", "peblar"]
     for profile in named:
         assert profile.own_solar_waiting_values and profile.status_keys, profile.platform
 
