@@ -202,7 +202,8 @@ changes.
 - **"The charger's own smart charging is on (Pure solar). It works against SpotNav."** The card says this
   for as long as one of the charger's own modes is on, also after setup. Press **Set to Default** in the list
   (administrators), or change it on the charger's device page. Peblar ignores its *Force single phase* switch
-  unless smart charging is *Default*, so solar charging stays on three phases while it is not. A *Turn on*
+  unless smart charging is *Default*, so solar charging stays on three phases while it is not. A Peblar that
+  SpotNav hands the sun to is not told for *Pure solar*: that is the mode SpotNav uses for it. A *Turn on*
   button beside "The charger's own enable switch is off" turns Easee's enable switch on the same way.
 - **A start is sent but the charger does not charge, or something else changes it back.** Only one
   controller may drive a charger. Turn off the charger's own smart charging (Easee: its smart
