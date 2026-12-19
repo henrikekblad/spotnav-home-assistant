@@ -721,6 +721,9 @@ class SiteHost(Protocol):
     def _note_cut_reading(self, charger_entry_id: str, site_read_at: float | None, phases_read_at: Mapping[PhaseName, float | None]) -> None:
         ...
 
+    def _note_ride_through(self, charger_entry_id: str, charger_controller: ChargingController) -> None:
+        ...
+
     def _note_target(self, charger_entry_id: str, action: str, budget: HourBudget, *, cap_a: float | None=..., departure: str | None=..., reason: str | None=...) -> None:
         ...
 
@@ -899,6 +902,9 @@ class SiteHost(Protocol):
         ...
 
     def _resumes_in_window(self, charger_entry_id: str, now: float) -> int:
+        ...
+
+    def _ride_through_fits_a(self, charger_entry_id: str, charger_controller: ChargingController, decision: RegulatorDecision, sole_charger: bool) -> float | None:
         ...
 
     def _run_scheduled_recompute(self) -> None:
