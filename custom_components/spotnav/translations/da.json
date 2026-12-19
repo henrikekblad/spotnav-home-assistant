@@ -320,6 +320,7 @@
       "unit_expected_voltage": "Denne sensor skal angive spænding i V.",
       "unit_expected_reactive_power": "Denne sensor skal angive reaktiv effekt i var eller kvar.",
       "unit_expected_apparent_power": "Denne sensor skal angive tilsyneladende effekt i VA eller kVA.",
+      "inverter_sensor_not_grid_meter": "Det er inverterens egen sensor, ikke elmåleren ved hovedsikringen: husets forbrug og ladere, der forsynes direkte fra nettet, ses aldrig i den, så sikringen ville ikke blive beskyttet. Vælg elmålerens sensor (udfyldt, hvor SpotNav fandt en).",
       "manual_entities_duplicate": "Hver fase skal have sin egen entitet.",
       "fee_value_required": "Indtast dit eget tal, eller vælg forslaget.",
       "fee_no_suggestion": "Prisområdet har intet forslag til den: indtast dit eget tal eller vælg intet.",
@@ -527,6 +528,7 @@
       "unit_expected_voltage": "Denne sensor skal angive spænding i V.",
       "unit_expected_reactive_power": "Denne sensor skal angive reaktiv effekt i var eller kvar.",
       "unit_expected_apparent_power": "Denne sensor skal angive tilsyneladende effekt i VA eller kVA.",
+      "inverter_sensor_not_grid_meter": "Det er inverterens egen sensor, ikke elmåleren ved hovedsikringen: husets forbrug og ladere, der forsynes direkte fra nettet, ses aldrig i den, så sikringen ville ikke blive beskyttet. Vælg elmålerens sensor (udfyldt, hvor SpotNav fandt en).",
       "manual_entities_duplicate": "Hver fase skal have sin egen entitet.",
       "fee_value_required": "Indtast dit eget tal, eller vælg forslaget.",
       "fee_no_suggestion": "Prisområdet har intet forslag til den: indtast dit eget tal eller vælg intet.",
@@ -1007,6 +1009,14 @@
     "split_phase_not_supported_country": {
       "title": "{site}: split-phase og forsyning på 100-127 V understøttes ikke endnu",
       "description": "Home Assistants land er sat til **{country}**, hvor boliger har en forsyning på 100-127 V (120/240 V split-phase i Nordamerika). SpotNav understøtter det ikke endnu og ville regne sikringen og effektgrænserne for **{site}** som for trefaset 230/400 V, hvilket er forkert der. Derfor har SpotNav stoppet belastningsfordelingen på dette anlæg: dets ladere holdes på laveste strøm, og hjemmebatteriet og andre forbrugere får intet fra nettet. Stol ikke på, at SpotNav beskytter hovedsikringen; slå anlægget fra i SpotNav, hvis du har brug for laderne igen. Ligger huset et andet sted, så angiv det rigtige land i Home Assistant (Indstillinger → System → Generelt). Beskeden forsvinder af sig selv, når landet ændres."
+    },
+    "inverter_sensor_as_grid_meter": {
+      "title": "{site} måler hovedsikringen med inverterens egne sensorer",
+      "description": "**{site}** læser sin hovedsikring fra {entities}. De er inverterens egne sensorer, ikke elmåleren ved hovedsikringen: husets forbrug og ladere, der forsynes direkte fra nettet, ses aldrig i dem, så SpotNav kunne overbelaste sikringen. Derfor er SpotNav holdt op med at lastbalancere dette anlæg: dets ladere holdes på laveste strøm, og hjemmebatteriet og andre forbrugere får intet fra nettet. Åbn anlæggets indstillinger i SpotNav-kortet, og vælg elmålerens sensorer i stedet. Beskeden forsvinder af sig selv, når det er gjort."
+    },
+    "inverter_sensor_as_grid_meter_found": {
+      "title": "{site} måler hovedsikringen med inverterens egne sensorer",
+      "description": "**{site}** læser sin hovedsikring fra {entities}. De er inverterens egne sensorer, ikke elmåleren ved hovedsikringen: husets forbrug og ladere, der forsynes direkte fra nettet, ses aldrig i dem, så SpotNav kunne overbelaste sikringen. Derfor er SpotNav holdt op med at lastbalancere dette anlæg: dets ladere holdes på laveste strøm, og hjemmebatteriet og andre forbrugere får intet fra nettet. Åbn anlæggets indstillinger i SpotNav-kortet, og vælg elmålerens sensorer i stedet. SpotNav fandt elmålerens: {grid}. Beskeden forsvinder af sig selv, når det er gjort."
     },
     "charger_current_unread": {
       "title": "Strømmen for {charger} kan ikke læses",

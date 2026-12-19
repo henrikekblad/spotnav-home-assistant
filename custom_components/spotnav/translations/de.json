@@ -320,6 +320,7 @@
       "unit_expected_voltage": "Dieser Sensor muss Spannung in V melden.",
       "unit_expected_reactive_power": "Dieser Sensor muss Blindleistung in var oder kvar melden.",
       "unit_expected_apparent_power": "Dieser Sensor muss Scheinleistung in VA oder kVA melden.",
+      "inverter_sensor_not_grid_meter": "Das ist der eigene Sensor des Wechselrichters, nicht der Netzzähler an der Hauptsicherung: Die Verbraucher im Haus und Ladestationen, die direkt aus dem Netz versorgt werden, erscheinen darin nie, die Sicherung wäre also nicht geschützt. Wähle den Sensor des Netzzählers (ausgefüllt, wo SpotNav einen gefunden hat).",
       "manual_entities_duplicate": "Jede Phase braucht eine eigene Entität.",
       "fee_value_required": "Gib einen eigenen Wert ein oder wähle den Vorschlag.",
       "fee_no_suggestion": "Diese Preiszone hat dafür keinen Vorschlag: gib einen eigenen Wert ein oder wähle nichts.",
@@ -527,6 +528,7 @@
       "unit_expected_voltage": "Dieser Sensor muss Spannung in V melden.",
       "unit_expected_reactive_power": "Dieser Sensor muss Blindleistung in var oder kvar melden.",
       "unit_expected_apparent_power": "Dieser Sensor muss Scheinleistung in VA oder kVA melden.",
+      "inverter_sensor_not_grid_meter": "Das ist der eigene Sensor des Wechselrichters, nicht der Netzzähler an der Hauptsicherung: Die Verbraucher im Haus und Ladestationen, die direkt aus dem Netz versorgt werden, erscheinen darin nie, die Sicherung wäre also nicht geschützt. Wähle den Sensor des Netzzählers (ausgefüllt, wo SpotNav einen gefunden hat).",
       "manual_entities_duplicate": "Jede Phase braucht eine eigene Entität.",
       "fee_value_required": "Gib einen eigenen Wert ein oder wähle den Vorschlag.",
       "fee_no_suggestion": "Diese Preiszone hat dafür keinen Vorschlag: gib einen eigenen Wert ein oder wähle nichts.",
@@ -1007,6 +1009,14 @@
     "split_phase_not_supported_country": {
       "title": "{site}: Split-Phase und 100-127-V-Versorgungen werden noch nicht unterstützt",
       "description": "Das Land von Home Assistant ist auf **{country}** gesetzt, wo Häuser eine 100-127-V-Versorgung haben (in Nordamerika 120/240 V Split-Phase). SpotNav unterstützt das noch nicht und würde die Sicherung und die Leistungsgrenzen von **{site}** wie für 230/400 V Drehstrom rechnen, was dort falsch ist. Deshalb hat SpotNav das Lastmanagement dieser Anlage gestoppt: ihre Ladegeräte werden auf dem niedrigsten Strom gehalten, und der Heimspeicher und andere Verbraucher bekommen nichts aus dem Netz. Verlasse dich nicht darauf, dass SpotNav die Hauptsicherung schützt; schalte die Anlage in SpotNav aus, wenn du die Ladegeräte zurück brauchst. Steht das Haus anderswo, setze das richtige Land in Home Assistant (Einstellungen → System → Allgemein). Diese Meldung verschwindet von selbst, sobald das Land geändert ist."
+    },
+    "inverter_sensor_as_grid_meter": {
+      "title": "{site} misst die Hauptsicherung mit den eigenen Sensoren des Wechselrichters",
+      "description": "**{site}** liest seine Hauptsicherung aus {entities}. Das sind die eigenen Sensoren des Wechselrichters, nicht der Netzzähler an der Hauptsicherung: Die Verbraucher im Haus und Ladestationen, die direkt aus dem Netz versorgt werden, erscheinen darin nie, sodass SpotNav die Sicherung überlasten könnte. Deshalb hat SpotNav das Lastmanagement an diesem Standort angehalten: Seine Ladestationen werden auf ihrem niedrigsten Strom gehalten, und der Heimspeicher und andere Verbraucher bekommen nichts aus dem Netz. Öffne die Einstellungen des Standorts in der SpotNav-Karte und wähle stattdessen die Sensoren des Netzzählers. Diese Meldung verschwindet von selbst, sobald das erledigt ist."
+    },
+    "inverter_sensor_as_grid_meter_found": {
+      "title": "{site} misst die Hauptsicherung mit den eigenen Sensoren des Wechselrichters",
+      "description": "**{site}** liest seine Hauptsicherung aus {entities}. Das sind die eigenen Sensoren des Wechselrichters, nicht der Netzzähler an der Hauptsicherung: Die Verbraucher im Haus und Ladestationen, die direkt aus dem Netz versorgt werden, erscheinen darin nie, sodass SpotNav die Sicherung überlasten könnte. Deshalb hat SpotNav das Lastmanagement an diesem Standort angehalten: Seine Ladestationen werden auf ihrem niedrigsten Strom gehalten, und der Heimspeicher und andere Verbraucher bekommen nichts aus dem Netz. Öffne die Einstellungen des Standorts in der SpotNav-Karte und wähle stattdessen die Sensoren des Netzzählers. SpotNav hat die des Netzzählers gefunden: {grid}. Diese Meldung verschwindet von selbst, sobald das erledigt ist."
     },
     "charger_current_unread": {
       "title": "Der Strom von {charger} kann nicht gelesen werden",
