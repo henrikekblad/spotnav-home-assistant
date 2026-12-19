@@ -33,6 +33,7 @@ START_RESERVATION_S = 120.0
 #: seconds; without the credit the car reads as house load and the regulator pauses its own start. Longer than the
 #: charger has to acknowledge the start (`START_ACK_TIMEOUT_S`, 30 s) and a usual meter-value interval after it;
 #: shorter than the start's reservation (`START_RESERVATION_S`). After it the charger's reading counts alone again.
+#: A charger whose own reports come further apart is credited longer, up to the reservation (`start_credit_life_s`).
 START_CREDIT_S = 90.0
 
 # A switch-only charger's site step (`_learn_switched_currents`) is learned only from an edge seen within this long

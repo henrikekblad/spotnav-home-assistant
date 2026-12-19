@@ -420,7 +420,7 @@ class SiteHost(Protocol):
     def _begin_raise_credit(self, charger_entry_id: str, at: float, amps: float) -> None:
         ...
 
-    def _begin_start_credit(self, charger_entry_id: str, amps: float, baseline: Mapping[PhaseName, float | None], battery: tuple[float | None, dict[PhaseName, float] | None]) -> None:
+    def _begin_start_credit(self, charger_entry_id: str, amps: float, baseline: Mapping[PhaseName, float | None], battery: tuple[float | None, dict[PhaseName, float] | None], *, sent: bool=...) -> None:
         ...
 
     def _build_config(self) -> SiteCalculationConfig:
@@ -933,7 +933,19 @@ class SiteHost(Protocol):
     def _split_phase(self) -> bool:
         ...
 
+    def _start_credit_life_s(self, charger_entry_id: str) -> float:
+        ...
+
     def _start_needs_a(self, charger_entry_id: str) -> float:
+        ...
+
+    def _start_on_its_way(self, charger_entry_id: str, charger_controller: Any) -> bool:
+        ...
+
+    def _start_report_interval_s(self, charger_entry_id: str, charger_controller: Any) -> float:
+        ...
+
+    def _start_unreported(self, charger_entry_id: str, charger_controller: Any) -> bool:
         ...
 
     def _state_or_none(self, entity_id: str | None):
