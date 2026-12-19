@@ -102,7 +102,14 @@ from ..const import DOMAIN
 from ..debug_day import DayStore
 from ..planning.demand_charge import hour_start
 from .demand_tracker import outdoor_reading, SiteDemand
-from .energy_statistics import async_energy_ids, async_energy_prefs, async_statistics, energy_flow_ids, summed
+from .energy_statistics import (
+    async_energy_ids,
+    async_energy_prefs,
+    async_statistics,
+    energy_flow_ids,
+    source_gaps,
+    summed,
+)
 from .forecast_log import (
     ForecastLog,
     KEEP_HOURS_DAYS,
@@ -157,6 +164,12 @@ HOUSE_KINDS: Final = (KIND_HOUSE, KIND_HOUSE_RAW, KIND_HOUSE_DAY_AHEAD, KIND_HOU
 PRODUCTION_OK: Final = "ok"
 PRODUCTION_NONE: Final = "no_solar_statistics"
 PRODUCTION_FAILED: Final = "unreadable"
+#: One of the Energy dashboard's solar statistics has no hours where the others have them: no hour has the production
+#: (the sources are never summed where one is missing: two meters of the same panels would count the sun twice).
+PRODUCTION_SOURCE_GAP: Final = "source_missing_hours"
+#: A solar statistic is named as missing its hours when it lacks this many of the hours read that another one has, the
+#: last of them among them (an outage of an hour or two, or a source still writing its last hour, is not named).
+SOURCE_GAP_MIN_HOURS: Final = 3
 #: Why the expected solar surplus has no house figure (`surplus_house_by_hour`), shown in the diagnostics.
 SURPLUS_OK: Final = "ok"
 SURPLUS_NO_FORECAST: Final = "no_house_forecast"
@@ -417,6 +430,9 @@ class SiteHouseForecast:
         #: The Energy dashboard's solar statistics read for the whole load, and how the last read went.
         self.solar_statistics: tuple[str, ...] = ()
         self.production_status: str | None = None
+        #: The solar statistics that lack the hours the others have (`PRODUCTION_SOURCE_GAP`), with how many of the
+        #: hours read; the card names them. Cleared by the next read that finds none, or when the dashboard drops them.
+        self.production_missing: dict[str, int] = {}
         self.weather_entity_id: str | None = None
         self.weather_status: str = WEATHER_NONE
         #: The outdoor sensor read: the heat settings' one while it reads, else the heat pump's when exactly one is
@@ -846,13 +862,24 @@ class SiteHouseForecast:
             self.solar_statistics = ids
             if not ids:
                 self.production_status = PRODUCTION_NONE
+                self.production_missing = {}
                 return True, None
-            production = summed(await async_statistics(self.hass, ids, first, current, "hour"), ids)
+            rows = await async_statistics(self.hass, ids, first, current, "hour")
+            production = summed(rows, ids)
+            gaps = [gap for gap in source_gaps(rows, ids) if gap.ongoing and gap.missing >= SOURCE_GAP_MIN_HOURS]
         except Exception:  # noqa: BLE001 - the hours wait for the next refresh
             _LOGGER.debug("SpotNav house forecast: the solar statistics could not be read", exc_info=True)
             self.production_status = PRODUCTION_FAILED
             return False, None
-        self.production_status = PRODUCTION_OK
+        missing = {gap.statistic_id: gap.missing for gap in gaps}
+        if missing and set(missing) != set(self.production_missing):
+            _LOGGER.warning(
+                "SpotNav house forecast: the Energy dashboard's solar source %s has no hourly statistics for hours the "
+                "others have, so no hour has the solar production; remove it from the Energy dashboard or fix it",
+                ", ".join(missing),
+            )
+        self.production_missing = missing
+        self.production_status = PRODUCTION_SOURCE_GAP if missing else PRODUCTION_OK
         return True, production
 
     async def _async_has_solar_statistics(self) -> bool:
@@ -864,6 +891,8 @@ class SiteHouseForecast:
             _LOGGER.debug("SpotNav house forecast: the Energy dashboard could not be read", exc_info=True)
             return bool(self.solar_statistics)
         self.solar_statistics = ids
+        # A source taken off the dashboard is no longer named; the next read of the hours says whether one still lacks.
+        self.production_missing = {key: hours for key, hours in self.production_missing.items() if key in ids}
         if not ids:
             self.production_status = PRODUCTION_NONE
         return bool(ids)
@@ -1153,6 +1182,8 @@ class SiteHouseForecast:
             "battery": self._has_battery(),
             "solar_statistics": list(self.solar_statistics),
             "production": self.production_status,
+            # The solar statistics that lack the hours the others have, with how many of the hours read.
+            "production_missing_hours": dict(self.production_missing),
             "forecast": None if self.forecast is None else self.forecast.as_dict(),
             # The battery plan's: the median without the in-day adjustment.
             "median": None if self.median is None else self.median.as_dict(),

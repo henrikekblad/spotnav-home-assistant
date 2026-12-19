@@ -15,6 +15,10 @@ SINGLE_PHASE_SITE_CONFLICT_ISSUE = "single_phase_site_charger_on_several_phases"
 SPLIT_PHASE_SITE_ISSUE = "split_phase_not_supported"
 #: A site whose fuse is measured on an inverter's own sensors, not the grid meter (`site/inverter_meter.py`).
 INVERTER_METER_SITE_ISSUE = "inverter_sensor_as_grid_meter"
+#: A site on 230 V between phases whose meter does not measure one line's current (a two-element meter on a network
+#: without neutral, `site_capacity_controller/unmeasured_phase.py`). The issue's text where a charger shows it is
+#: `<this>_charger` (the same issue id).
+UNMEASURED_PHASE_SITE_ISSUE = "unmeasured_phase"
 #: A charger whose own current reading cannot be used while it charges (one issue per charger, raised and deleted by
 #: its site: `site/site_capacity_controller/unread.py`).
 CHARGER_CURRENT_UNREAD_ISSUE = "charger_current_unread"

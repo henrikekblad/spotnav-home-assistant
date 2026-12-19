@@ -184,6 +184,7 @@ from .heat.runtime import HeatShadow
 from .site.site_capacity_controller.phases import async_delete_phase_conflict_issue
 from .site.site_capacity_controller.inverter_meter import async_delete_inverter_meter_issue
 from .site.site_capacity_controller.split_phase import async_delete_split_phase_issue
+from .site.site_capacity_controller.unmeasured_phase import async_delete_unmeasured_phase_issue
 from .site.site_capacity_controller import (
     async_release_held_charges,
     async_wait_for_shutdown,
@@ -1147,6 +1148,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             async_delete_phase_conflict_issue(hass, entry.entry_id)
             async_delete_split_phase_issue(hass, entry.entry_id)
             async_delete_inverter_meter_issue(hass, entry.entry_id)
+            async_delete_unmeasured_phase_issue(hass, entry.entry_id)
     elif (
         unloaded
         and entry.disabled_by is not None
@@ -1202,6 +1204,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         async_delete_phase_conflict_issue(hass, entry.entry_id)
         async_delete_split_phase_issue(hass, entry.entry_id)
         async_delete_inverter_meter_issue(hass, entry.entry_id)
+        async_delete_unmeasured_phase_issue(hass, entry.entry_id)
         await SiteHistory.async_remove_stored(hass, entry.entry_id)
         await DecisionRecorder.async_remove_stored(hass, entry.entry_id)
         await hass.async_add_executor_job(remove_archive, hass.config.config_dir, entry.entry_id)

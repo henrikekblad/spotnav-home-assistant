@@ -258,12 +258,18 @@ def solar_forecast(configured: Sequence[str], capable: Mapping[str, str], status
     )
 
 
-def production(statistic_ids: Sequence[str], status: str | None) -> Detected:
-    """The Energy dashboard's solar production statistics, which the whole house load is figured with."""
+def production(statistic_ids: Sequence[str], status: str | None, missing: Sequence[str] = ()) -> Detected:
+    """The Energy dashboard's solar production statistics, which the whole house load is figured with. Near-miss
+    reason: `missing_hours` (the statistic lacks the hours the others have, so no hour has the production)."""
     if not statistic_ids:
         return Detected("production", "none", "energy_dashboard_has_no_solar", detail={"status": status})
     return Detected(
-        "production", "found", "energy_dashboard", chosen=tuple(statistic_ids), detail={"status": status}
+        "production",
+        "found",
+        "energy_dashboard",
+        chosen=tuple(statistic_ids),
+        detail={"status": status},
+        near_misses=tuple(NearMiss("missing_hours", statistic_id) for statistic_id in missing),
     )
 
 

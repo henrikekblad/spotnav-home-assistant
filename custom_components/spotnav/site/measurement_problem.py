@@ -25,6 +25,7 @@ from .site_capacity import (
     REASON_INVERTER_METER,
     REASON_PHASE_CONFLICT,
     REASON_SPLIT_PHASE,
+    REASON_UNMEASURED_PHASE,
     PhaseName,
     SiteCapacityResult,
 )
@@ -107,6 +108,7 @@ def measurement_problem(
         REASON_PHASE_CONFLICT,
         REASON_SPLIT_PHASE,
         REASON_INVERTER_METER,
+        REASON_UNMEASURED_PHASE,
     ):
         # A single-phase site whose charger draws on several phases has no phase's sensor to name: its own
         # Repairs issue says what to do (`SiteCapacityController._sync_phase_conflict_issue`).

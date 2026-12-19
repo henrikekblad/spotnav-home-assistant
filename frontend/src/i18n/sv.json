@@ -1397,6 +1397,8 @@
   "house.noPlan.no_fees": "Ingen batteriplan: elpris-enheten saknar avgifter.",
   "house.noPlan.no_house_forecast": "Ingen batteriplan än: husets förbrukning går inte att förutsäga än.",
   "house.noPlan.failed": "Ingen batteriplan: planen gick inte att göra. En felsökningsrapport (kugghjulet → Support) visar varför.",
+  "house.noPlan.productionGap": "Ingen batteriplan: husets förbrukning går inte att räkna fram, eftersom solkällan {names} i Energipanelen inte har någon timstatistik. Ta bort den under Inställningar → Kontrollpaneler → Energi, eller rätta den så att den sparar statistik.",
+  "house.productionGap": "Husets förbrukning går inte att räkna fram: solkällan {names} i Energipanelen har ingen timstatistik. Ta bort den under Inställningar → Kontrollpaneler → Energi, eller rätta den så att den sparar statistik.",
   "house.days.date": "Dag",
   "house.sources.heading": "Källor",
   "house.sources.weather": "Väder: {name}",

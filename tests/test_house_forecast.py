@@ -24,9 +24,11 @@ from custom_components.spotnav.site.forecast_log import (
     KIND_HOUSE_RAW,
     KIND_IMPORT,
 )
+from custom_components.spotnav.site.energy_statistics import SourceGap, source_gaps, summed
 from custom_components.spotnav.site.house_forecast import (
     BASIS_GROSS,
     BASIS_NET,
+    PRODUCTION_SOURCE_GAP,
     SURPLUS_COLLECTING,
     SURPLUS_NO_SOLAR_STATISTICS,
     SURPLUS_OK,
@@ -638,6 +640,76 @@ def solar_statistics(monkeypatch: pytest.MonkeyPatch, kwh: float) -> None:
 
     monkeypatch.setattr(house_forecast_module, "async_energy_ids", ids)
     monkeypatch.setattr(house_forecast_module, "async_statistics", statistics)
+
+
+async def test_a_solar_source_without_hourly_statistics_is_named_and_cleared_when_it_is_taken_off(
+    hass: HomeAssistant, freezer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A debug report, Dec 2026: the Energy dashboard had the same panels twice (a cloud and a local integration), and
+    the cloud one had no hourly statistics. The sources are never summed where one is missing (that would count the
+    sun twice once both have hours), so no hour of the whole load was filed: the house had no forecast and the battery
+    no plan, while the diagnostics said the production was "ok". The source is now named; taken off the dashboard,
+    the hours are filed and the name goes."""
+    weather(hass, 4.0)
+    hass.states.async_set("sensor.battery_power", "0", {"unit_of_measurement": "W"})
+    entry = await pilot_site(hass, freezer, battery_aggregate_power_entity="sensor.battery_power")
+    controller = site_controller_for(hass, entry.entry_id)
+    house = controller.house_forecast
+    seed(controller, kw=0.2)
+    with_ex_battery(controller, 0.9, 12)
+    dashboard = ["sensor.local_pv", "sensor.cloud_pv"]
+
+    async def ids(hass: Any) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        return tuple(dashboard), ()
+
+    async def statistics(hass: Any, wanted: Any, start: datetime, end: datetime, period: str) -> dict[str, Any]:
+        moment, rows = start, []
+        while moment < end:
+            rows.append({"start": moment.timestamp(), "change": 0.5})
+            moment += timedelta(hours=1)
+        return {"sensor.local_pv": rows}
+
+    monkeypatch.setattr(house_forecast_module, "async_energy_ids", ids)
+    monkeypatch.setattr(house_forecast_module, "async_statistics", statistics)
+    await house.async_refresh()
+    assert not house.history.gross
+    assert house.production_status == PRODUCTION_SOURCE_GAP
+    assert set(house.production_missing) == {"sensor.cloud_pv"} and house.production_missing["sensor.cloud_pv"] >= 12
+    block = (await async_get_config_entry_diagnostics(hass, entry))["load_forecast"]
+    assert block["production"] == PRODUCTION_SOURCE_GAP
+    assert set(block["production_missing_hours"]) == {"sensor.cloud_pv"}
+
+    # Taken off the dashboard: the hours are filed with the one source, and nothing is named.
+    dashboard.remove("sensor.cloud_pv")
+    freezer.tick(timedelta(hours=1))
+    await house.async_refresh()
+    assert house.history.gross and house.production_status == "ok" and house.production_missing == {}
+
+
+def test_a_source_is_a_gap_only_where_it_lacks_hours_the_others_have() -> None:
+    """`source_gaps`: how many hours a statistic lacks and whether the last one is among them."""
+    start = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    hours = [start + timedelta(hours=step) for step in range(6)]
+
+    def rows(*steps: int) -> list[dict[str, Any]]:
+        return [{"start": hours[step], "change": 1.0} for step in steps]
+
+    ids = ("sensor.a", "sensor.b")
+    assert source_gaps({"sensor.a": rows(0, 1, 2, 3, 4, 5)}, ids) == (SourceGap("sensor.b", 6, True),)
+    # An outage of two hours that is over: not ongoing.
+    assert source_gaps({"sensor.a": rows(0, 1, 2, 3, 4, 5), "sensor.b": rows(0, 3, 4, 5)}, ids) == (
+        SourceGap("sensor.b", 2, False),
+    )
+    # Each lacking hours the other has: both named.
+    assert source_gaps({"sensor.a": rows(0, 1), "sensor.b": rows(2)}, ids) == (
+        SourceGap("sensor.a", 1, True),
+        SourceGap("sensor.b", 2, False),
+    )
+    assert source_gaps({"sensor.a": rows(0, 1), "sensor.b": rows(0, 1)}, ids) == ()
+    assert source_gaps({"sensor.a": rows(0, 1)}, ("sensor.a",)) == ()
+    assert source_gaps({}, ids) == ()
+    # A source summed where every one has the hour only: the gap's hours have no production.
+    assert summed({"sensor.a": rows(0, 1), "sensor.b": rows(1)}, ids) == {hours[1]: 2.0}
 
 
 # ---------------------------------------------------------------------------------------------- a solar site

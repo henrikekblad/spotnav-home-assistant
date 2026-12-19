@@ -1335,6 +1335,7 @@
       "sensor": "sensor.nibe_bt1_outdoor_temperature",
       "source": "sensor"
     },
+    "production_missing": [],
     "solar_forecasts": [
       "Forecast.Solar"
     ],

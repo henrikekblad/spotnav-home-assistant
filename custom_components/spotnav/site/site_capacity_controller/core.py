@@ -74,7 +74,7 @@ from ..site_capacity import (
 )
 from ..site_membership import find_site_membership_conflicts, SiteMembershipConflict
 from .const import _DIRECTION_HISTORY_LENGTH, DECISION_LOG_LENGTH
-from .state import RaiseCredit, SiteEvaluation, StartCredit, TargetRisk
+from .state import RaiseCredit, SiteEvaluation, StartCredit, TargetRisk, UnmeasuredSign
 from .decide.overload import DrawnAbove
 from .helpers import _home_zone, _log_membership_conflicts, _log_regulator_decisions, _log_transitions, _must_lower
 from .life import Life
@@ -82,6 +82,7 @@ from .readings import Readings
 from .phases import Phases
 from .split_phase import SplitPhase
 from .inverter_meter import InverterMeter
+from .unmeasured_phase import UnmeasuredPhase
 from .regulation import Regulation
 from .credits import Credits
 from .apply import Apply
@@ -104,7 +105,8 @@ _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichev
 
 
 class SiteCapacityController(
-    Life, Readings, Phases, SplitPhase, InverterMeter, Regulation, Credits, Apply, Lowering, MeasurementLost, Unread, BatteryRules, Resume,
+    Life, Readings, Phases, SplitPhase, InverterMeter, UnmeasuredPhase, Regulation, Credits, Apply, Lowering, MeasurementLost,
+    Unread, BatteryRules, Resume,
     ActiveControl,
     Stepping, ImportTarget, TargetRelease, TargetStatus, GridSign, Switched, House, Diagnostics,
 ):
@@ -220,6 +222,15 @@ class SiteCapacityController(
         # The inverter's own sensors the fuse is read from as the Repairs issue says them (`inverter_meter.py`; empty:
         # none raised; `None` until the first judgement).
         self._inverter_meter_raised: tuple[str, ...] | None = None
+        # A line not measured on 230 V between phases (`unmeasured_phase.py`): the sign that holds the site, when
+        # (`_yield_now`) one was last seen, whether the held line read live since; a charger's sign waiting out its
+        # confirmation (which line, since when); and what its issue says as raised by this run (`False`: none).
+        self._unmeasured: UnmeasuredSign | None = None
+        self._unmeasured_seen_at: float | None = None
+        self._unmeasured_live = False
+        self._unmeasured_candidate: str | None = None
+        self._unmeasured_since: float | None = None
+        self._unmeasured_issue_raised: UnmeasuredSign | bool | None = None
         # Each "Automatic" single-phase charger's followed phase (`site/auto_phase.py`), by `_yield_now`.
         self._auto_phases: dict[str, AutoPhaseTracker] = {}
         # Starts on their way, per charger: the amps a start was given, the phases it draws from, and until
@@ -639,6 +650,7 @@ class SiteCapacityController(
         self._sync_phase_conflict_issue()
         self._sync_split_phase_issue()
         self._sync_inverter_meter_issue()
+        self._sync_unmeasured_phase_issue()
         previous_decisions = self.regulator_decisions
         self.regulator_decisions = self._compute_regulator_decisions()
         self._unread_judged = True

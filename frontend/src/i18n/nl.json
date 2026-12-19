@@ -1397,6 +1397,8 @@
   "house.noPlan.no_fees": "Geen batterijplan: bij het stroomprijsapparaat zijn geen kosten ingesteld.",
   "house.noPlan.no_house_forecast": "Nog geen batterijplan: het verbruik van het huis is nog niet te voorspellen.",
   "house.noPlan.failed": "Geen batterijplan: het plan kon niet worden gemaakt. Een debugrapport (tandwiel → Ondersteuning) laat zien waarom.",
+  "house.noPlan.productionGap": "Geen batterijplan: het verbruik van het huis is niet te berekenen, omdat de zonnebron {names} in het energiedashboard geen uurstatistieken heeft. Verwijder hem onder Instellingen → Dashboards → Energie, of herstel hem zodat hij statistieken bijhoudt.",
+  "house.productionGap": "Het verbruik van het huis is niet te berekenen: de zonnebron {names} in het energiedashboard heeft geen uurstatistieken. Verwijder hem onder Instellingen → Dashboards → Energie, of herstel hem zodat hij statistieken bijhoudt.",
   "house.days.date": "Dag",
   "house.sources.heading": "Bronnen",
   "house.sources.weather": "Weer: {name}",

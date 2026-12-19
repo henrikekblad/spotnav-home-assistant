@@ -1397,6 +1397,8 @@
   "house.noPlan.no_fees": "Ei akkusuunnitelmaa: sähkön hinta -laitteelle ei ole asetettu maksuja.",
   "house.noPlan.no_house_forecast": "Ei vielä akkusuunnitelmaa: talon kulutusta ei voi vielä ennustaa.",
   "house.noPlan.failed": "Ei akkusuunnitelmaa: suunnitelmaa ei voitu tehdä. Vianetsintäraportti (ratas → Tuki) kertoo syyn.",
+  "house.noPlan.productionGap": "Ei akkusuunnitelmaa: talon kulutusta ei voi laskea, koska Energia-näkymän aurinkolähteellä {names} ei ole tuntitilastoja. Poista se kohdassa Asetukset → Kojelaudat → Energia tai korjaa se niin, että se tallentaa tilastoja.",
+  "house.productionGap": "Talon kulutusta ei voi laskea: Energia-näkymän aurinkolähteellä {names} ei ole tuntitilastoja. Poista se kohdassa Asetukset → Kojelaudat → Energia tai korjaa se niin, että se tallentaa tilastoja.",
   "house.days.date": "Päivä",
   "house.sources.heading": "Lähteet",
   "house.sources.weather": "Sää: {name}",
