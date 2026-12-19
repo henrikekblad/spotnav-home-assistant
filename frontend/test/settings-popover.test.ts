@@ -139,6 +139,17 @@ describe("the battery's words", () => {
     );
     expect(batteryNeed("sv", "emaldo_firmware_update:0.9.0")).toContain("Local control for Emaldo, till 0.9.0 eller senare");
     expect(batteryNeed("sv", "emaldo_firmware_update:0.9.0")).not.toContain("integration");
+  });
+
+  it("names the battery settings that keep SpotNav out, not always the battery's own optimiser", () => {
+    expect(batteryNeed("en", "self_managed:Modbus control:on")).toBe(
+      "A setting on the battery keeps SpotNav from controlling it: Modbus control (on). Change it in the battery's app or its integration if SpotNav is to control it.",
+    );
+    expect(batteryNeed("sv", "self_managed:operating mode:backup, remote control:on")).toContain(
+      "operating mode (backup), remote control (on)",
+    );
+    expect(batteryNeed("en", "self_managed")).toBe(batteryNeed("en", "self_managed:"));
+    expect(batteryNeed("en", "self_managed")).toContain("own optimiser");
     expect(batteryNeed("en", "hardware_test_first")).toContain("until it has passed once on this battery");
     expect(batteryNeed("en", "hardware_test_again")).toContain("Run the hardware test again");
     expect(batteryNeed("sv", "hardware_test_again")).toContain("Kör hårdvarutestet igen");

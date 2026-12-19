@@ -655,8 +655,19 @@ export function batteryNeed(language: Language, need: string): string {
       }).join(", ");
       return translate(language, "battery.need.restoreByHand", { list });
     }
-    case "self_managed":
-      return translate(language, "battery.need.selfManaged");
+    case "self_managed": {
+      // `self_managed:<setting>:<value>, <setting>:<value>`: the settings on the battery that keep SpotNav out, named
+      // so the person changes that one (a Modbus control left on) and not a mode that is already right.
+      const settings = need.slice(kind.length + 1).split(", ").map((item) => {
+        const at = item.indexOf(":");
+        return at > 0 ? { label: item.slice(0, at), value: item.slice(at + 1) } : null;
+      }).filter((item): item is { label: string; value: string } => item !== null);
+      if (settings.length === 0) {
+        return translate(language, "battery.need.selfManaged");
+      }
+      const list = settings.map((item) => `${item.label} (${item.value})`).join(", ");
+      return translate(language, "battery.need.selfManagedBy", { settings: list });
+    }
     case "inverter_power_zero":
       return translate(language, "battery.need.inverterPowerZero");
     case "grid_setpoint_selling":

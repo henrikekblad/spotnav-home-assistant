@@ -1989,6 +1989,7 @@
   "battery.tester.error.failed": "Tilmeldingen kunne ikke sendes. Prøv igen om lidt.",
   "battery.need.restoreByHand": "SpotNav kunne ikke give batteriet tilbage. Indstil disse i hånden, i denne rækkefølge: {list}. Linjen forsvinder, når de viser det.",
   "battery.need.selfManaged": "Batteriet styres af sin egen optimering. Skift til egetforbrug i batteriets app, hvis SpotNav skal styre det.",
+  "battery.need.selfManagedBy": "En indstilling på batteriet forhindrer SpotNav i at styre det: {settings}. Skift den i batteriets app eller integration, hvis SpotNav skal styre det.",
   "battery.need.inverterPowerZero": "\"Max inverter power\" er 0 i Victrons GX, så batteriet aflader aldrig, og SpotNav kan ikke køre en afladning. Sæt den til -1 (ingen grænse) eller en effekt i GX'ens ESS-indstillinger, hvis batteriet skal dække huset.",
   "battery.need.gridSetpointSelling": "Victron GX'ens net-setpunkt (grid setpoint) ligger langt under 0, så batteriet bliver ved med at sælge til nettet, uanset hvad SpotNav planlægger. Sæt det tilbage til en lille værdi (GX'ens standard er 50 W) i ESS-indstillingerne, hvis du ikke vil det; SpotNav ændrer det ikke.",
   "battery.needs.heading.one": "Én ting mangler, før SpotNav kan styre batteriet",
