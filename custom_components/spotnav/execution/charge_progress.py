@@ -117,6 +117,9 @@ POWER_GRACE_PERIOD_S = 300.0
 
 #: How long an accepted Start may go unacknowledged before it stops counting as pending.
 START_ACK_TIMEOUT_S = 30.0
+#: How long an accepted Start stays pending while the charger reads its start handshake
+#: (`ChargerAdapter.in_start_handshake`), past `START_ACK_TIMEOUT_S`: a DC charger's checks take 30 to 60 s.
+START_HANDSHAKE_TIMEOUT_S = 180.0
 
 #: Timer instructions one snapshot may produce; the rule decides, the observer owns the timer.
 INSTRUCTION_CLEAR = "clear"
