@@ -641,7 +641,7 @@ class Start(ChargerHost):
                         # current once more for a stop a start has already answered.
                         self._overload_stopped = False
                         self._save_memory_soon()
-                    if leaves_stop and self.adapter.path.offers_own_solar:
+                    if leaves_stop and self.adapter.path.learns_rest:
                         # A charger that may learn to rest, or unlearn it: watched for whether it leaves its stop for
                         # a command. The mode asked for may show already (the select's own echo, set while the command
                         # ran).

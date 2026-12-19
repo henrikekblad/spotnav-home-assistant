@@ -731,7 +731,9 @@ false
 ],
 "adapter._last_current": null,
 "adapter._now": "<fn>",
-"adapter._own_solar_waiting_values": [],
+"adapter._own_solar_waiting_values": [
+"suspended"
+],
 "adapter._phase_switch": "<fn>",
 "adapter._power_amps": null,
 "adapter._profile_min_start_a": 0.0,

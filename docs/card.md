@@ -70,7 +70,8 @@ red when something must be fixed before charging can be planned. The banner coun
 review and opens the full list with the integration's own wording.
 
 One of those items is the charger's own mode working against SpotNav, for as long as it does: *The charger's own
-smart charging is on (Pure solar). It works against SpotNav.* (Peblar's smart charging other than *Default*,
+smart charging is on (Smart solar). It works against SpotNav.* (Peblar's smart charging other than *Default*, or
+than *Pure solar* where the sun is handed to the charger,
 Easee's smart charging, go-e's charging mode and PV surplus, and the like). The setting's name and values are
 Home Assistant's own, in your language, as the charger's integration words them. The banner then names it even
 when the status line says it too, and *Get started* waits until it is gone. An administrator gets a button beside
@@ -226,7 +227,7 @@ serious each is. Examples:
 | Charging to the minimum level (30 %) | The car is below its [minimum charge level](target-soc.md#minimum-charge-level), so SpotNav charges at once at the set current; the strategy takes over at the floor. |
 | Solar · charging 9 A from surplus | The solar strategy's state: waiting for sun, surplus found and starting soon, surplus fading, charging, or no usable reading. |
 | Solar · 1 phase · 2.9 kW | A solar charge the sun has switched to one phase (see *Phase switching for solar* below), with the power it charges at on that phase. |
-| Solar · the charger follows the surplus itself | The sun is handed to the charger's own solar regulation (a myenergi zappi's Eco+, see *Solar charging by the charger itself* below): the charger charges or waits by itself, so no current is shown. |
+| Solar · the charger follows the surplus itself | The sun is handed to the charger's own solar regulation (a myenergi zappi's Eco+ or a Peblar's Pure solar, see *Solar charging by the charger itself* below): the charger charges or waits by itself, so no current is shown. |
 | Solar · the charger does not take its solar mode. It may first need a PIN or a charge card at the charger. | The charger was put on its own solar mode more than once and still reads another (a zappi that wants a PIN or a charge card before each session stays on Stopped). SpotNav asks again, less and less often; entering the PIN or holding the card at the charger ends it. |
 | The charger stays in its solar mode, so its own charging session stays open. It may still charge on surplus sun. | Under your Stop, on a charger that has learnt to rest in its own solar mode in place of a stop (a zappi that needs a PIN or a charge card for each session). A boost of the charger's own that ran at your Stop was ended, and the first one that begins while your Stop holds is ended too; a boost you start at the charger after that stays. Choose Stopped at the charger to end a charge on the sun too. |
 | Solar · surplus available (4.2 kW) / Solar · no car plugged in | Solar with no car plugged in: the surplus is enough to start a charge (plug the car in now), or it is not. |
@@ -491,6 +492,10 @@ the charger follows the surplus itself*. Turn off the zappi's own boost timers: 
 and the card then warns that the charger's own boost is on. On a site with an import target the zappi's settings
 also say when its Minimum Green Level is below 100 %, where a charge on the sun takes part of its power from the
 grid. The rules are under [Solar](strategies.md#solar).
+
+A Peblar with a power meter configured is handed the sun the same way: SpotNav selects its *Smart charging* Pure
+solar for the sun and Default for a planned period, and Pure solar is then not named as the charger's own mode.
+Its *Phase switching for solar* row does nothing while the sun is handed to it: the phases are the Peblar's own then.
 
 **Charge periods**, below the charger's setup rows for administrators, is **Automatic** (the default) or
 **1 period** to **8 periods**. Automatic splits the charge only where the saving is worth another start, and

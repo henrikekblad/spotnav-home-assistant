@@ -166,6 +166,40 @@ def is_charger_device(profile: PlatformProfile, entries: list[er.RegistryEntry])
     )
 
 
+def _detect_own_solar_phase(found: DetectedCharger, matcher: EntityMatcher) -> None:
+    """The charger's own phase setting beside its own solar regulation, a select or a switch, stored with the path."""
+    rule = matcher.profile.start_stop
+    if rule is None or found.control_path is None or not rule.own_solar_phase_keys:
+        return
+    phase_setting = matcher.first_connector("select", rule.own_solar_phase_keys) or matcher.first_connector(
+        "switch", rule.own_solar_phase_keys
+    )
+    if phase_setting is not None:
+        found.control_path["own_solar_phase_entity"] = phase_setting.entity_id
+
+
+def _detect_own_solar_select(hass: HomeAssistant, found: DetectedCharger, matcher: EntityMatcher) -> None:
+    """A switch path's own solar regulation, on the charger's own mode select beside the switch (a Peblar's smart
+    charging), where its profile names one and the select offers both the solar option and the one that charges as
+    commanded: stored with the path, the sun is handed to it (`ChargingController.own_solar_regulation`)."""
+    rule = matcher.profile.start_stop
+    if rule is None or found.control_path is None or not rule.own_solar_select_keys:
+        return
+    entry = matcher.first_connector("select", rule.own_solar_select_keys)
+    if entry is None or entry.disabled_by is not None:
+        return
+    state = hass.states.get(entry.entity_id)
+    options = [str(o) for o in (state.attributes.get("options") or [])] if state is not None else []
+    own_solar = option_for(options, rule.own_solar_options)
+    off = option_for(options, rule.own_solar_off_options)
+    if own_solar is None or off is None:
+        return
+    found.control_path["own_solar_select"] = entry.entity_id
+    found.control_path["own_solar_option"] = own_solar
+    found.control_path["own_solar_off_option"] = off
+    _detect_own_solar_phase(found, matcher)
+
+
 def _detect_start_stop(
     hass: HomeAssistant, found: DetectedCharger, matcher: EntityMatcher, device: dr.DeviceEntry
 ) -> None:
@@ -182,6 +216,7 @@ def _detect_start_stop(
         found.control_path = {"kind": rule.kind, "entity_id": entry.entity_id, "inverted": rule.inverted}
         if entry.disabled_by is not None:
             found.disabled_useful.append(entry.entity_id)
+        _detect_own_solar_select(hass, found, matcher)
         return
     if rule.kind in (PATH_SELECT, PATH_SELECT_RESTORE, PATH_SELECT_APPROVE):
         entry = matcher.first_connector("select", rule.keys)
@@ -208,9 +243,7 @@ def _detect_start_stop(
             # The charger's own solar regulation, where its profile names one and the select offers it: stored with
             # the path, the sun is handed to it (`ChargingController.own_solar_regulation`).
             found.control_path["own_solar_option"] = own_solar
-            phase_setting = matcher.first_connector("select", rule.own_solar_phase_keys)
-            if phase_setting is not None:
-                found.control_path["own_solar_phase_entity"] = phase_setting.entity_id
+            _detect_own_solar_phase(found, matcher)
         return
     if rule.kind in (PATH_BUTTONS, PATH_BUTTONS_TOGGLE):
         start_entry = matcher.first_connector("button", rule.start_keys)
@@ -533,7 +566,10 @@ def detect_charger(hass: HomeAssistant, device_id: str) -> DetectedCharger | Non
     _detect_energy(hass, found, matcher)
     _detect_status(hass, found, matcher)
     _detect_measured_current(hass, found, matcher)
-    found.conflicts = own_mode_conflicts(hass, matcher.entries, profile)
+    # The charger's own solar mode found with its control is SpotNav's to hand the sun to, no conflict at the add.
+    found.conflicts = own_mode_conflicts(
+        hass, matcher.entries, profile, own_solar=bool((found.control_path or {}).get("own_solar_option"))
+    )
     if external_controller_entries(hass):
         # evcc or openWB is installed: it may own this charger. Say so, but still suggest.
         found.external_installed = True

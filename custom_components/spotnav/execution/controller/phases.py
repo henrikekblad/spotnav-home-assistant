@@ -80,7 +80,10 @@ class Phases(ChargerHost):
     def phase_switch_allowed(self) -> bool:
         """Whether the sun may switch this charger's phases now: its option is on, its integration can switch it, it
         is wired for three phases, the planned vehicle's onboard charger is not a one-phase one, and switching was not
-        given up in this plug-in."""
+        given up in this plug-in. Never while the sun is handed to the charger's own solar regulation, which sets its
+        phases itself (a Peblar's Pure solar: its force single phase switch is the person's then)."""
+        if self.own_solar_regulation:
+            return False
         if not decide.may_switch(
             option=self.phase_switching_option,
             given_up=self._phases.given_up,
