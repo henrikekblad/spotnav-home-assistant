@@ -121,3 +121,27 @@ def test_the_setting_is_kept_only_where_the_fuse_alone_allows_it() -> None:
     15 A, the fuse alone allows 14.8 A, so 14 A; with no setting on record (a first write), the draw as before."""
     assert _proposal((19.7, 19.7, 19.7), (14.5, 14.5, 14.5), 15.0) == 14.0
     assert _proposal((15.06, 15.44, 15.16), (14.49, 14.51, 14.52), None) == 14.0
+
+
+def _raw_reduce(site_a: float, limit_a: float):
+    """The yield stepper's verdict on a raw proposal an ampere under the charger's 15 A, battery idle, at 22:49:22."""
+    from custom_components.spotnav.execution.yield_stepping import YieldConfig, YieldObservation, YieldStepper
+
+    stepper = YieldStepper(YieldConfig(ceiling_a=20.0, unverified_ceiling_a=20.0, min_current_a=6.0))
+    observation = YieldObservation(
+        now=1000.0,
+        site_current_a={phase: site_a for phase in PHASES},
+        delivered_current_a={phase: 14.5 for phase in PHASES},
+        phases=PHASES,
+        limit_a={phase: limit_a for phase in PHASES},
+    )
+    return stepper.observe(14.0, 16.0, 15.0, observation)
+
+
+def test_a_raw_reduction_is_urgent_only_near_the_limit() -> None:
+    """A reduction the regulator proposes with room left is regulation, paced by the damper's deadband and dwell as
+    with yield stepping off; within the protection band of the limit, or over it, it is written at once."""
+    far = _raw_reduce(15.06, 20.0)
+    assert (far.action, far.reason, far.urgent) == ("passthrough", "passthrough_raw_reduce", False)
+    near = _raw_reduce(19.2, 20.0)
+    assert (near.action, near.reason, near.urgent) == ("passthrough", "passthrough_raw_reduce", True)
