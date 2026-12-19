@@ -127,6 +127,21 @@ async def _started_to_the_poll(hass: HomeAssistant, freezer, halo: _Halo, site: 
     return since
 
 
+async def test_a_real_overload_while_the_charger_lags_still_lowers_at_once(
+    hass: HomeAssistant, monkeypatch, freezer
+) -> None:
+    site = _Site()
+    halo = await _polled(hass, monkeypatch, freezer, "cloudover", site)
+    await _started_to_the_poll(hass, freezer, halo, site)
+    assert halo.controller.start_credit_snapshot(), "the start's credit stands past its acknowledgement time"
+    halo.configure.clear()
+    # A load of 3.3 A more on L1: over the fuse with the car's 16 A credited (20 - (22.5 - 16) = 13.5 A left).
+    site.amps = (22.5, 18.99, 19.21)
+    await _step(halo, freezer, 2.0, site)
+    assert halo.written() == ["1.13,2.10"], "lowered at once, no dwell, as with any credited start"
+    assert halo.turn_off == []
+
+
 async def test_the_credit_ends_once_the_charger_reports_no_charge_past_its_lag(
     hass: HomeAssistant, monkeypatch, freezer
 ) -> None:

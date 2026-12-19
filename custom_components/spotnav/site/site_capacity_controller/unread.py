@@ -105,7 +105,7 @@ class Unread(_Host):
                 ages = [value.age_s if value.report_age_s is None else min(value.age_s, value.report_age_s) for value in values]  # type: ignore[type-var]
                 last_draw = (max(value.value for value in values), now - max(ages))  # type: ignore[type-var,operator]
         return known_idle(
-            start_pending=bool(charger_controller.start_pending),
+            start_pending=self._start_on_its_way(charger_entry_id, charger_controller),
             last_draw=last_draw,
             charge_since=self._charge_since.get(charger_entry_id),
             drawing_from_a=SWITCHED_DRAWING_FROM_A,
