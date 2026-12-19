@@ -978,6 +978,7 @@
   "entity.vehicle.automatic": "Automatisk genkendelse",
   "entity.vehicle.several": "Køretøjet har flere batterisensorer. Automatisk genkendelse kan ikke vælge mellem dem, så opladningsniveauet læses ikke, før du vælger en.",
   "entity.error.field.unknownVehicle": "Køretøjet findes ikke længere.",
+  "entity.error.field.inverterSensor": "Det er inverterens egen sensor, ikke elmåleren ved hovedsikringen: husets forbrug ses aldrig i den. Vælg elmålerens sensor.",
   "issue.targetSocUnknown": "Ladetilstandsmålet kan ikke planlægges: bilens ladetilstand eller batterikapacitet er ukendt. Åbn Plan for at vælge en sensor eller angive kapaciteten.",
   "settings.plan.mode.legend": "Oplad efter",
   "settings.plan.mode.energy": "Energi · kWh",

@@ -978,6 +978,7 @@
   "entity.vehicle.automatic": "Automaattinen tunnistus",
   "entity.vehicle.several": "Ajoneuvolla on useita akkuantureita. Automaattinen tunnistus ei voi valita niiden välillä, joten varaustasoa ei lueta ennen kuin valitset yhden.",
   "entity.error.field.unknownVehicle": "Ajoneuvoa ei enää ole.",
+  "entity.error.field.inverterSensor": "Tämä on invertterin oma anturi, ei pääsulakkeen sähkömittari: talon kuormat eivät näy siinä koskaan. Valitse sähkömittarin anturi.",
   "issue.targetSocUnknown": "Lataustason tavoitetta ei voi suunnitella: ajoneuvon lataustaso tai akun kapasiteetti ei ole tiedossa. Avaa Suunnitelma valitaksesi anturin tai antaaksesi kapasiteetin.",
   "settings.plan.mode.legend": "Lataa perusteella",
   "settings.plan.mode.energy": "Energia · kWh",

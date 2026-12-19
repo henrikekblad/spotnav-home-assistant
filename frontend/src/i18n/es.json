@@ -978,6 +978,7 @@
   "entity.vehicle.automatic": "Detección automática",
   "entity.vehicle.several": "Este vehículo tiene varios sensores de batería. La detección automática no puede elegir entre ellos, así que su nivel de carga no se lee hasta que elijas uno.",
   "entity.error.field.unknownVehicle": "Ese vehículo ya no está disponible.",
+  "entity.error.field.inverterSensor": "Ese es el sensor propio del inversor, no el medidor de red en el fusible principal: los consumos de la casa nunca aparecen en él. Elige el sensor del medidor de red.",
   "issue.targetSocUnknown": "No se puede planificar el nivel de carga objetivo: se desconoce el nivel de carga o la capacidad de batería del vehículo. Abre Plan para elegir un sensor o introducir la capacidad.",
   "settings.plan.mode.legend": "Cargar por",
   "settings.plan.mode.energy": "Energía · kWh",
