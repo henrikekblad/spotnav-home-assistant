@@ -585,7 +585,10 @@ class ChargerDay:
         self._note("commands", record)
 
     def note_phase_switch(self, what: str, *, phases: int | None = None, read_back: int | None = None) -> None:
-        """A phase switch `sent`, `not_sent`, `confirmed`, `given_up` or `reconciled` (`ChargingController`)."""
+        """A phase switch `sent`, `not_sent`, `deferred`, `confirmed`, `given_up` or `reconciled`, and the steps of the
+        pause around one: `pause_stopped`, `pause_stop_failed`, `pause_stop_not_seen`, `pause_ended`, `pause_resumed`,
+        `pause_resume_refused`, `pause_start_taken_over`, `pause_cancelled`, `pause_met_balancing_stop`, `pause_left_to_balancing`,
+        `pause_restored` (`ChargingController`)."""
         self._note(
             "phase_switch",
             _plain({"at": self._now().isoformat(), "what": what, "phases": phases, "read_back": read_back}),

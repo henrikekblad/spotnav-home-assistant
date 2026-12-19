@@ -165,6 +165,8 @@ class Lifecycle(ChargerHost):
             core_events.Restart(legacy_person_stop=self._legacy_person_stopped and self._automatic_gate is not None),
             session,
         )
+        # A pause around a phase switch the restart broke into: the charge is started again at its end.
+        self._restore_phase_pause()
         # Readers are told the owner the restart read back with everything else at the first `_notify`.
         self._owner_told = self._core_owner
         self._session_saved = stored
@@ -233,6 +235,8 @@ class Lifecycle(ChargerHost):
         self._cancel_setting_retry()
         self._cancel_person_hold_retry()
         self._cancel_phase_confirm()
+        # A pause around a phase switch stays stored: the restart takes it up (`_restore_phase_pause`).
+        self._cancel_phase_pause()
         # A top-off's deadline stays stored: the next start resumes it or ends it.
         self._cancel_top_off_timers()
         # State-change subscriptions are local callbacks too: nothing may be decided or called

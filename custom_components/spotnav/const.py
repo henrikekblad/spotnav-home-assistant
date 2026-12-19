@@ -221,6 +221,9 @@ REGULATOR_DEADBAND_A = 2.0
 # Seconds a change must be continuously justified before it is written; longer than the 30 s
 # recompute interval, so a value surviving one recompute is never written. Fixed: no longer a setting.
 REGULATOR_DWELL_S = 60.0
+# Remaining uncredited margin (A) at or below which a reduction is protection (`site/regulator_damping.py`), written at
+# once; one amp is the smallest step the regulator can express.
+PROTECTION_BAND_A = 1.0
 
 DEFAULT_MAX_AGE_S = 120.0
 

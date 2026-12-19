@@ -29,7 +29,7 @@ from typing import Literal
 
 from homeassistant.util import dt as dt_util
 
-from ..const import REGULATOR_DEADBAND_A, REGULATOR_DWELL_S
+from ..const import PROTECTION_BAND_A, REGULATOR_DEADBAND_A, REGULATOR_DWELL_S
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,9 +50,6 @@ DampingReason = Literal[
     "measurement_lost",
 ]
 
-# Remaining uncredited margin (A) at or below which a reduction is protection;
-# one amp is the smallest step the regulator can express.
-PROTECTION_BAND_A = 1.0
 
 
 def band_for_measurement(

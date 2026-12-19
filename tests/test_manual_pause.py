@@ -607,6 +607,40 @@ async def test_a_safety_stop_of_a_persons_start_is_resumed_by_load_balancing(
     await world.shutdown()
 
 
+async def test_a_safety_stop_of_a_charge_begun_by_itself_under_a_persons_start_is_not_the_car_ending_it(
+    hass: HomeAssistant, timers: FakeScheduler, freezer: Any
+) -> None:
+    """The person's Start, answered only after its acknowledgement ran out (the charger read off in between, then began
+    by itself): the charge is the charger's own to the core, yet a person's Start stands. SpotNav's own safety stop of
+    it is held back for load balancing as the person's charge, and never read as the car ending it."""
+    from datetime import timedelta
+
+    from custom_components.spotnav.core.ownership import SAFETY_RESUME_GAP_S
+
+    world = await pause_world(hass, timers)
+    await world.executor.async_manual_start(10)
+    freezer.tick(timedelta(seconds=60))
+    await world.switch("off")
+    await world.switch("on")
+    await hass.async_block_till_done()
+    assert world.controller.charging
+    assert world.controller._runner.session.owner == "charger_self"  # noqa: SLF001
+
+    await world.controller._regulated_stop("safety_stop", cause="rate_limited")  # noqa: SLF001
+    for _ in range(3):
+        freezer.tick(timedelta(seconds=30))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+    assert world.controller.paused_by_balancing, "the person's charge waits for room"
+    assert _manual(world) == (PAUSE_MANUAL, MANUAL_START, MANUAL_SCOPE_PLUG_IN), "the car did not end it"
+    freezer.tick(timedelta(seconds=SAFETY_RESUME_GAP_S + 1))
+    assert await world.controller.async_battery_probe_start(8)
+    assert world.controller.charging
+    assert world.controller._runner.session.owner == "person"  # noqa: SLF001
+    await world.shutdown()
+
+
 async def test_a_start_whose_pause_cannot_be_stored_still_charges_and_says_so(
     hass: HomeAssistant, timers: FakeScheduler
 ) -> None:

@@ -1187,6 +1187,36 @@ def test_a_balancing_stop_remembers_the_charge_it_holds_back(owner, code, was_on
         assert session.safety_stopped_at == (T0 if safety else None)
 
 
+@pytest.mark.parametrize("code", ["safety_stop", "pause"])
+def test_a_balancing_stop_of_a_self_started_charge_under_a_persons_start_holds_it_as_theirs(code) -> None:
+    """A charge the charger was seen to begin by itself while a person's Start stood (their Start answered after
+    its acknowledgement ran out, a DC charger's handshake) is theirs: a safety stop of it holds it back as the person's,
+    and the regulator's resume gives it back to them, never "the car ended the charge"."""
+    session, _ = run(
+        ChargeSession(owner="charger_self", manual=START),
+        ev.BalancingPause(code=code, was_on=True),
+        ok("stop", "balancing"),
+    )
+    assert session.balancing_paused and session.paused_origin == "person"
+    assert session.held_for_safety is (code != "pause")
+    assert session.manual == START
+    later = T0 + timedelta(seconds=SAFETY_RESUME_GAP_S)
+    session, commands = run(session, ev.BalancingResume(charging=False), now=later)
+    assert kinds(commands) == ["start"]
+    session, _ = run(session, ok("start", "balancing_resume"), now=later)
+    assert session.owner == "person" and not session.balancing_paused
+
+
+def test_a_safety_stop_of_a_self_started_charge_under_a_persons_stop_holds_nothing() -> None:
+    """Under a person's Stop a charge the charger began by itself is not theirs: nothing is held back to resume."""
+    session, _ = run(
+        ChargeSession(owner="charger_self", manual=STOP),
+        ev.BalancingPause(code="safety_stop", was_on=True),
+        ok("stop", "balancing"),
+    )
+    assert not session.balancing_paused
+
+
 @pytest.mark.parametrize(
     ("session", "resumes"),
     [

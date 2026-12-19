@@ -307,6 +307,11 @@ class StartStopPath(ABC):
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
 
+    def pauses_left(self) -> int | None:
+        """How many more stops the charger allows now before its relay-protection budget runs out (Peblar: three in
+        ten minutes), `None` where it has no such budget."""
+        return None
+
     @property
     def delegates_solar(self) -> bool:
         """Whether the sun is handed to the charger's own solar regulation (`own_solar_regulation`, read through the
@@ -321,6 +326,18 @@ class StartStopPath(ABC):
 
     async def async_own_solar(self) -> bool:
         """Select the charger's own solar regulation; `False` when it has none or it was not executed."""
+        return False
+
+    @property
+    def learns_rest(self) -> bool:
+        """Whether a start out of the stop is watched for the charger refusing it (`learn_rest`): only where the stop
+        and the own solar mode are options of one control (a zappi's charge mode), so that a stop can be a rest."""
+        return False
+
+    async def async_leave_own_solar(self) -> bool:
+        """At a hand-back: put the charger's own mode select back from its own solar mode where SpotNav selected that
+        mode and it still reads it (a Peblar left on Pure solar goes back to Default); `False` where nothing was
+        written."""
         return False
 
     @property
@@ -620,6 +637,11 @@ class PhaseSwitch(ABC):
     #: the charger may keep the session on its phases; NRGkick and Wattpilot: a switch under load may fault the car or
     #: leave the charge paused). A charge on such a charger follows the rules without switching.
     start_only: bool = False
+    #: The charger interrupts the charge by itself when it switches, and waits before it charges again (go-e: "not
+    #: charging because of phase switch", then its minimum pause): a switch while it charges is sent as it is. Every
+    #: other charger that switches while it charges has the charge stopped first, and started again a pause after the
+    #: switch (`phase_switching.PAUSE_S`): some cars fault, or stay paused, on phases changed under their current.
+    pauses_itself: bool = False
 
     def __init__(
         self,

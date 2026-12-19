@@ -454,7 +454,8 @@ def site_details_prefilled(schema: vol.Schema) -> dict[str, Any]:
         for marker in schema.schema
         if isinstance(marker.description, dict) and marker.description.get("suggested_value")
     }
-    return dict(schema(suggested))
+    validated: Any = schema(suggested)
+    return dict(validated)
 
 
 def site_details_unit_errors(

@@ -26,6 +26,7 @@ from ..charge_progress import (
     connector_current,
     connector_status,
     START_ACK_TIMEOUT_S,
+    START_HANDSHAKE_TIMEOUT_S,
 )
 
 if TYPE_CHECKING:
@@ -144,12 +145,21 @@ class Readings(ChargerHost):
 
         Bounded: after `START_ACK_TIMEOUT_S` it is `False` again, since an unanswered command differs from
         a started charge the car is not taking. A pure read: the start is forgotten as answered where the charger's
-        state is observed (`_observe_start_answered`), so a start once seen answered stays answered.
+        state is observed (`_observe_start_answered`), so a start once seen answered stays answered. While the charger
+        reads its start handshake (`in_start_handshake`) and nothing was sent since the start, it stays pending up to
+        `START_HANDSHAKE_TIMEOUT_S`: the charge it begins then is that start's, never one begun by itself.
         """
         sent_at = self._start_sent_at
         if sent_at is None or self._start_answered():
             return False
-        return (dt_util.utcnow() - sent_at).total_seconds() < START_ACK_TIMEOUT_S
+        elapsed = (dt_util.utcnow() - sent_at).total_seconds()
+        if elapsed < START_ACK_TIMEOUT_S:
+            return True
+        return (
+            elapsed < START_HANDSHAKE_TIMEOUT_S
+            and self._last_switch_command == ("on", sent_at)
+            and self.adapter.in_start_handshake()
+        )
 
     def _start_answered(self) -> bool:
         """Whether the charger answers a start: it charges, it says its own scheduler holds the charge, or, on its

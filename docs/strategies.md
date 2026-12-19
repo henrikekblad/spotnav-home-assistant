@@ -439,6 +439,28 @@ cannot, and for a direct site without the total it says the meter's total grid p
   - A zappi added before this stores no Eco+ option, and one added before its plug status was read has no status
     sensor: remove it from SpotNav and add it again.
   - A home battery added to the site later ends it: the sun is SpotNav's again, and the zappi is switched whole.
+- **Solar charging by a Peblar's Pure solar** (no setting for it either): a Peblar with a power meter configured
+  offers the solar modes on its *Smart charging* setting, and Pure solar charges on the surplus alone. SpotNav then
+  hands the sun to the Peblar, on a site with no home battery, as it does to a zappi above:
+  - Under Solar, and under Hybrid outside a planned period, SpotNav selects Pure solar and turns the charge on as
+    soon as a car may charge on the sun, whatever the surplus. The Peblar then starts, follows and pauses by itself,
+    and SpotNav sends nothing more. Its own pauses for want of sun are not the three pauses in ten minutes that
+    SpotNav keeps to. The status says *Solar · the charger follows the surplus itself*.
+  - A planned period, the car's minimum charge level and your own Start select Default, and at the period's end the
+    Peblar goes back to Pure solar with no stop in between. A stop turns the charge off and leaves the mode as it is.
+  - Pure solar is not named as the charger's own mode working against SpotNav then, whoever chose it. Smart solar,
+    Fast solar and Scheduled still are: Smart and Fast solar take part of the charge from the grid. Under Solar
+    SpotNav selects Pure solar again in their place.
+  - SpotNav's own phase switching is not used while the sun is handed to the Peblar: the phases are the Peblar's
+    own then. A Hybrid plan counts on the sun from three phases' minimum (4.1 kW), since *Force single phase* takes
+    effect only while smart charging is Default.
+  - The Peblar does not say when the car is full in Pure solar: it reads Suspended, as when it waits for sun. A
+    full car therefore reads as one waiting for sun, and the charge stays on until the car's target or the
+    unplug ends it.
+  - Removing or disabling the charger in SpotNav selects Default again where SpotNav had selected Pure solar.
+  - A Peblar added before this stores no Pure solar option: remove it from SpotNav and add it again. A home battery
+    added to the site later ends it, as for a zappi. Charging on the surplus in Pure solar is untested on real
+    hardware.
 - **Phase switching for solar** (a charger setting, *Off* by default): a three-phase charge cannot go
   below three times the minimum current (about 4.1 kW at 6 A), so with less sun it either draws the rest
   from the grid until the stop or does not run at all. Set to *Automatic*, SpotNav lets such a charge go on
@@ -471,10 +493,16 @@ cannot, and for a direct site without the total it says the meter's total grid p
     carried three phases with 10 % to spare for ten minutes.
   - At most three switches per plug-in, at least 15 minutes apart. After that the charge stays on the phase it
     is on (on three phases it stops by the usual rule).
-  - The charger pauses the charge itself for a switch. For 90 seconds after one, a charge that shows nothing
-    is not taken for the car ending it or a start that failed, and nothing is learnt from the phases it draws
-    on. While the charger itself reports that it is switching (Lektrico, go-e, Wattpilot), that counts the same.
-    A switch the charger does not confirm within 30 seconds is given up for the plug-in and only logged.
+  - A switch is never made under the car's current, since some cars fault or stay paused when their phases change
+    under them. SpotNav stops the charge, switches once the charger reads it stopped, and starts it again one
+    minute after the switch. go-e pauses the charge for a switch itself and is switched as it charges. A Peblar
+    spends one of its three pauses in ten minutes on it; with none left, the switch waits (at least 15 minutes).
+    Load balancing still lowers or stops the charge during the pause, and then gives it back itself; your
+    **Stop** or **Start** ends the pause. A restart during the pause starts the charge again.
+  - For 90 seconds after a switch (or after the start that ends the pause), a charge that shows nothing is not
+    taken for the car ending it or a start that failed, and nothing is learnt from the phases it draws on. While
+    the charger itself reports that it is switching (Lektrico, go-e, Wattpilot), that counts the same. A switch
+    the charger does not confirm within 30 seconds is given up for the plug-in and only logged.
   - **Easee** applies a phase change only at a pause, and the setting reaches every charger on its circuit. So an
     Easee charger is offered the setting only while it is the one Easee charger on its circuit, and its phases are
     set only right before a solar start, while it is not charging. A charge that runs is never switched: it

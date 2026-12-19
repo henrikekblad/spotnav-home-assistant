@@ -1,6 +1,7 @@
 """Phase switching carried out (`execution/phase_switching.py`, `execution/solar_execution.py`): a Peblar whose core
 integration offers the force-single-phase switch, on a three-phase charger in a solar site, with the charger's
-`phase_switching` option on.
+`phase_switching` option on. A switch of the running charge is made with the charge stopped around it (the pause:
+`tests/test_solar_phase_pause.py`); the charger obeys its charge switch.
 
 Every tick is an explicit site recompute at a hand-set instant (`tests.test_solar_execution`); the wall clock (which
 the settle and the confirmation run on) is moved with it. The charger's read-back is the switch's state, which the
@@ -26,7 +27,7 @@ from custom_components.spotnav.const import (
     DOMAIN,
 )
 from custom_components.spotnav.execution.chargers.base import ASSIGN_ASSIGNED
-from custom_components.spotnav.execution.phase_switching import CONFIRM_S, SETTLE_S
+from custom_components.spotnav.execution.phase_switching import CONFIRM_S, PAUSE_S, PAUSE_STOP_WAIT_S, SETTLE_S
 from custom_components.spotnav.site.solar_surplus import MIN_BETWEEN_S, UP_DELAY_S
 
 from .world import PHASES, controller_of, solar_setup, tick_site
@@ -62,11 +63,16 @@ class _World:
         # Every switch service call, in order.
         self.service_calls: list[tuple[str, str]] = []
 
+        # The charger obeys its charge switch, as a Peblar does: a stop reads off, a start on.
+        self.obey = True
+
         @callback
         def _called(event: Event) -> None:
             if event.data.get("domain") == "switch":
                 entity_id = (event.data.get("service_data") or {}).get("entity_id")
                 self.service_calls.append((event.data["service"], entity_id))
+                if self.obey and entity_id == SWITCH:
+                    hass.states.async_set(SWITCH, "on" if event.data["service"] == "turn_on" else "off")
 
         hass.bus.async_listen(EVENT_CALL_SERVICE, _called)
 
@@ -74,12 +80,15 @@ class _World:
         return 1 if self.hass.states.get(FORCE).state == "on" else 3
 
     def draw(self, amps: float, sun_w: float | None = None) -> None:
-        """The car draws `amps` on the phases the charger is set to (L1 alone on one phase); the grid carries the
-        rest of the sun, per phase."""
+        """The car draws `amps` on the phases the charger is set to (L1 alone on one phase), nothing while the charge
+        switch is off; the grid carries the rest of the sun, per phase."""
         self.amps = amps
         if sun_w is not None:
             self.sun_w = sun_w
         one = self.phases_now() == 1
+        switch = self.hass.states.get(SWITCH)
+        if switch is not None and switch.state == "off":
+            amps = 0.0
         for phase in PHASES:
             on_phase = amps if (not one or phase == "L1") else 0.0
             # Written afresh on every tick (`force_update`): the meters report, and their readings are never stale.
@@ -189,12 +198,27 @@ async def _switched_down(hass: HomeAssistant, freezer: Any) -> _World:
     start = w.t
     await w.run(start + 290.0)
     assert w.force_calls() == []
-    while not w.force_calls() and w.t < start + 330.0:
+    while "phase_down" not in w.reasons() and w.t < start + 330.0:
         await w.at(w.t + 10.0)
-    # Switched on the tick the stop delay ran out, instead of a stop.
-    assert w.force_calls() == ["1"]
+    # Decided on the tick the stop delay ran out, instead of a stop: the charge is stopped for the switch first.
     assert w.reasons()[-1] == "phase_down"
+    assert w.charge_stops() == 1
+    assert w.controller.phase_pause_running
+    # Sent once the charger reads the charge off.
+    deadline = w.t + PAUSE_STOP_WAIT_S
+    while not w.force_calls() and w.t < deadline:
+        await w.at(w.t + 1.0)
+    assert w.force_calls() == ["1"]
     return w
+
+
+#: After a switch made with the charge stopped around it, it settles until this long after the switch: the pause, then
+#: the settle from the start again.
+SETTLED_S = PAUSE_S + SETTLE_S
+
+
+def charge_starts(w: _World) -> int:
+    return sum(1 for c in w.turn_on if c.data.get("entity_id") == SWITCH)
 
 
 async def test_three_kw_of_sun_switches_a_three_phase_charge_to_one_phase_instead_of_stopping(
@@ -203,18 +227,21 @@ async def test_three_kw_of_sun_switches_a_three_phase_charge_to_one_phase_instea
     w = await _switched_down(hass, freezer)
     switched_at = w.t
     assert w.controller.phase_switch_settling
-    # The charger interrupts the charge for the switch, then takes it.
-    w.draw(0.0)
+    starts = charge_starts(w)
+    # The charger takes the switch while the charge is stopped; it is started again a pause after it.
     await w.run(switched_at + 20.0)
     await w.charger_takes(1)
-    await w.run(switched_at + 60.0)
+    await w.run(switched_at + PAUSE_S - 10.0)
     assert w.controller.switched_phases == 1
-    w.draw(6.0)
+    assert charge_starts(w) == starts, "stopped for the pause"
+    await w.run(switched_at + PAUSE_S + 10.0)
+    assert charge_starts(w) == starts + 1
+    assert not w.controller.phase_pause_running
     await w.run(switched_at + 200.0)
-    # Charging on one phase at what 3 kW carries there, never stopped.
+    # Charging on one phase at what 3 kW carries there, stopped only for the switch.
     assert w.controller.requested_current_a == 13
     assert w.coordinator.state.state == "on"
-    assert w.charge_stops() == 0
+    assert w.charge_stops() == 1
     assert "stop_after_delay" not in w.reasons()
     assert w.force_calls() == ["1"]
     # The site reckons it as a single-phase "Automatic" charger.
@@ -278,20 +305,20 @@ async def test_rising_sun_switches_back_to_three_phases_after_the_up_delay_minim
     while len(w.force_calls()) < 2 and w.t < max(rose_at + UP_DELAY_S, switched_at + MIN_BETWEEN_S) + 20.0:
         await w.at(w.t + 10.0)
     assert w.force_calls() == ["1", "3"]
-    assert w.reasons()[-1] == "phase_up"
-    # The minimum current went out before the switch, and the charge is asked no more than that.
+    assert "phase_up" in w.reasons()
+    # The minimum current went out before the switch (and before the stop for it).
     assert order.index("current 6") < order.index("phases 3")
-    assert w.controller.requested_current_a == 6
+    assert w.charge_stops() == 2, "stopped for each switch"
     # Until the read-back shows it, the charge is reckoned on three phases: never more than three phases carry.
     await w.at(w.t + 10.0)
     assert w.controller.switched_phases is None
     assert w.controller.requested_current_a <= 8
     await w.charger_takes(3)
     w.draw(6.0)
-    await w.run(w.t + 60.0)
+    await w.run(w.t + SETTLED_S)
     assert w.controller.phase_switching_facts()["given_up"] is False
     assert w.controller.requested_current_a == 8  # 6 kW over three phases
-    assert w.charge_stops() == 0
+    assert w.charge_stops() == 2
 
 
 async def test_a_dip_to_one_kw_stops_without_a_switch(hass: HomeAssistant, freezer: Any) -> None:
@@ -372,13 +399,13 @@ async def test_the_settle_after_a_switch_is_not_the_car_ending_the_charge(hass: 
     assert w.coordinator.state.state in ("on", "disarming")
     assert "charger_stopped" not in w.reasons() and "car_stopped" not in w.reasons()
     await w.charger_takes(1)
-    hass.states.async_set(SWITCH, "on")
     w.draw(13.0)
-    await w.run(switched_at + 150.0)
+    await w.run(switched_at + SETTLED_S + 10.0)
     assert not w.controller.phase_switch_settling
+    assert hass.states.get(SWITCH).state == "on", "started again after the pause"
     assert w.coordinator.state.state == "on", w.verdicts[-20:]
     assert "charger_stopped" not in w.reasons() and "car_stopped" not in w.reasons(), w.verdicts
-    assert w.charge_stops() == 0
+    assert w.charge_stops() == 1, "the stop for the switch alone"
 
 
 async def test_a_switch_the_read_back_never_confirms_is_given_up_for_the_plug_in(
@@ -405,7 +432,7 @@ async def test_a_switch_the_read_back_never_confirms_is_given_up_for_the_plug_in
 async def test_a_restart_while_forced_reads_the_switch_back(hass: HomeAssistant, freezer: Any) -> None:
     w = await _switched_down(hass, freezer)
     await w.charger_takes(1)
-    await w.run(w.t + 20.0)
+    await w.run(w.t + SETTLED_S + 10.0)
     assert w.controller.switched_phases == 1
     await hass.config_entries.async_reload(w.charger.entry_id)
     await hass.async_block_till_done()
@@ -435,7 +462,7 @@ async def test_a_charger_that_forgets_one_phase_at_a_reboot_is_reckoned_on_three
     await w.at(w.t + 10.0)
     assert w.controller.phase_switch_settling and w.controller.switched_phases == 1
     # Once the settle is over, the read-back wins on the next tick.
-    await w.run(switched_at + SETTLE_S + 20.0)
+    await w.run(switched_at + SETTLED_S + 20.0)
     assert not w.controller.phase_switch_settling
     assert w.controller.switched_phases is None
     assert w.site.reckoned_phases(CHARGER) == (3, None)
@@ -445,7 +472,7 @@ async def test_a_charger_that_forgets_one_phase_at_a_reboot_is_reckoned_on_three
 async def test_a_restart_where_the_read_back_says_three_is_not_forced(hass: HomeAssistant, freezer: Any) -> None:
     w = await _switched_down(hass, freezer)
     await w.charger_takes(1)
-    await w.run(w.t + 20.0)
+    await w.run(w.t + SETTLED_S + 10.0)
     hass.states.async_set(FORCE, "off")
     await hass.config_entries.async_reload(w.charger.entry_id)
     await hass.async_block_till_done()
@@ -509,7 +536,7 @@ async def test_a_forced_one_phase_charge_teaches_nothing_about_the_car(hass: Hom
     w = await _switched_down(hass, freezer)
     await w.charger_takes(1)
     w.draw(13.0)
-    await w.run(w.t + 100.0)
+    await w.run(w.t + SETTLED_S + 10.0)
     assert w.controller.switched_phases == 1 and not w.controller.phase_switch_settling
     controller = w.controller
     # The three-phase stretch before the switch ends; then a whole charge on the forced phase.
@@ -525,11 +552,13 @@ async def test_a_forced_one_phase_charge_teaches_nothing_about_the_car(hass: Hom
     assert _counts(hass, f"charger:{CHARGER}")[KEY_ONE_PHASE] == 0
 
 
+@pytest.mark.parametrize("settle", ["switch", "pause"])
 async def test_load_balancing_must_lower_during_the_settle_still_lowers(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, settle: str
 ) -> None:
-    """A site with active control and a charger whose phase switch settles: an import overload's lowering is written
-    as ever, while a raise on that charger waits for the settle to end."""
+    """A site with active control and a charger whose phase switch settles (a switch sent, or the charge stopped
+    around one): an import overload's lowering is written as ever, while a raise on that charger waits for the settle
+    to end."""
     from custom_components.spotnav.execution.controller import REGULATED_WROTE, RegulatedWrite
     from custom_components.spotnav.site.regulator_damping import RegulatorDamper
 
@@ -550,8 +579,11 @@ async def test_load_balancing_must_lower_during_the_settle_still_lowers(
         return RegulatedWrite(REGULATED_WROTE, "ok", True)
 
     monkeypatch.setattr(charger_controller, "async_apply_regulated_current", write)
-    # A switch was just sent: it settles.
-    charger_controller._phases.sent(1, dt_util.utcnow(), counted=True)  # noqa: SLF001
+    # A switch was just sent, or the charge was just stopped for one: it settles.
+    if settle == "switch":
+        charger_controller._phases.sent(1, dt_util.utcnow(), counted=True)  # noqa: SLF001
+    else:
+        charger_controller._phases.begin_pause(1, dt_util.utcnow())  # noqa: SLF001
     assert charger_controller.phase_switch_settling
 
     async def apply(proposed: float, reason: str, previous: float = 16.0) -> None:
@@ -569,6 +601,7 @@ async def test_load_balancing_must_lower_during_the_settle_still_lowers(
     assert writes == [], "nothing else is decided on the settling charger"
     # Once settled, the same raise is written.
     charger_controller._phases.sent_at = dt_util.utcnow() - timedelta(seconds=SETTLE_S + 1)  # noqa: SLF001
+    charger_controller._phases.end_pause(dt_util.utcnow(), resumed=False)  # noqa: SLF001
     await apply(12.0, "no_change_requested", previous=8.0)
     assert writes and writes[0][0] > 8
 

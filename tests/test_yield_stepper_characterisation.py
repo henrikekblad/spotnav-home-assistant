@@ -268,20 +268,21 @@ def _chunk_digests() -> tuple[list[str], set[str]]:
     return digests, reached
 
 
-# Recorded from `observe` before it was split into phases.
+# Recorded from `observe` before it was split into phases; recorded again when `passthrough_raw_reduce` became urgent
+# only near the limit (the verdicts' actions, currents and reasons are those recorded before the split).
 EXPECTED = [
-    "73e05dccad7ff90d",
-    "1c40e20c8fde86b6",
-    "7f146de0f4024cd4",
-    "9b96e33ef5597d5b",
-    "1165f172fde9b8e4",
-    "1d07272b97f7f484",
-    "157569518f6abd53",
-    "c88ccfa561530dc3",
-    "bd7bd44e2ab53afd",
-    "f20d6c7d1db55527",
-    "e049394bb70dd40a",
-    "ab9bea0bdf9c56a9",
+    "9a50dd22b383aaca",
+    "b16e9af3ff65bc67",
+    "2119bccb1866a42f",
+    "f2be7defb090a32a",
+    "3cd9f372d2b016b7",
+    "9ca53d7faa1bf0eb",
+    "74d02cb7b38918fe",
+    "efccf90cfc0f36d9",
+    "1867989b7e6b211e",
+    "348849e3c2487adc",
+    "15c15e1e262a181d",
+    "07b794423f0b096b",
 ]
 
 
@@ -290,16 +291,16 @@ def test_observe_matches_recorded_behaviour() -> None:
     assert digests == EXPECTED
 
 
-# Recorded from `observe` before it was split into phases, like `EXPECTED`.
+# Recorded like `EXPECTED`.
 EXPECTED_EXACT = [
-    "0c64c70a47c6f0e0",
-    "9a3f2525e282ee26",
-    "9df1bf7f96b8ec92",
-    "a41fcad9c486c449",
-    "ecf05c5760ed85d6",
-    "ee88176a25522a57",
-    "9edc25e5aaeb73ce",
-    "deb5fdc7182a78ab",
+    "bd314391a135d793",
+    "e9d5fced080d27c4",
+    "51e23e8ac331da47",
+    "6ae09b810c30ec32",
+    "47fee86ce8c1abd8",
+    "b587c8f943c29a06",
+    "003fd8cb54b1d683",
+    "512ab58d4924b176",
 ]
 
 

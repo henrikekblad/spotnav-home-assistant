@@ -712,7 +712,9 @@ class SpotNavChargingConfigFlow(
                 for entry in er.async_entries_for_device(registry, detected.device_id)
                 if entry.platform == profile.platform
             ]
-            detected.conflicts = own_mode_conflicts(self.hass, entries, profile)
+            detected.conflicts = own_mode_conflicts(
+                self.hass, entries, profile, own_solar=bool((detected.control_path or {}).get("own_solar_option"))
+            )
             if not detected.conflicts or user_input.get("continue_anyway"):
                 return await self.async_step_detected_entities()
             errors["base"] = "own_mode_active"
