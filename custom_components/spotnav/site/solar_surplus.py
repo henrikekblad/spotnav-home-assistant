@@ -681,6 +681,12 @@ class SolarController:
         self._own_start_at = None
         self._own_tries = 0
 
+    def switch_deferred(self) -> None:
+        """The switch the last verdict asked for waits (the charger has no pause left in its budget): it is not one
+        of the plug-in's switches, but the next is still no sooner than `MIN_BETWEEN_S` after it, so a charger whose
+        budget is spent is not asked again at every tick."""
+        self._phase_switches = max(0, self._phase_switches - 1)
+
     def seed_phase_switches(self, now: float, switches: int, since_last_s: float | None) -> None:
         """Restore the plug-in's phase-switch budget the caller kept (a restart, a rebuilt controller): the switches
         made, and how long ago the last one was (`None`: none)."""

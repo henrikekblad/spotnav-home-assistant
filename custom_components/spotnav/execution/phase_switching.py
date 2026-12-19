@@ -12,6 +12,12 @@ what follows here, per plug-in:
   itself), and nothing that would read that as the car ending the charge, a start that did not take, a phase
   measurement or a new phase decision acts on it (`settling`). A charger that then waits out a minimum pause of its
   own and says so (go-e) settles on for as long, up to `PAUSE_AFTER_SWITCH_S` after the switch (`pause_is_switch`).
+* The pause around a switch (`pause_step`): a charger that switches live, under the car's current, and does not
+  interrupt the charge for it by itself (`PhaseSwitch.pauses_itself`) has the charge stopped first, the switch sent
+  once it reads not charging (or `PAUSE_STOP_WAIT_S` passed), and the charge started again `PAUSE_S` after the switch.
+  Some cars do not take a switch under load (they fault, or stay paused); none minds a short stop and a new start.
+  The whole of it counts as the switch's settle, and as one switch of the budget. A restart in the middle of it
+  starts the charge again (`restored_pause`), never leaves it stopped.
 * The confirmation: the read-back must show the new phases within `CONFIRM_S`. If it does not, switching is given
   up for this plug-in (`given_up`): the charge goes on, by the rules without switching, on whatever phases the
   read-back shows (unknown: three).
@@ -40,6 +46,19 @@ CHARGER_SWITCHING_RECHECK_S: Final = 10.0
 #: "not charging because of minimum pause duration", its `mcpd`, 120 s on some units against a default of 0)
 #: is the switch's and settles too: the settle plus the longest pause reported, with a margin.
 PAUSE_AFTER_SWITCH_S: Final = 300.0
+
+#: A charge stopped for a switch (`pause_step` `stopping`) is waited for to read not charging this long (seconds) at
+#: most: Peblar's and Lektrico's integrations poll every 10 s or so, so this is three of their reports. Still charging
+#: after it, the switch is not sent and the charge goes on as it is.
+PAUSE_STOP_WAIT_S: Final = 30.0
+#: How often (seconds) the charge stopped for a switch is looked at while it is waited for.
+PAUSE_POLL_S: Final = 3.0
+#: After the switch the charge stays stopped this long (seconds) before it is started again: the car's onboard charger
+#: sees a whole charge end and a new one begin on the new phases, rather than its phases changing under it. A minute
+#: is long enough for an onboard charger to power down and wake again (a go-e's own minimum pause, `mcpd`, is set
+#: from 0 to 120 s), and short against the sun's decisions: the stop delay and the up delay run for minutes, and
+#: switches are `MIN_BETWEEN_S` (15 min) apart, so the pause never meets the next one.
+PAUSE_S: Final = 60.0
 
 #: The key the charger's record keeps this under (only while there is something to keep).
 STORE_KEY: Final = "phase_switching"
@@ -70,10 +89,78 @@ class PhaseSwitchState:
     #: The phases a switch on its way asked for, and by when the read-back must show them (in memory).
     confirming: Literal[1, 3] | None = None
     confirm_by: datetime | None = None
+    #: The pause around a switch (module docstring): `stopping` from the charge's stop until the switch goes out,
+    #: `pausing` from the switch until the charge is started again; `None` when none runs. Stored, so a restart
+    #: starts the charge again.
+    pause_step: Literal["stopping", "pausing"] | None = None
+    #: The phases the pause switches to.
+    pause_phases: Literal[1, 3] | None = None
+    #: The end of the step: the stop's wait (`PAUSE_STOP_WAIT_S`), or the start again (`PAUSE_S`).
+    pause_until: datetime | None = None
+    #: Load balancing stopped the charge too while the pause ran: its regulator gives it back, not the pause's end.
+    pause_to_balancing: bool = False
 
     def settling(self, now: datetime) -> bool:
-        """Whether a switch sent less than `SETTLE_S` ago settles."""
-        return self.sent_at is not None and now < self.sent_at + timedelta(seconds=SETTLE_S)
+        """Whether a switch sent less than `SETTLE_S` ago settles, or a pause around a switch runs (bounded: until
+        `SETTLE_S` past its step's end, should nothing end it)."""
+        if self.sent_at is not None and now < self.sent_at + timedelta(seconds=SETTLE_S):
+            return True
+        return self._pause_settles(now)
+
+    def _pause_settles(self, now: datetime) -> bool:
+        return (
+            self.pause_step is not None
+            and self.pause_until is not None
+            and now < self.pause_until + timedelta(seconds=SETTLE_S)
+        )
+
+    @property
+    def pause_running(self) -> bool:
+        """Whether a pause around a switch runs."""
+        return self.pause_step is not None
+
+    def begin_pause(self, phases: Literal[1, 3], now: datetime) -> None:
+        """The charge was stopped for a switch to `phases`: the stop is waited for, and it is one switch of the
+        budget (counted now, the switch itself is not counted again). Up to three, it is reckoned on three at once."""
+        self.pause_step = "stopping"
+        self.pause_phases = phases
+        if phases == 3:
+            # Three from now, as at a switch sent: the start again must never find the charge reckoned on one phase.
+            self.switched_phases = None
+        self.pause_until = now + timedelta(seconds=PAUSE_STOP_WAIT_S)
+        self.pause_to_balancing = False
+        self.switches += 1
+        self.last_switch_at = now
+
+    def pause_after_switch(self, now: datetime) -> None:
+        """The switch went out (or was not sent): the charge is started again in `PAUSE_S`."""
+        self.pause_step = "pausing"
+        self.pause_until = now + timedelta(seconds=PAUSE_S)
+
+    def end_pause(self, now: datetime, *, resumed: bool) -> None:
+        """The pause is over: `resumed` when the charge is started again now, which settles from now as a switch
+        does (the car takes a moment to draw again)."""
+        self.pause_step = None
+        self.pause_phases = None
+        self.pause_until = None
+        self.pause_to_balancing = False
+        if resumed:
+            self.sent_at = now
+
+    def restored_pause(self, now: datetime) -> float | None:
+        """After a restart in the middle of a pause: the charge is started again at the pause's end, at the latest
+        `PAUSE_S` from now (a stored end further ahead is a clock that stepped). A stop still waited for may not have
+        had its switch sent: it is not sent now, the sun decides again. Returns the seconds to wait, `None` when no
+        pause ran."""
+        if self.pause_step is None:
+            return None
+        until = self.pause_until
+        latest = now + timedelta(seconds=PAUSE_S)
+        if self.pause_step == "stopping" or until is None or until > latest:
+            until = now if self.pause_step == "stopping" else latest
+        self.pause_step = "pausing"
+        self.pause_until = max(until, now)
+        return (self.pause_until - now).total_seconds()
 
     def pause_is_switch(self, now: datetime) -> bool:
         """Whether a pause the charger itself reports (`PhaseSwitch.pausing`) belongs to a switch of ours: one sent
@@ -81,10 +168,14 @@ class PhaseSwitchState:
         return self.sent_at is not None and now < self.sent_at + timedelta(seconds=PAUSE_AFTER_SWITCH_S)
 
     def settle_left_s(self, now: datetime) -> float:
-        """How long (seconds) the settle still runs, 0 when it does not."""
-        if self.sent_at is None:
-            return 0.0
-        return max(0.0, (self.sent_at + timedelta(seconds=SETTLE_S) - now).total_seconds())
+        """How long (seconds) the settle still runs, 0 when it does not. While a pause runs, until its step's end:
+        it is looked at again then."""
+        left = 0.0
+        if self.sent_at is not None:
+            left = max(0.0, (self.sent_at + timedelta(seconds=SETTLE_S) - now).total_seconds())
+        if self._pause_settles(now) and self.pause_until is not None:
+            left = max(left, (self.pause_until - now).total_seconds(), 1.0)
+        return left
 
     def sent(self, phases: Literal[1, 3], now: datetime, *, counted: bool) -> None:
         """A switch to `phases` went out: it settles and waits for its confirmation. `counted` against the budget."""
@@ -157,18 +248,28 @@ class PhaseSwitchState:
             "settling": self.settling(now),
             "given_up": self.given_up,
             "given_up_count": self.given_up_count,
+            "pause_step": self.pause_step,
+            "pause_phases": self.pause_phases,
+            "pause_until": None if self.pause_until is None else self.pause_until.isoformat(),
         }
 
     def to_store(self) -> dict[str, Any] | None:
         """What the charger's record keeps, `None` when there is nothing to keep (a charger that never switched)."""
-        if self.switched_phases is None and self.switches == 0 and not self.given_up:
+        if self.switched_phases is None and self.switches == 0 and not self.given_up and self.pause_step is None:
             return None
-        return {
+        record: dict[str, Any] = {
             "switched_phases": self.switched_phases,
             "switches": self.switches,
             "last_switch_at": None if self.last_switch_at is None else self.last_switch_at.isoformat(),
             "given_up": self.given_up,
         }
+        if self.pause_step is not None:
+            record["pause"] = {
+                "step": self.pause_step,
+                "phases": self.pause_phases,
+                "until": None if self.pause_until is None else self.pause_until.isoformat(),
+            }
+        return record
 
     @classmethod
     def from_store(cls, record: Any) -> PhaseSwitchState:
@@ -176,9 +277,16 @@ class PhaseSwitchState:
         if not isinstance(record, dict):
             return cls()
         switches = record.get("switches")
+        pause = record.get("pause")
+        step = pause.get("step") if isinstance(pause, dict) else None
+        phases = pause.get("phases") if isinstance(pause, dict) else None
+        running = step in ("stopping", "pausing")
         return cls(
             switched_phases=1 if record.get("switched_phases") == 1 else None,
             switches=switches if isinstance(switches, int) and not isinstance(switches, bool) and switches > 0 else 0,
             last_switch_at=_parse_aware(record.get("last_switch_at")),
             given_up=record.get("given_up") is True,
+            pause_step=step if running else None,  # type: ignore[arg-type]
+            pause_phases=phases if running and phases in (1, 3) else None,  # type: ignore[arg-type]
+            pause_until=_parse_aware(pause.get("until")) if running and isinstance(pause, dict) else None,
         )
