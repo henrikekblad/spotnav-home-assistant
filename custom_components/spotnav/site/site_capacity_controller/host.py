@@ -277,6 +277,9 @@ class SiteHost(Protocol):
     def _arm_probe_timer(self, now: float) -> None:
         ...
 
+    def _assigned_current_a(self, charger_entry_id: str, min_current_a: float) -> float | None:
+        ...
+
     async def _async_apply_active_control(self) -> None:
         ...
 
