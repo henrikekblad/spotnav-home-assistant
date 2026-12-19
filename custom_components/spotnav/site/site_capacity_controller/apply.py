@@ -43,6 +43,12 @@ else:
 _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichever of its modules logs
 
 
+def _must_lower_now(decisions: Mapping[str, RegulatorDecision], charger_entry_id: str) -> bool:
+    """Whether this pass's decision for a charger is an overload's lowering (`_must_lower`)."""
+    decision = decisions.get(charger_entry_id)
+    return decision is not None and _must_lower(decision)
+
+
 class Apply(_Host):
     """A mixin of `SiteCapacityController`, on its state (see the module)."""
 
@@ -91,6 +97,10 @@ class Apply(_Host):
         if not self._active_control_allowed() or self._closed:
             return
         decisions = dict(self.regulator_decisions)
+        # A charger out of the overload ends the hold of its overload's lowering (`_ride_through_until`): a new overload
+        # may wait for one write interval again.
+        for charger_entry_id in [key for key in self._ride_through_until if not _must_lower_now(decisions, key)]:
+            del self._ride_through_until[charger_entry_id]
         # A charger of doubtful ownership is not regulated, and nothing is regulated on a meter load balancing
         # reads that is fresh only now and then. Neither holds an import overload's lowering: less current is
         # safe whoever owns the charger, and the lowering is still re-checked on the fresh readings below.

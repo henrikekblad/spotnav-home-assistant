@@ -170,6 +170,8 @@ class SiteHost(Protocol):
     _resume_backoff_until: dict[str, float]
     _resume_ready_since: dict[str, float]
     _resume_times: dict[str, deque[float]]
+    _ride_through_timer_cancel: Callable[[], None] | None
+    _ride_through_until: dict[str, float]
     _seen_charging: dict[str, bool]
     _shutdown_task: asyncio.Task[None] | None
     _site_phases: tuple[PhaseName, ...] | None

@@ -12,10 +12,14 @@ from collections import deque
 from collections.abc import Mapping
 from dataclasses import replace
 
+from homeassistant.core import callback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
+from ...core.electric import stored_safety_margin_a
 from ...const import CONF_CHARGER_ENTRY_IDS, CONF_MAX_AGE_S, CONF_PHASE_WIRING, DEFAULT_MAX_AGE_S, DEFAULT_MIN_CURRENT_A
-from ...execution.controller import ChargingController, REGULATED_FLOORED, REGULATED_STOPPED, RegulatedWrite
+from ...execution.charger_outcomes import ASSIGN_RATE_LIMITED
+from ...execution.controller import ChargingController, REGULATED_FLOORED, REGULATED_HELD, REGULATED_STOPPED, RegulatedWrite
 from ...execution.yield_stepping import YieldVerdict
 from ...util import amps_at_floor
 from ..regulator_damping import DampingDecision, RegulatorDamper
@@ -37,14 +41,17 @@ from .decide.overload import (
     forgets_pause,
     highest_basis_current,
     is_a_raise,
+    is_must_lower,
     lowering_fits_a,
     magnitude_lowering,
     magnitude_raise,
     must_lower_cut,
     over_basis_phases,
     reads_from_charger,
+    ride_through_fits_a,
     write_must_lower,
 )
+from .helpers import _current_write_lock
 from .const import _WRITES_KEPT, DRAWN_ABOVE_FALLING_A, DRAWN_ABOVE_STOP_CAUSE, IMPORT_TARGET_REASONS, REASON_CHARGER_MEASUREMENT_UNUSABLE, REASON_IMPORT_TARGET_PAUSED, REASON_MAGNITUDE_LOWERING, REASON_MAGNITUDE_RAISE
 
 if TYPE_CHECKING:
@@ -741,6 +748,58 @@ class Lowering(_Host):
             site_read_at=None,
         )
 
+    def _ride_through_fits_a(
+        self,
+        charger_entry_id: str,
+        charger_controller: ChargingController,
+        decision: RegulatorDecision,
+        sole_charger: bool,
+    ) -> float | None:
+        """What the charger may go on carrying while an overload's lowering it refuses for its write interval waits
+        for its next write (`decide.overload.ride_through_fits_a`), on the site's latest readings; `None`: a stop."""
+        if not sole_charger or not is_must_lower(decision):
+            return None
+        fresh = self._calculate()
+        wait_s, _interval_s, _set_a = _current_write_lock(charger_controller)
+        return ride_through_fits_a(
+            decision=decision,
+            sole_charger=sole_charger,
+            site_phases=self.site_phases,
+            margins_a=fresh.measured_margin_a,
+            phase_age_s=fresh.phase_age_s,
+            max_age_s=fresh.max_age_s,
+            safety_margin_a=stored_safety_margin_a(self.config),
+            wait_s=wait_s,
+            now=dt_util.utcnow().timestamp(),
+            held_until=self._ride_through_until.get(charger_entry_id),
+        )
+
+    def _note_ride_through(self, charger_entry_id: str, charger_controller: ChargingController) -> None:
+        """An overload's lowering is held for the charger's next write: the first hold of the overload sets when that
+        write is allowed (`_ride_through_until`), and a pass runs then, so the lowering goes out at once."""
+        now = dt_util.utcnow().timestamp()
+        if charger_entry_id not in self._ride_through_until:
+            wait_s, _interval_s, _set_a = _current_write_lock(charger_controller)
+            self._ride_through_until[charger_entry_id] = now + wait_s
+            _LOGGER.info(
+                "SpotNav site %s: charger %s overload lowering held %.0f s for the charger's next write, the site "
+                "within the main fuse's rating",
+                self.entry_id,
+                charger_entry_id,
+                wait_s,
+            )
+        due = min(self._ride_through_until.values())
+        if self._ride_through_timer_cancel is not None:
+            self._ride_through_timer_cancel()
+
+        @callback
+        def fire(_now: Any) -> None:
+            self._ride_through_timer_cancel = None
+            if not self._closed:
+                self._recompute()
+
+        self._ride_through_timer_cancel = async_call_later(self.hass, max(0.0, due - now) + 0.5, fire)
+
     async def _async_write_regulated(
         self,
         charger_entry_id: str,
@@ -762,9 +821,17 @@ class Lowering(_Host):
         takes a lowering the fuse needs as refused though the charger's write path did not say so: nothing is
         written, the charge is stopped as that path stops a refused lowering
         (`ChargingController.async_stop_refused_lowering`)."""
+        ride_through_a: float | None = None
         if refused is not None:
             write = await charger_controller.async_stop_refused_lowering(refused)
         else:
+            sole_charger = len(self.config.get(CONF_CHARGER_ENTRY_IDS) or []) == 1
+            fits_a = lowering_fits_a(decision=decision, damping_reason=damping.reason, sole_charger=sole_charger)
+            if fits_a is None:
+                # An overload's lowering the charger's interval refuses may wait for its next write while every
+                # phase stays within the fuse's own rating (`ride_through_fits_a`), once per overload.
+                ride_through_a = self._ride_through_fits_a(charger_entry_id, charger_controller, decision, sole_charger)
+                fits_a = ride_through_a
             # The charger's own write path owns the OCPP read-modify-write and stays best-effort; any
             # other adapter may refuse by policy, and then the fuse decides (stop or hold).
             write = await charger_controller.async_apply_regulated_current(
@@ -780,13 +847,12 @@ class Lowering(_Host):
                     and self._target_lowering(decision, previous_setpoint),
                 ),
                 # A lowering into the write margin only, no overload: the charger's interval may hold it back while
-                # what the charger carries still fits the fuse, rather than stop the charge for it.
-                fits_a=lowering_fits_a(
-                    decision=decision,
-                    damping_reason=damping.reason,
-                    sole_charger=len(self.config.get(CONF_CHARGER_ENTRY_IDS) or []) == 1,
-                ),
+                # what the charger carries still fits the fuse, rather than stop the charge for it. An overload's
+                # lowering: the same within the fuse's rating, for one interval at most (`ride_through_a`).
+                fits_a=fits_a,
             )
+        if ride_through_a is not None and write.outcome == REGULATED_HELD and write.code == ASSIGN_RATE_LIMITED:
+            self._note_ride_through(charger_entry_id, charger_controller)
         if not write.written:
             if write.outcome == REGULATED_STOPPED and decision.reason == REASON_IMPORT_TARGET_PAUSED:
                 # The import target's pause went out: it holds to the hour's end from here, whatever the charger's

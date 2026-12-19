@@ -16,6 +16,12 @@ resumed by the regulator once the safety gap (`SAFETY_RESUME_GAP_S`) is over, wi
 measured and room for its minimum and one amp more through the dwell, within the limit on resumes (two in ten minutes,
 then a 15-minute back-off).
 
+Since then a lowering the charger's interval refuses waits for its next write while every phase of the site stays
+within the main fuse's own rating (25 A here), for that one interval at most (`decide.overload.ride_through_fits_a`):
+the night's second lowering as made up here (L1 some 23 A) is held and goes out at the next write, no stop. The night
+itself read L1 at 27.08 A at 01:00:15, over the rating: that still stops, and the safety-stop cases below drive it so
+(`_OVER_RATING_STARTS`, `_OVER_RATING_RISES`).
+
 Driven through `SiteCapacityController` with the real regulator and the real charger controller, a pass every five
 seconds; the readings are made up in the shape of that night's, every reading wobbling a little as a meter's does.
 """
@@ -51,6 +57,11 @@ _HOUSE = (1.4, 1.2, 1.0)
 _BATTERY_STARTS = (13.5, 1.2, 1.0)
 #: ...and five seconds later more, which needs 6 A: a second write the charger takes only 10 s after the first.
 _BATTERY_RISES = (15.0, 1.2, 1.0)
+#: The night as it read at 01:00:15, the second lowering's site over the 25 A rating: a cut from 12 to 10 A...
+_OVER_RATING_STARTS = (11.5, 1.2, 1.0)
+#: ...and five seconds later L1 at some 25.5 A with the car at 10 A: the 6 A the fuse needs is refused, and the site is
+#: over the rating, so nothing waits for the next write: the safety stop.
+_OVER_RATING_RISES = (15.5, 1.2, 1.0)
 #: Far over the limit: no room for the car's minimum, the below-floor pause.
 _BATTERY_FULL = (19.0, 1.2, 1.0)
 _WOBBLE = (0.03, 0.07, -0.05, 0.04, 0.02, 0.06, -0.03, 0.05)
@@ -70,6 +81,7 @@ class _Night:
         self.house = _HOUSE
         self.wobble = 0
         self.writes: list[int] = []
+        self.write_times: list[float] = []
         self.starts = 0
         self.stops = 0
         self.trace: list[str] = []
@@ -95,6 +107,7 @@ class _Night:
 
     async def _set_value(self, call: ServiceCall) -> None:
         self.writes.append(int(call.data["value"]))
+        self.write_times.append(dt_util.utcnow().timestamp())
         self.hass.states.async_set(call.data["entity_id"], str(call.data["value"]), _AMPERE)
 
     async def _turn_on(self, call: ServiceCall) -> None:
@@ -221,13 +234,45 @@ def _resumes_fed(night: _Night) -> int:
 
 
 async def _stopped_for_safety(night: _Night) -> None:
-    """01:00:09 the cut, 01:00:15 the second lowering the charger does not take yet: the safety stop."""
+    """01:00:09 the cut, 01:00:15 the second lowering the charger does not take yet, the site over the fuse's rating:
+    the safety stop."""
     writes = len(night.writes)
-    await night.overloaded_until_stopped((_BATTERY_STARTS, _BATTERY_RISES))
+    await night.overloaded_until_stopped((_OVER_RATING_STARTS, _OVER_RATING_RISES))
     assert len(night.writes) == writes + 1, f"one cut, the second rate limited: {night.writes}\n{night.log()}"
     session = night.cc.session_runner.session
     assert session.balancing_paused and session.paused_origin == "plan" and session.held_for_safety, night.log() + str(night.writes)
     assert night.cc.paused_by_balancing and night.cc.paused_charge_origin == "plan_window"
+
+
+@pytest.mark.parametrize("signed", [False, True], ids=["direction_unknown", "signed_site"])
+async def test_the_second_lowering_within_the_rating_waits_for_the_next_write(
+    hass: HomeAssistant, monkeypatch, freezer, signed: bool
+) -> None:
+    """The cut, then five seconds later the second lowering the charger's 10 s refuses, with L1 at some 23 A: over the
+    22 A limit but within the 25 A rating. It waits for the charger's next write instead of stopping the charge, and
+    goes out then: never more than the one interval after the cut."""
+    night = await _the_night(hass, monkeypatch, freezer, f"nov23hold{int(signed)}", signed=signed)
+    stops, writes = night.stops, len(night.writes)
+    night.house = _BATTERY_STARTS
+    await night.step()
+    assert night.writes[writes:] == [8], f"{night.writes}\n{night.log()}"
+    night.house = _BATTERY_RISES
+    await night.step()
+    # Five seconds after the cut: the 6 A the fuse needs is refused by the charger's 10 s, and held, not a stop.
+    assert night.stops == stops and night.on and night.writes[writes:] == [8], f"{night.writes}\n{night.log()}"
+    await night.step()
+    # Ten seconds after the cut, the first write the charger allows: the lowering goes out.
+    assert night.stops == stops and night.on, night.log()
+    assert night.writes[writes:] == [8, 6], f"{night.writes}\n{night.log()}"
+    assert night.write_times[-1] - night.write_times[-2] == pytest.approx(10.0)
+    assert night.cc.rate_limited_stop_at is None and not night.cc.session_runner.session.held_for_safety
+
+
+async def test_the_same_second_lowering_over_the_rating_still_stops(hass: HomeAssistant, monkeypatch, freezer) -> None:
+    """The night as it read: the second lowering's site over the 25 A rating. Nothing waits: the safety stop."""
+    night = await _the_night(hass, monkeypatch, freezer, "nov23over")
+    await _stopped_for_safety(night)
+    assert night.cc.rate_limited_stop_at is not None
 
 
 @pytest.mark.parametrize("signed", [False, True], ids=["direction_unknown", "signed_site"])
