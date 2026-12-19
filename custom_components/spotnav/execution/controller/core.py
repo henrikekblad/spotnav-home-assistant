@@ -485,7 +485,7 @@ class ChargingController(
         # with no stop of ours on its way. Saved (`OWN_STOP_STORE_KEY`).
         self._own_stop = False
         # When load balancing last stopped this charger's charge because the charger would not take the lower current
-        # yet (`safety_stop: rate_limited`): for that week each write keeps room free below the fuse
+        # yet (`safety_stop: rate_limited`): for the next days each write keeps room free below the fuse
         # (`site/regulator.py` `rate_limit_margin_a`). Saved (`RATE_LIMITED_STOP_STORE_KEY`), only once there was one.
         self._rate_limited_stop_at: datetime | None = None
         # `_handback_facts` as last saved.

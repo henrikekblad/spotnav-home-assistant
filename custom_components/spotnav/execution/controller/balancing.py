@@ -190,8 +190,9 @@ class Balancing(ChargerHost):
         * a refusal when `must_lower` (an overload, or a reduction in the protection band) and the
           proposal is below what the charger is set to, or what it is set to is unknown: the charge
           is **stopped**, since nothing slower than a stop can be trusted to protect the fuse; unless what it is
-          set to fits the fuse with its own margin kept (`fits_a`, given by the site for a lowering into a
-          rate-limited charger's write margin only): that lowering holds and is tried again. Known means
+          set to fits the fuse (`fits_a`, given by the site for a lowering into a rate-limited charger's write
+          margin, with the fuse's own margin kept, and for an overload's lowering within the fuse's rating for one
+          write interval at most): that lowering holds and is tried again. Known means
           read from the charger now (`_async_known_carried_a`, a few seconds at most); the request on record and
           the last write are not what the charger carries after a reboot of its own. A refusal that already says
           the charger cannot be read (`decide.balancing.UNREADABLE_OUTCOMES`) stops without reading again;
@@ -243,7 +244,8 @@ class Balancing(ChargerHost):
             # Already at or below what the fuse needs, or within what it allows (`fits_a`): nothing to lower now.
             return RegulatedWrite(REGULATED_HELD, outcome, False)
         if refused.rate_limited:
-            # Load balancing keeps room free with this charger's writes for a week (`rate_limited_stop_at`).
+            # Load balancing keeps room free with this charger's writes for some days (`rate_limited_stop_at`,
+            # `regulator.RATE_LIMIT_MARGIN_DAYS`), counted again from each such stop.
             self._rate_limited_stop_at = dt_util.utcnow()
             self._async_spawn(self._async_save_quietly(), "saving the charger's rate-limited stop")
         stopped = await self._regulated_stop("safety_stop", cause=outcome)

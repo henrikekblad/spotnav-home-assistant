@@ -9,6 +9,9 @@ the car drew some 0.5 A under that, as cars do, with the house at about 0.6 A. T
 to. The yield stepper passed that reduction on as urgent, and once the charger's interval allowed it the charger was
 written 14 A; the car then drew 13.5 A, and so on: 15, 14, 13, ... 7 A within eight minutes with the site at 15 A of
 20 and falling. The margin is there to keep a raise short, never to lower a charge the fuse has room for.
+
+The margin of that night is kept here (`NIGHT_MARGIN_A`): any margin larger than the room left must hold the charger at
+its setting. The margin since then (3.0 A at a 60 s interval, `rate_limit_margin_w`) gives the same night its raise.
 """
 
 from __future__ import annotations
@@ -29,7 +32,9 @@ from custom_components.spotnav.site.site_capacity import (
 
 AGE = 5.0
 VOLTAGE = 230.0
-# The Charge Amps' one write a minute, after a rate-limited stop within the week: some 6.52 A kept free.
+# The Charge Amps' one write a minute, after a rate-limited stop within the week, as that night: some 6.52 A kept free.
+NIGHT_MARGIN_A = 1500.0 / VOLTAGE
+# The same charger's margin today (`rate_limit_margin_w`): 3.0 A.
 WRITE_MARGIN_A = rate_limit_margin_w(60.0) / VOLTAGE
 
 
@@ -57,7 +62,10 @@ def _site(currents: tuple[float, float, float]):
 
 
 def _proposal(
-    site_a: tuple[float, float, float], charger_a: tuple[float, float, float], set_a: float | None
+    site_a: tuple[float, float, float],
+    charger_a: tuple[float, float, float],
+    set_a: float | None,
+    margin_a: float = NIGHT_MARGIN_A,
 ) -> float | None:
     request = ChargerRequest(
         charger_entry_id="charge_amps",
@@ -65,7 +73,7 @@ def _proposal(
         phases=3,
         min_current_a=6.0,
         measured_current_a=DirectPhaseMeasurement(*(PhaseValue(amps, AGE) for amps in charger_a)),
-        write_margin_a=WRITE_MARGIN_A,
+        write_margin_a=margin_a,
         assigned_current_a=set_a,
     )
     decision = decide_charging_current(
@@ -145,3 +153,16 @@ def test_a_raw_reduction_is_urgent_only_near_the_limit() -> None:
     assert (far.action, far.reason, far.urgent) == ("passthrough", "passthrough_raw_reduce", False)
     near = _raw_reduce(19.2, 20.0)
     assert (near.action, near.reason, near.urgent) == ("passthrough", "passthrough_raw_reduce", True)
+
+
+def test_today_s_margin_gives_the_night_its_raise_to_the_car_s_16_a() -> None:
+    """The night with the margin made smaller (3.0 A at 60 s): at 22:48, the house at some 0.6 A and the car drawing
+    14.5 A of its 15 A, the fuse alone allows 19.4 A, less the margin 16.4 A: the car's 16 A, where the night's 6.5 A
+    margin held it at 15 A at best."""
+    assert WRITE_MARGIN_A == pytest.approx(3.0, abs=0.001)
+    site_a = (15.06, 15.44, 15.16)
+    charger_a = (14.49, 14.51, 14.52)
+    assert _proposal(site_a, charger_a, 15.0, WRITE_MARGIN_A) == 16.0
+    assert _proposal(site_a, charger_a, 15.0) == 15.0
+    # With the house at its night high (4.5 A on a phase), the margin leaves no raise: held at the setting.
+    assert _proposal((19.0, 18.5, 18.6), (14.5, 14.5, 14.5), 15.0, WRITE_MARGIN_A) == 15.0
