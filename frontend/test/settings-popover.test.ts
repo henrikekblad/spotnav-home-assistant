@@ -711,7 +711,7 @@ describe("the popover from the house card", () => {
     const steps = [...box.querySelectorAll<HTMLElement>("ol > li")];
     expect(steps.map((step) => step.dataset["need"])).toEqual(["control_disabled", "ai_takeover_ack"]);
     expect(steps[0]!.textContent).toContain(
-      "Slå på tre avstängda inställningar på batteriets enhet i Home Assistant: Remote EMS, Control mode och Charge limit.",
+      "Aktivera tre inaktiverade entiteter på batteriets enhet i Home Assistant: Remote EMS, Control mode och Charge limit. Aktivera dem bara: SpotNav ställer själv in deras värden när det styr batteriet.",
     );
     const pushed: string[] = [];
     window.addEventListener("location-changed", () => pushed.push(window.location.pathname), { once: true });
