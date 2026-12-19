@@ -307,6 +307,11 @@ class StartStopPath(ABC):
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
 
+    def pauses_left(self) -> int | None:
+        """How many more stops the charger allows now before its relay-protection budget runs out (Peblar: three in
+        ten minutes), `None` where it has no such budget."""
+        return None
+
     @property
     def delegates_solar(self) -> bool:
         """Whether the sun is handed to the charger's own solar regulation (`own_solar_regulation`, read through the
@@ -632,6 +637,11 @@ class PhaseSwitch(ABC):
     #: the charger may keep the session on its phases; NRGkick and Wattpilot: a switch under load may fault the car or
     #: leave the charge paused). A charge on such a charger follows the rules without switching.
     start_only: bool = False
+    #: The charger interrupts the charge by itself when it switches, and waits before it charges again (go-e: "not
+    #: charging because of phase switch", then its minimum pause): a switch while it charges is sent as it is. Every
+    #: other charger that switches while it charges has the charge stopped first, and started again a pause after the
+    #: switch (`phase_switching.PAUSE_S`): some cars fault, or stay paused, on phases changed under their current.
+    pauses_itself: bool = False
 
     def __init__(
         self,

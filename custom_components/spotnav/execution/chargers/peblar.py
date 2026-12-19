@@ -19,7 +19,8 @@ told as an own mode, never written over by a start.
 Phases: the core integration's `force_single_phase` switch (on = one phase, off = three), which it creates only
 when the charger allows forcing one phase and has more than one phase connected. It is found on the charger's
 own device by its translation key or unique id (`<serial>_force_single_phase`); without it the charger has no
-`PhaseSwitch`.
+`PhaseSwitch`. A switch while it charges is made with the charge paused around it (`PhaseSwitch.pauses_itself` is
+not set), which spends one pause of the budget; with none left the switch waits (`pauses_left`).
 """
 
 from __future__ import annotations
@@ -104,6 +105,9 @@ class PauseBudgetSwitchPath(SwitchPath):
         while self._pauses and (now - self._pauses[0]).total_seconds() >= PAUSE_WINDOW_S:
             self._pauses.popleft()
         return len(self._pauses)
+
+    def pauses_left(self) -> int | None:
+        return max(0, self._budget - self._pauses_in_window())
 
     async def async_stop(self) -> bool | str:
         state = self.hass.states.get(self.entity_id)

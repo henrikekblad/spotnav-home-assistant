@@ -330,6 +330,9 @@ class Resume(_Host):
         charger_controller = controller_for(self.hass, charger_entry_id)
         if charger_controller is None or not charger_controller.paused_by_balancing:
             return None
+        if getattr(charger_controller, "phase_pause_running", False) is True:
+            # Stopped around a phase switch, which starts it again itself: no room is wanted for it.
+            return None
         budget = self._target_budget
         if budget is not None and self._target_paused_hour.get(charger_entry_id) == budget.hour_start:
             # The import target paused it: it is tried again when the next clock hour begins.

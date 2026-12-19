@@ -574,7 +574,8 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         "selects Pure solar and turns the charge on, and selects Default again for a planned period. A Peblar "
         "already added gets this when it is added again. Charging on the surplus in Pure solar is untested on real "
         "hardware.",
-        phase_switching="the Force single phase switch; needs the smart charging strategy Default",
+        phase_switching="the Force single phase switch; needs the smart charging strategy Default. A running "
+        "charge is paused around a switch, which spends one of the three pauses; with none left the switch waits",
     ),
     PlatformProfile(
         platform="nrgkick",
@@ -652,7 +653,8 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         charging_values=("charging",),
         current_sensor_keys=("current_l1", "current_l2", "current_l3"),
         own_modes=(_rule("select", ("load_balancing_mode",), ("disabled", "none", "off"), "load balancing"),),
-        phase_switching="the Force single phase switch (three-phase models)",
+        phase_switching="the Force single phase switch (three-phase models); a running charge is paused around "
+        "a switch",
     ),
     PlatformProfile(
         platform="openevse",

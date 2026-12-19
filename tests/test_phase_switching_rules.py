@@ -10,6 +10,9 @@ from datetime import datetime, timedelta, timezone
 from custom_components.spotnav.execution.phase_switching import (
     CONFIRM_S,
     PAUSE_AFTER_SWITCH_S,
+    PAUSE_S,
+    PAUSE_START_RETRY_S,
+    PAUSE_STOP_WAIT_S,
     PhaseSwitchState,
     SETTLE_S,
 )
@@ -99,6 +102,120 @@ def test_the_stored_record_round_trips_and_is_absent_while_there_is_nothing_to_k
     junk = PhaseSwitchState.from_store({"switched_phases": "1", "switches": True, "last_switch_at": "x", "given_up": 1})
     assert (junk.switched_phases, junk.switches, junk.last_switch_at, junk.given_up) == (None, 0, None, False)
     assert PhaseSwitchState.from_store([1]).switched_phases is None
+
+
+# ------------------------------------------------------------------------------------------------ the pause around a switch
+
+
+def test_a_pause_is_one_switch_of_the_budget_and_settles_through_its_steps() -> None:
+    state = PhaseSwitchState()
+    state.begin_pause(1, T0)
+    assert state.pause_running and state.pause_step == "stopping"
+    assert (state.switches, state.last_switch_at) == (1, T0)
+    assert state.settling(T0) and state.settling(_at(PAUSE_STOP_WAIT_S))
+    # The switch goes out with the charge stopped: not counted again, and the start again is `PAUSE_S` later.
+    state.sent(1, _at(5), counted=False)
+    state.pause_after_switch(_at(5))
+    assert state.switches == 1
+    assert state.pause_step == "pausing" and state.pause_until == _at(5 + PAUSE_S)
+    assert state.settling(_at(5 + PAUSE_S - 1))
+    assert state.settle_left_s(_at(5 + SETTLE_S)) >= PAUSE_S - SETTLE_S
+    # Started again: settles from then, as a switch does.
+    resumed_at = _at(5 + PAUSE_S)
+    state.end_pause(resumed_at, resumed=True)
+    assert not state.pause_running
+    assert state.settling(resumed_at + timedelta(seconds=SETTLE_S - 1))
+    assert not state.settling(resumed_at + timedelta(seconds=SETTLE_S))
+
+
+def test_a_pause_nothing_ends_settles_no_longer_than_its_step_and_the_settle() -> None:
+    state = PhaseSwitchState()
+    state.begin_pause(3, T0)
+    assert state.switched_phases is None, "up to three is reckoned on three at once"
+    assert state.settling(_at(PAUSE_STOP_WAIT_S + SETTLE_S - 1))
+    assert not state.settling(_at(PAUSE_STOP_WAIT_S + SETTLE_S))
+
+
+def test_a_cancelled_pause_does_not_settle_from_its_end() -> None:
+    state = PhaseSwitchState()
+    state.begin_pause(1, T0)
+    state.end_pause(_at(2), resumed=False)
+    assert not state.pause_running and not state.settling(_at(2))
+    assert state.switches == 1, "the stop went out: one switch of the budget all the same"
+
+
+def test_a_pause_is_stored_and_a_restart_starts_the_charge_again_at_its_end() -> None:
+    state = PhaseSwitchState()
+    state.begin_pause(1, T0)
+    state.sent(1, _at(3), counted=False)
+    state.pause_after_switch(_at(3))
+    record = state.to_store()
+    assert record is not None and record["pause"] == {
+        "step": "pausing",
+        "phases": 1,
+        "until": _at(3 + PAUSE_S).isoformat(),
+    }
+    restored = PhaseSwitchState.from_store(record)
+    assert restored.pause_step == "pausing" and restored.pause_phases == 1
+    assert restored.restored_pause(_at(30)) == 3 + PAUSE_S - 30
+    # Past its end: at once.
+    assert PhaseSwitchState.from_store(record).restored_pause(_at(3 + PAUSE_S + 100)) == 0.0
+    # A stored end further ahead than a whole pause (a clock that stepped): no later than a pause from now.
+    far = dict(record, pause={**record["pause"], "until": _at(10_000).isoformat()})
+    assert PhaseSwitchState.from_store(far).restored_pause(_at(30)) == PAUSE_S
+    # Stopped, not switched yet: the charge is started again at once, the switch is not sent.
+    state = PhaseSwitchState()
+    state.begin_pause(1, T0)
+    stopping = PhaseSwitchState.from_store(state.to_store())
+    assert stopping.restored_pause(_at(5)) == 0.0
+    assert stopping.pause_step == "pausing"
+    assert PhaseSwitchState().restored_pause(T0) is None
+
+
+def test_a_start_again_that_did_not_take_is_tried_again_without_a_settle_and_is_stored() -> None:
+    state = PhaseSwitchState()
+    state.begin_pause(1, T0)
+    state.pause_after_switch(_at(5))
+    state.starting(_at(5 + PAUSE_S), first=True)
+    assert state.start_owed and not state.pause_running
+    # The first start settles as a switch does; the tries after it do not.
+    assert state.settling(_at(5 + PAUSE_S + SETTLE_S - 1))
+    later = _at(5 + PAUSE_S + SETTLE_S + 100)
+    state.starting(later, first=False)
+    assert not state.settling(later)
+    assert state.pause_until == later + timedelta(seconds=PAUSE_START_RETRY_S)
+    restored = PhaseSwitchState.from_store(state.to_store())
+    assert restored.pause_step == "starting"
+    assert restored.restored_pause(later) == 0.0, "tried again at once after a restart"
+
+
+def test_a_stored_pause_of_the_wrong_kind_reads_as_none() -> None:
+    record = {"switches": 1, "pause": {"step": "dancing", "phases": 2, "until": "never"}}
+    state = PhaseSwitchState.from_store(record)
+    assert state.pause_step is None and state.pause_phases is None and state.pause_until is None
+    state = PhaseSwitchState.from_store({"switches": 1, "pause": {"step": "pausing", "phases": 2}})
+    assert state.pause_step == "pausing" and state.pause_phases is None and state.pause_until is None
+
+
+def test_the_pause_is_in_the_diagnostics() -> None:
+    state = PhaseSwitchState()
+    state.begin_pause(1, T0)
+    facts = state.facts(_at(1), allowed=True)
+    assert facts["pause_step"] == "stopping"
+    assert facts["pause_phases"] == 1
+    assert facts["pause_until"] == _at(PAUSE_STOP_WAIT_S).isoformat()
+    assert facts["settling"] is True
+
+
+def test_a_deferred_switch_gives_its_count_back_to_the_sun() -> None:
+    solar = SolarController(SolarConfig())
+    solar.seed_phase_switches(0.0, 2, 10.0)
+    solar.switch_deferred()
+    assert solar._phase_switches == 1  # noqa: SLF001
+    assert solar._last_switch_at == -10.0, "the spacing stands"  # noqa: SLF001
+    solar.switch_deferred()
+    solar.switch_deferred()
+    assert solar._phase_switches == 0  # noqa: SLF001
 
 
 # ---------------------------------------------------------------------------------------- the settle's readers

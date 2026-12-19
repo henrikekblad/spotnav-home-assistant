@@ -1,5 +1,5 @@
-"""Phase switching for the sun (`phase_switching.py`): the option, the switch itself, its confirmation or give-up, and
-three phases set back before a charge that is not the sun's."""
+"""Phase switching for the sun (`phase_switching.py`): the option, the switch itself, the pause around a switch while
+the car draws, its confirmation or give-up, and three phases set back before a charge that is not the sun's."""
 
 from __future__ import annotations
 
@@ -12,10 +12,21 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from ...const import CONF_PHASE_SWITCHING, DEFAULT_MIN_CURRENT_A
+from ...core import events as core_events
 from ...planning.phases import charging_phases
+from ...util import amps_at_floor
 from ..chargers.base import IN_EFFECT_OUTCOMES, WRITE_SOLAR
-from ..phase_switching import CHARGER_SWITCHING_RECHECK_S, CONFIRM_S
+from ..phase_switching import (
+    CHARGER_SWITCHING_RECHECK_S,
+    CONFIRM_S,
+    PAUSE_POLL_S,
+    PAUSE_S,
+    PAUSE_START_RETRY_S,
+)
+from ..session_runner import CommandOutcome
+from .const import EXECUTION_STOP_HELD_AT_FLOOR
 from .decide import phases as decide
+from .results import ChargingExecutionError
 
 if TYPE_CHECKING:
     from .host import ChargerHost
@@ -200,15 +211,55 @@ class Phases(ChargerHost):
         async with self._lock:
             return await self._switch_phases_locked(phases, min_current_a=min_current_a, counted=counted)
 
+    def take_phase_switch_deferred(self) -> bool:
+        """Whether the last switch asked for waits, told once: the charge would have been paused around it, and the
+        charger has no pause left in its budget now (Peblar's three in ten minutes). Nothing was sent or counted."""
+        deferred = self._phase_switch_deferred
+        self._phase_switch_deferred = False
+        return deferred
+
+    @property
+    def phase_pause_running(self) -> bool:
+        """Whether the charge is stopped around a phase switch (`PhaseSwitchState.pause_step`). The core holds it back
+        as a balancing pause, but the pause's end starts it again, not a want of room: the status says nothing of load
+        balancing for it (`SiteCapacityController.balancing_pause`)."""
+        return self._phases.pause_running
+
+    def _switch_pauses_charge(self) -> bool:
+        """Whether a switch now is made with the charge stopped around it: the car draws (or the charger says it
+        charges), and the charger does not interrupt the charge for a switch by itself (`PhaseSwitch.pauses_itself`)."""
+        switch = self.adapter.phase_switch
+        if switch is None or switch.pauses_itself or switch.start_only:
+            return False
+        return self.charging or self._car_drawing_now()
+
+    def _pauses_left(self) -> int | None:
+        """How many more stops the charger allows now (`StartStopPath.pauses_left`), `None` without such a budget."""
+        path = self.adapter.path
+        return None if path is None else path.pauses_left()
+
     async def _switch_phases_locked(self, phases: Literal[1, 3], *, min_current_a: float, counted: bool) -> bool:
         """The switch itself, with the operation lock held. Up to three phases while a charge runs, the minimum
         current is written first (a charger that jumped from one phase at its maximum to three), and the
-        current asked for is lowered to it; the charger does the interruption itself (no pause or resume is sent).
-        Then it settles and waits for its read-back (`CONFIRM_S`). A switch that does not go out is given up for the
-        plug-in."""
+        current asked for is lowered to it. A charger that interrupts the charge by itself for a switch gets the
+        switch as it is; any other, while the car draws, gets the charge stopped first and started again a pause
+        after the switch (`_begin_phase_pause_locked`), and with no pause left in its budget the switch waits
+        (`take_phase_switch_deferred`). Then it settles and waits for its read-back (`CONFIRM_S`). A switch that does not
+        go out is given up for the plug-in."""
         if self._shut_down:
             return False
+        self._phase_switch_deferred = False
         now = dt_util.utcnow()
+        if self._phases.pause_step is not None:
+            if counted:
+                # A pause around a switch runs (or its start again is tried again): the sun switches nothing else.
+                return False
+            # Three phases set back before a charge that is not the sun's: that charge takes the stopped one over.
+            self._end_phase_pause(now, "pause_cancelled")
+        paused = counted and self._switch_pauses_charge()
+        if paused and self._pauses_left() == 0:
+            self._defer_phase_switch(phases)
+            return False
         if phases == 3 and (self._control_on or self.charging):
             floor = decide.three_phase_floor(
                 min_current_a, floor_a=DEFAULT_MIN_CURRENT_A, requested_a=self._requested_current_a
@@ -227,30 +278,237 @@ class Phases(ChargerHost):
                 self._note_phase_switch("not_sent", phases=phases)
                 await self._async_save_quietly()
                 return False
+        if paused:
+            return await self._begin_phase_pause_locked(phases, now)
         result = await self.adapter.async_set_phases(phases)
         if not result.sent:
             if counted:
                 self._phases.counted_attempt(now)
-            read_back = self._phases_read_back()
-            self._note_phase_switch("not_sent", phases=phases, read_back=read_back)
-            if self._phases.given_up:
-                # Already given up (three tried back once): no new give-up, only what the read-back shows.
-                if self._phases.reconcile(read_back):
-                    self._note_phase_switch("reconciled", read_back=read_back)
-            else:
-                self._phases.give_up(read_back)
-                self._phase_switch_given_up(read_back)
+            self._phase_switch_not_sent(phases)
             await self._async_save_quietly()
             return False
         _LOGGER.info("SpotNav charger %s: switching to %s phase(s)", self.entry_id, phases)
+        self._phase_switch_sent(phases, now, counted=counted)
+        await self._async_save_quietly()
+        self._notify()
+        return True
+
+    def _phase_switch_not_sent(self, phases: Literal[1, 3]) -> None:
+        """A switch that did not go out: given up for the plug-in (once), with what the read-back shows."""
+        read_back = self._phases_read_back()
+        self._note_phase_switch("not_sent", phases=phases, read_back=read_back)
+        if self._phases.given_up:
+            # Already given up (three tried back once): no new give-up, only what the read-back shows.
+            if self._phases.reconcile(read_back):
+                self._note_phase_switch("reconciled", read_back=read_back)
+        else:
+            self._phases.give_up(read_back)
+            self._phase_switch_given_up(read_back)
+
+    def _phase_switch_sent(self, phases: Literal[1, 3], now: datetime, *, counted: bool) -> None:
+        """A switch went out: it settles and waits for its read-back."""
         self._phases.sent(phases, now, counted=counted)
         self._note_phase_switch("sent", phases=phases)
         self._arm_phase_confirm()
         # A read-back that already shows it confirms it at once.
         self.reconcile_phases()
+
+    def _defer_phase_switch(self, phases: Literal[1, 3]) -> None:
+        """The charge would be paused around the switch, and the charger has no pause left in its budget: neither a
+        switch under the car's current nor a stop that holds the car at the floor, the switch waits. The sun's next
+        try comes no sooner than its spacing (`solar_surplus.MIN_BETWEEN_S`, longer than the budget's window)."""
+        self._phase_switch_deferred = True
+        self._note_phase_switch("deferred", phases=phases)
+        _LOGGER.info(
+            "SpotNav charger %s: the switch to %s phase(s) waits: the charger allows no more pauses just now",
+            self.entry_id,
+            phases,
+        )
+
+    # ------------------------------------------------------------------ the pause around a switch
+
+    async def _begin_phase_pause_locked(self, phases: Literal[1, 3], now: datetime) -> bool:
+        """Stop the charge for a switch, as load balancing pauses a charge (`BalancingPause`): the charge stays whose
+        it was, and the core holds it back for the start again, which the pause's end gives (`_phase_pause_resume`),
+        or load balancing's regulator once there is room. The switch goes out once the charger reads not charging
+        (`_phase_pause_switch_locked`). A stop the charger answers by holding the charge at its floor (no pause left
+        after all) is a switch that waits; one that fails is a switch not sent. Counted as one switch either way."""
+        pause = core_events.BalancingPause(code="pause", was_on=self._control_on or self.start_pending)
+        token = self._runner.begin(early=pause)
+        outcome = CommandOutcome(False)
+        self._balancing_stop_in_flight = True
+        try:
+            try:
+                await self._stop_request_locked(balancing=True)
+                outcome = self._core_stop_outcome(True)
+            finally:
+                self._runner.end(token, pause, outcome=outcome)
+                self._balancing_stop_in_flight = False
+        except ChargingExecutionError as err:
+            if err.code == EXECUTION_STOP_HELD_AT_FLOOR:
+                self._defer_phase_switch(phases)
+                return False
+            _LOGGER.warning(
+                "SpotNav charger %s: the charge could not be stopped for a phase switch (%s); not switched",
+                self.entry_id,
+                err.code,
+            )
+            self._phases.counted_attempt(now)
+            self._note_phase_switch("pause_stop_failed", phases=phases)
+            await self._async_save_quietly()
+            return False
+        _LOGGER.info(
+            "SpotNav charger %s: the charge is stopped to switch to %s phase(s); it starts again %.0f s after the switch",
+            self.entry_id,
+            phases,
+            PAUSE_S,
+        )
+        self._phases.begin_pause(phases, now)
+        self._note_phase_switch("pause_stopped", phases=phases)
         await self._async_save_quietly()
         self._notify()
+        self._arm_phase_pause(0.0 if not self.charging else PAUSE_POLL_S)
         return True
+
+    def _arm_phase_pause(self, delay_s: float) -> None:
+        self._cancel_phase_pause()
+        self._phase_pause_cancel = async_call_later(
+            self.hass,
+            max(0.0, delay_s),
+            HassJob(self._phase_pause_due, "SpotNav phase switch pause", cancel_on_shutdown=True),
+        )
+
+    def _cancel_phase_pause(self) -> None:
+        cancel = self._phase_pause_cancel
+        self._phase_pause_cancel = None
+        if cancel is not None:
+            cancel()
+
+    @callback
+    def _phase_pause_due(self, _now: datetime) -> None:
+        self._phase_pause_cancel = None
+        if self._shut_down or self.hass.is_stopping or self._phases.pause_step is None:
+            # Home Assistant's stop cancels no `async_call_later` timer: the stored pause is taken up at the restart.
+            return
+        self._async_spawn(self._async_phase_pause_step(), "the pause around a phase switch")
+
+    async def _async_phase_pause_step(self) -> None:
+        """The pause's next step: the switch once the charge reads stopped, then the start again."""
+        if self._phases.pause_step == "stopping":
+            async with self._lock:
+                start_again = await self._phase_pause_switch_locked()
+            if not start_again:
+                return
+        await self._phase_pause_resume()
+
+    def _phase_pause_cancelled(self) -> bool:
+        """Whether something else took the stopped charge over: a person's Stop or Start, an unplug, a window's end,
+        the sun's stop, the charger started again (anything that ends what load balancing's memory holds back)."""
+        return not self._balancing.paused or self.charging and self._phases.pause_step in ("pausing", "starting")
+
+    async def _phase_pause_switch_locked(self) -> bool:
+        """The switch, once the charger reads the charge stopped; with the operation lock held. Returns whether the
+        charge is to be started again at once (the switch did not go out, or the stop was never seen)."""
+        state = self._phases
+        if self._shut_down or state.pause_step != "stopping":
+            return False
+        now = dt_util.utcnow()
+        target = state.pause_phases
+        if target is None or not self._balancing.paused:
+            self._end_phase_pause(now, "pause_cancelled")
+            return False
+        if self.charging or self._car_drawing_now():
+            if state.pause_until is not None and now < state.pause_until:
+                self._arm_phase_pause(PAUSE_POLL_S)
+                return False
+            # Still charging: not switched under the car's current. The charge goes on as it is.
+            _LOGGER.info(
+                "SpotNav charger %s: the charge was not seen to stop for the phase switch; not switched", self.entry_id
+            )
+            self._note_phase_switch("pause_stop_not_seen", phases=target)
+            return True
+        result = await self.adapter.async_set_phases(target)
+        if not result.sent:
+            self._phase_switch_not_sent(target)
+            return True
+        _LOGGER.info(
+            "SpotNav charger %s: switching to %s phase(s) with the charge stopped", self.entry_id, target
+        )
+        self._phase_switch_sent(target, now, counted=False)
+        state.pause_after_switch(now)
+        await self._async_save_quietly()
+        self._notify()
+        self._arm_phase_pause(PAUSE_S)
+        return False
+
+    def _end_phase_pause(self, now: datetime, what: str, *, resumed: bool = False) -> None:
+        phases = self._phases.pause_phases
+        self._cancel_phase_pause()
+        self._phases.end_pause(now, resumed=resumed)
+        self._note_phase_switch(what, phases=phases)
+        self._save_memory_soon()
+        self._notify()
+
+    async def _phase_pause_resume(self) -> None:
+        """The pause's end: the charge is started again, as load balancing's regulator gives back a charge it paused
+        (`async_battery_probe_start`, through the core: never under a person's Stop or pause, and with the room the
+        site has), at what it asks for. A start that does not take (no room yet, a command that failed, the core's
+        refusal) is tried again every `PAUSE_START_RETRY_S`, whether or not load balancing's regulator runs, until it
+        takes or the hold ends (a person's Stop or Start, an unplug, a window's end, the sun's stop). A start spends
+        none of a Peblar's pauses. Nothing when something else took the charge over meanwhile, or load balancing
+        stopped it too (its regulator gives it back once there is room)."""
+        state = self._phases
+        if self._shut_down or state.pause_step not in ("pausing", "starting"):
+            return
+        now = dt_util.utcnow()
+        if state.pause_to_balancing:
+            self._end_phase_pause(now, "pause_left_to_balancing")
+            return
+        if self._phase_pause_cancelled():
+            self._end_phase_pause(now, "pause_cancelled" if state.pause_step == "pausing" else "pause_start_taken_over")
+            return
+        first = state.pause_step == "pausing"
+        floor = self.min_current_a
+        requested = self._requested_current_a
+        # Up to three phases at the minimum, as the switch itself wrote it; down to one at what the sun asks for (no
+        # more than it asked on three).
+        wanted = floor if state.pause_phases == 3 or requested is None else max(floor, requested)
+        amps = int(amps_at_floor(wanted, floor))
+        # The first start settles from now: the car takes a moment to draw again.
+        state.starting(now, first=first)
+        if first:
+            self._note_phase_switch("pause_ended", phases=state.pause_phases)
+        started = await self.async_battery_probe_start(amps, capped=True)
+        if self._shut_down or state.pause_step != "starting":
+            return
+        if started:
+            self._end_phase_pause(dt_util.utcnow(), "pause_resumed")
+            return
+        if first:
+            self._note_phase_switch("pause_resume_refused", phases=state.pause_phases)
+            _LOGGER.info(
+                "SpotNav charger %s: the charge was not started again after the phase switch; tried again every "
+                "%.0f s while it is held back",
+                self.entry_id,
+                PAUSE_START_RETRY_S,
+            )
+        self._save_memory_soon()
+        self._arm_phase_pause(PAUSE_START_RETRY_S)
+
+    def _restore_phase_pause(self) -> None:
+        """A restart in the middle of a pause around a switch: the charge is started again at the pause's end
+        (`PhaseSwitchState.restored_pause`), never left stopped."""
+        wait_s = self._phases.restored_pause(dt_util.utcnow())
+        if wait_s is not None:
+            self._note_phase_switch("pause_restored", phases=self._phases.pause_phases)
+            self._arm_phase_pause(wait_s)
+
+    def phase_pause_meets_balancing_stop(self) -> None:
+        """Load balancing stops the charge while a pause around a switch runs: its regulator gives the charge back once
+        there is room, not the pause's end."""
+        if self._phases.pause_step is not None and not self._phases.pause_to_balancing:
+            self._phases.pause_to_balancing = True
+            self._note_phase_switch("pause_met_balancing_stop", phases=self._phases.pause_phases)
 
     async def _restore_three_phases_locked(self) -> None:
         """Before a start or a take-over that is not the sun's (a plan window, a person's Start, a top-off, the car's
