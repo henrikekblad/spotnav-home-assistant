@@ -800,9 +800,7 @@ false
 "adapter.path.hass": "<HomeAssistant>",
 "adapter.path.inverted": false,
 "adapter.path.own_solar_off_option": "default",
-"adapter.path.own_solar_one_phase_values": [
-"on"
-],
+"adapter.path.own_solar_one_phase_values": [],
 "adapter.path.own_solar_option": "pure_solar",
 "adapter.path.own_solar_phase_entity_id": null,
 "adapter.path.own_solar_select": "select.peblar_smart_charging",

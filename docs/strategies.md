@@ -452,8 +452,8 @@ cannot, and for a direct site without the total it says the meter's total grid p
     Fast solar and Scheduled still are: Smart and Fast solar take part of the charge from the grid. Under Solar
     SpotNav selects Pure solar again in their place.
   - SpotNav's own phase switching is not used while the sun is handed to the Peblar: the phases are the Peblar's
-    own then. While its *Force single phase* switch is on, a Hybrid plan counts on the sun from one phase's minimum
-    (1.4 kW), else from three phases' (4.1 kW).
+    own then. A Hybrid plan counts on the sun from three phases' minimum (4.1 kW), since *Force single phase* takes
+    effect only while smart charging is Default.
   - The Peblar does not say when the car is full in Pure solar: it reads Suspended, as when it waits for sun. A
     full car therefore reads as one waiting for sun, and the charge stays on until the car's target or the
     unplug ends it.

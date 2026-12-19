@@ -540,16 +540,15 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         name="Peblar",
         # Pure solar is the Peblar's own regulation on the surplus alone (the library's PureSolar); Smart solar and Fast
         # solar take part of the charge from the grid. The core integration offers the solar modes only where the
-        # charger has a power meter configured (`solar_charging_allowed`). Force single phase holds that regulation to
-        # one phase.
+        # charger has a power meter configured (`solar_charging_allowed`). No phase setting is named for it: Force
+        # single phase is said to take effect only while smart charging is Default, so a charge on Pure solar is
+        # counted at three phases' minimum, the side that never counts on more sun than the charger takes.
         start_stop=StartStop(
             PATH_SWITCH_BUDGET,
             keys=("charge",),
             own_solar_options=("pure_solar",),
             own_solar_select_keys=("smart_charging",),
             own_solar_off_options=("default",),
-            own_solar_phase_keys=("force_single_phase",),
-            own_solar_one_phase_values=("on",),
         ),
         current_keys=("charge_current_limit",),
         policy=WritePolicy(min_interval_s=10.0, zero_pauses=True, max_pauses_per_10min=3),
