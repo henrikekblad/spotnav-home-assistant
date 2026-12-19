@@ -1329,6 +1329,15 @@ class BrandControl:
     #: which then moves with its voltage and would read as someone else's change), so a charge is bounded one of the
     #: role's steps below it. `False` for every other recipe.
     charge_power_bound_exclusive: bool = False
+    #: That entity is a signed power whose charge is below 0 (Alpha ESS's Dispatch Power, -AC limit..+AC limit), so a
+    #: grid charge is bounded by its `min`, negated, over the role's scale, not by its `max`. `False` for every other
+    #: recipe.
+    charge_power_bound_signed: bool = False
+    #: Every change of action writes the action left's `peak_first` roles first (to the new action's value), not only
+    #: a grid charge's or a sale's (`executor`'s `_lead`): for a recipe whose running command sends its values again on
+    #: any change of one (Alpha ESS's dispatch), so a change to an action that stops the command stops it before the
+    #: values found go back, never sending them in it. `False` for every other recipe.
+    stop_leads: bool = False
     #: The battery's BMS bounds a grid charge live: its present charge-current limit times its voltage
     #: (`facts.BatteryFacts.bms_charge_kw`), read every look, for the check's charge step, a live grid charge, a test
     #: action and the plan's cap alike; it only ever lowers a cap (Solis: a cold Dyness at 10 A x 377 V takes 3.7 kW
