@@ -51,6 +51,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
 from ..const import CONF_CHARGE_CONTROL, DOMAIN
@@ -153,7 +154,7 @@ async def async_hand_back_charger(hass: HomeAssistant, entry: ConfigEntry, *, wh
         # solar back to Default).
         if await adapter.path.async_leave_own_solar():
             done.append("its own solar mode left")
-    except Exception:  # noqa: BLE001 - logged; the current is still handed back
+    except (HomeAssistantError, TimeoutError):  # logged; the current is still handed back
         _LOGGER.warning("SpotNav charger %s: its own solar mode could not be left", label, exc_info=True)
 
     if adapter.capabilities.set_current:
