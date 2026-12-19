@@ -137,24 +137,25 @@ async def test_a_lowering_into_the_write_margin_inside_the_interval_waits_for_th
             break
     first = night.limit
     stops, writes = night.stops, len(night.writes)
-    # The house up within the charger's 10 s, the site at 20.5 A of 22: with 1.5 A left the regulator proposes an
-    # ampere less (the write margin is 2.2 A), and the yield stepper passes the reduction on as urgent; what the car is
-    # set to still fits the fuse with its own margin (1.5 A more would).
+    # The house up within the charger's 10 s, the site at 20.5 A of 22: 1.5 A is left, less than the 2.2 A the write
+    # margin keeps free, so no raise; but what the car is set to still fits the fuse with its own margin (1.5 A more
+    # would), so it is held at its setting, neither stopped nor lowered. The margin keeps a raise short; it never takes
+    # current off a charge the fuse has room for. (This test once expected an ampere off here: the car's draw, a
+    # little under its setting, rounded down. Repeated at every write that walked a cloud charger down an ampere a
+    # minute, `test_write_margin_ratchet.py`.)
     night.house = (20.5 - first, 1.2, 1.0)
     await night.step()
     assert night.stops == stops and night.on, f"stopped for a lowering into the write margin\n{night.log()}"
     assert night.writes[writes:] == [], f"{night.writes}\n{night.log()}"
-    # Lowered at the charger's next write.
+    # Nor lowered at the charger's next write.
     for _ in range(3):
         await night.step()
     assert night.stops == stops and night.on, night.log()
-    assert night.writes[writes:] == [first - 1], f"{night.writes}\n{night.log()}"
-    # Told as what each write is: the start's first write a raise, the lowering a lowering, not "increase_...".
+    assert night.writes[writes:] == [], f"{night.writes}\n{night.log()}"
+    assert night.limit == first, night.log()
+    # The start's first write told as the raise it is, and nothing written after it.
     wrote = [entry for entry in night.sc.regulator_decision_log if entry["outcome"] == "wrote"]
-    assert [(entry["to_a"], entry["reason"]) for entry in wrote[-2:]] == [
-        (first, "increase_within_safe_uncredited_margin"),
-        (first - 1, "lowering_within_safe_uncredited_margin"),
-    ], wrote[-2:]
+    assert (wrote[-1]["to_a"], wrote[-1]["reason"]) == (first, "increase_within_safe_uncredited_margin"), wrote[-1]
 
 
 async def test_an_overload_inside_the_interval_still_stops_the_charge(hass: HomeAssistant, monkeypatch, freezer) -> None:

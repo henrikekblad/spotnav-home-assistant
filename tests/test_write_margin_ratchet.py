@@ -56,7 +56,9 @@ def _site(currents: tuple[float, float, float]):
     return calculate_site_capacity(config, [])
 
 
-def _proposal(site_a: tuple[float, float, float], charger_a: tuple[float, float, float]) -> float | None:
+def _proposal(
+    site_a: tuple[float, float, float], charger_a: tuple[float, float, float], set_a: float | None
+) -> float | None:
     request = ChargerRequest(
         charger_entry_id="charge_amps",
         requested_current_a=16.0,
@@ -64,6 +66,7 @@ def _proposal(site_a: tuple[float, float, float], charger_a: tuple[float, float,
         min_current_a=6.0,
         measured_current_a=DirectPhaseMeasurement(*(PhaseValue(amps, AGE) for amps in charger_a)),
         write_margin_a=WRITE_MARGIN_A,
+        assigned_current_a=set_a,
     )
     decision = decide_charging_current(
         site_result=_site(site_a),
@@ -93,7 +96,7 @@ def test_the_reported_passes_keep_the_charger_at_the_current_it_was_set_to(
     phase even were the car to draw all of its setting, but less than the 6.5 A margin, so no raise; and no lowering
     either (the report's proposal was always an ampere under the setting)."""
     assert all(20.0 - site + set_a - car > 3.0 for site, car in zip(site_a, charger_a, strict=True))
-    proposed = _proposal(site_a, charger_a)
+    proposed = _proposal(site_a, charger_a, set_a)
     assert proposed is not None and proposed >= set_a, proposed
 
 
@@ -105,9 +108,16 @@ def test_a_car_drawing_under_its_setting_is_not_walked_down_while_the_fuse_has_r
     written = [set_a]
     for _ in range(8):
         car_a = set_a - 0.51
-        proposed = _proposal((house_a + car_a,) * 3, (car_a,) * 3)
+        proposed = _proposal((house_a + car_a,) * 3, (car_a,) * 3, set_a)
         assert proposed is not None
         # What the damper and the charger make of it: the proposal is written as it is (urgent, whole amps).
         set_a = proposed
         written.append(set_a)
     assert written == [15.0] * 9, written
+
+
+def test_the_setting_is_kept_only_where_the_fuse_alone_allows_it() -> None:
+    """Held at the setting only within the fuse's own room: with 0.3 A left under the fuse and the car 0.5 A under its
+    15 A, the fuse alone allows 14.8 A, so 14 A; with no setting on record (a first write), the draw as before."""
+    assert _proposal((19.7, 19.7, 19.7), (14.5, 14.5, 14.5), 15.0) == 14.0
+    assert _proposal((15.06, 15.44, 15.16), (14.49, 14.51, 14.52), None) == 14.0

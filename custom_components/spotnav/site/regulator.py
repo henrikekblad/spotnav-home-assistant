@@ -440,11 +440,16 @@ def _decide_phase(
     increase_reserved_a: float = 0.0,
     held_still: bool = False,
     write_margin_a: float = 0.0,
+    assigned_current_a: float | None = None,
 ) -> tuple[float | None, RegulatorReason]:
     """One phase's decision; see the module docstring for the rules. `held_still`: the phase's active power sits
     still and counts as fresh on another reading of the phase only: no increase on it (`held_still_no_raise`).
     `write_margin_a`: the room a rate-limited charger's write keeps free (`rate_limit_margin_a`), left out of a raise
-    and added to a lowering for an overload, never below the charger's minimum where the fuse alone allows it."""
+    and added to a lowering for an overload, never below the charger's minimum where the fuse alone allows it.
+    `assigned_current_a`: what the charger was last set to (`ChargerRequest.assigned_current_a`), `None` where not
+    known: where the margin leaves no raise, the charger is held at that setting, never above what the fuse alone
+    allows, rather than at its draw rounded down (a car draws under its setting, and each such write took an ampere
+    off it)."""
     if (
         measured_current.value is None
         or measured_current.problem is not None
@@ -504,7 +509,11 @@ def _decide_phase(
         if write_margin_a > 0.0 and cap >= min_current_a:
             # A rate-limited charger's write keeps room free for a house step until its next write; never so much
             # that the margin alone pauses (or keeps from starting) a charge the fuse allows, nor below its draw.
-            cap = max(min_current_a, current, cap - write_margin_a)
+            # Nor below its setting where the fuse alone allows that: a car draws some half an ampere under what it
+            # is set to, and its draw rounded down lowered it an ampere at every write (the night of 2026-12-18:
+            # 15, 14, 13, ... 7 A with the site at 15 A of 20).
+            kept = current if assigned_current_a is None else max(current, min(cap, assigned_current_a))
+            cap = max(min_current_a, kept, cap - write_margin_a)
         proposed = round_down_to_step(min(requested_current_a, cap), floor=min_current_a)
         return _legalize_or_pause(proposed, min_current_a, "increase_within_safe_uncredited_margin")
 
@@ -781,6 +790,7 @@ def decide_charging_current(
             increase_reserved_a=(increase_reserved_by_phase or {}).get(phase, 0.0),
             held_still=site_result.phase_signed_active_power_held_still.get(phase) is not None,
             write_margin_a=request.write_margin_a,
+            assigned_current_a=request.assigned_current_a,
         )
         per_phase[phase] = (value, reason)
         if reason == "increase_within_safe_uncredited_margin" and headroom is not None and measured.value is not None:
