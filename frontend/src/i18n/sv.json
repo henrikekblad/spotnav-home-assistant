@@ -978,6 +978,7 @@
   "entity.vehicle.automatic": "Automatisk avkänning",
   "entity.vehicle.several": "Fordonet har flera batterisensorer. Automatisk avkänning kan inte välja mellan dem, så laddnivån läses inte förrän du väljer en.",
   "entity.error.field.unknownVehicle": "Fordonet finns inte längre.",
+  "entity.error.field.inverterSensor": "Det är växelriktarens egen sensor, inte elmätaren vid huvudsäkringen: husets laster syns aldrig i den. Välj elmätarens sensor.",
   "issue.targetSocUnknown": "Målnivån kan inte planeras: fordonets laddnivå eller batterikapacitet är okänd. Öppna Plan för att välja sensor eller ange kapaciteten.",
   "settings.plan.mode.legend": "Ladda efter",
   "settings.plan.mode.energy": "Energi · kWh",

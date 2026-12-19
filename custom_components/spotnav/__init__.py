@@ -182,6 +182,7 @@ from .pool.control import PoolSpaControl
 from .heat.control import HeatControl
 from .heat.runtime import HeatShadow
 from .site.site_capacity_controller.phases import async_delete_phase_conflict_issue
+from .site.site_capacity_controller.inverter_meter import async_delete_inverter_meter_issue
 from .site.site_capacity_controller.split_phase import async_delete_split_phase_issue
 from .site.site_capacity_controller.unmeasured_phase import async_delete_unmeasured_phase_issue
 from .site.site_capacity_controller import (
@@ -1146,6 +1147,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await async_release_held_charges(hass, entry.data.get(CONF_CHARGER_ENTRY_IDS) or [])
             async_delete_phase_conflict_issue(hass, entry.entry_id)
             async_delete_split_phase_issue(hass, entry.entry_id)
+            async_delete_inverter_meter_issue(hass, entry.entry_id)
             async_delete_unmeasured_phase_issue(hass, entry.entry_id)
     elif (
         unloaded
@@ -1201,6 +1203,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         # Its single-phase conflict issue too (the unload before this left it, as for a reload).
         async_delete_phase_conflict_issue(hass, entry.entry_id)
         async_delete_split_phase_issue(hass, entry.entry_id)
+        async_delete_inverter_meter_issue(hass, entry.entry_id)
         async_delete_unmeasured_phase_issue(hass, entry.entry_id)
         await SiteHistory.async_remove_stored(hass, entry.entry_id)
         await DecisionRecorder.async_remove_stored(hass, entry.entry_id)

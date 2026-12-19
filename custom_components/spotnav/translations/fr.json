@@ -320,6 +320,7 @@
       "unit_expected_voltage": "Ce capteur doit indiquer une tension en V.",
       "unit_expected_reactive_power": "Ce capteur doit indiquer une puissance réactive en var ou kvar.",
       "unit_expected_apparent_power": "Ce capteur doit indiquer une puissance apparente en VA ou kVA.",
+      "inverter_sensor_not_grid_meter": "C'est le capteur propre de l'onduleur, pas le compteur réseau au fusible principal : la consommation de la maison et les bornes alimentées directement par le réseau n'y apparaissent jamais, le fusible ne serait donc pas protégé. Choisissez le capteur du compteur réseau (rempli là où SpotNav en a trouvé un).",
       "manual_entities_duplicate": "Chaque phase doit avoir sa propre entité.",
       "fee_value_required": "Saisissez votre propre montant, ou choisissez la suggestion.",
       "fee_no_suggestion": "Cette zone n'a pas de suggestion pour cela : saisissez votre propre montant ou choisissez rien.",
@@ -527,6 +528,7 @@
       "unit_expected_voltage": "Ce capteur doit indiquer une tension en V.",
       "unit_expected_reactive_power": "Ce capteur doit indiquer une puissance réactive en var ou kvar.",
       "unit_expected_apparent_power": "Ce capteur doit indiquer une puissance apparente en VA ou kVA.",
+      "inverter_sensor_not_grid_meter": "C'est le capteur propre de l'onduleur, pas le compteur réseau au fusible principal : la consommation de la maison et les bornes alimentées directement par le réseau n'y apparaissent jamais, le fusible ne serait donc pas protégé. Choisissez le capteur du compteur réseau (rempli là où SpotNav en a trouvé un).",
       "manual_entities_duplicate": "Chaque phase doit avoir sa propre entité.",
       "fee_value_required": "Saisissez votre propre montant, ou choisissez la suggestion.",
       "fee_no_suggestion": "Cette zone n'a pas de suggestion pour cela : saisissez votre propre montant ou choisissez rien.",
@@ -1007,6 +1009,14 @@
     "split_phase_not_supported_country": {
       "title": "{site} : le split-phase et les alimentations 100-127 V ne sont pas encore pris en charge",
       "description": "Le pays de Home Assistant est réglé sur **{country}**, où les logements ont une alimentation de 100-127 V (split-phase 120/240 V en Amérique du Nord). SpotNav ne le prend pas encore en charge et compterait le disjoncteur et les limites de puissance de **{site}** comme en triphasé 230/400 V, ce qui y est faux. SpotNav a donc arrêté l'équilibrage de charge de ce site : ses bornes sont maintenues au courant le plus bas, et la batterie domestique et les autres charges ne reçoivent rien du réseau. Ne comptez pas sur SpotNav pour protéger le disjoncteur principal ; désactivez le site dans SpotNav si vous avez besoin des bornes. Si la maison est ailleurs, réglez le bon pays dans Home Assistant (Paramètres → Système → Général). Ce message disparaît de lui-même une fois le pays changé."
+    },
+    "inverter_sensor_as_grid_meter": {
+      "title": "{site} mesure le fusible principal avec les capteurs propres de l'onduleur",
+      "description": "**{site}** lit son fusible principal sur {entities}. Ce sont les capteurs propres de l'onduleur, pas le compteur réseau au fusible principal : la consommation de la maison et les bornes alimentées directement par le réseau n'y apparaissent jamais, SpotNav pourrait donc surcharger le fusible. SpotNav a donc arrêté l'équilibrage de charge sur ce site : ses bornes sont maintenues à leur courant le plus bas, et la batterie domestique et les autres charges ne reçoivent rien du réseau. Ouvrez les réglages du site dans la carte SpotNav et choisissez plutôt les capteurs du compteur réseau. Ce message disparaît de lui-même une fois que c'est fait."
+    },
+    "inverter_sensor_as_grid_meter_found": {
+      "title": "{site} mesure le fusible principal avec les capteurs propres de l'onduleur",
+      "description": "**{site}** lit son fusible principal sur {entities}. Ce sont les capteurs propres de l'onduleur, pas le compteur réseau au fusible principal : la consommation de la maison et les bornes alimentées directement par le réseau n'y apparaissent jamais, SpotNav pourrait donc surcharger le fusible. SpotNav a donc arrêté l'équilibrage de charge sur ce site : ses bornes sont maintenues à leur courant le plus bas, et la batterie domestique et les autres charges ne reçoivent rien du réseau. Ouvrez les réglages du site dans la carte SpotNav et choisissez plutôt les capteurs du compteur réseau. SpotNav a trouvé ceux du compteur réseau : {grid}. Ce message disparaît de lui-même une fois que c'est fait."
     },
     "unmeasured_phase": {
       "title": "{site} : le compteur ne mesure pas {phase}",

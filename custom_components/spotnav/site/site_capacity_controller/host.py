@@ -134,6 +134,7 @@ class SiteHost(Protocol):
     _history_cancel: Callable[[], None] | None
     _hour_feed_failures: dict[str, int]
     _import_target_hold: ImportTargetHold
+    _inverter_meter_raised: tuple[str, ...] | None
     _last_draw: dict[str, tuple[float, float]]
     _last_logged_conflicts: list[SiteMembershipConflict]
     _last_seen_active_power_report_at: dict[PhaseName, datetime | None]
@@ -567,6 +568,9 @@ class SiteHost(Protocol):
     def _fresh_reading(value: PhaseValue | None, now: float, max_age_s: float) -> GridSignReading | None:
         ...
 
+    def _grid_meter_suggestions(self, found: tuple[str, ...]) -> tuple[str, ...]:
+        ...
+
     def _grid_sign_changed(self, changes: list[GridSignChange], *, save: bool) -> None:
         ...
 
@@ -643,6 +647,9 @@ class SiteHost(Protocol):
         ...
 
     def _in_charge(self, charger_entry_id: str) -> bool:
+        ...
+
+    def _inverter_meter(self) -> tuple[str, ...]:
         ...
 
     @staticmethod
@@ -997,6 +1004,9 @@ class SiteHost(Protocol):
         ...
 
     def _switched_own_reading(self, charger_controller: Any, phases: int) -> tuple[float, float] | None:
+        ...
+
+    def _sync_inverter_meter_issue(self) -> None:
         ...
 
     def _sync_phase_conflict_issue(self) -> None:

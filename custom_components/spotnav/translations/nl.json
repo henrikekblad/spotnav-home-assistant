@@ -320,6 +320,7 @@
       "unit_expected_voltage": "Deze sensor moet spanning doorgeven in V.",
       "unit_expected_reactive_power": "Deze sensor moet blindvermogen doorgeven in var of kvar.",
       "unit_expected_apparent_power": "Deze sensor moet schijnbaar vermogen doorgeven in VA of kVA.",
+      "inverter_sensor_not_grid_meter": "Dit is de eigen sensor van de omvormer, niet de netmeter bij de hoofdzekering: het verbruik in huis en laadpalen die rechtstreeks uit het net worden gevoed, zijn er nooit in te zien, dus de zekering zou niet beschermd zijn. Kies de sensor van de netmeter (ingevuld waar SpotNav er een vond).",
       "manual_entities_duplicate": "Elke fase heeft een eigen entiteit nodig.",
       "fee_value_required": "Vul een eigen bedrag in, of kies het voorstel.",
       "fee_no_suggestion": "Dit prijsgebied heeft er geen voorstel voor: vul een eigen bedrag in of kies niets.",
@@ -527,6 +528,7 @@
       "unit_expected_voltage": "Deze sensor moet spanning doorgeven in V.",
       "unit_expected_reactive_power": "Deze sensor moet blindvermogen doorgeven in var of kvar.",
       "unit_expected_apparent_power": "Deze sensor moet schijnbaar vermogen doorgeven in VA of kVA.",
+      "inverter_sensor_not_grid_meter": "Dit is de eigen sensor van de omvormer, niet de netmeter bij de hoofdzekering: het verbruik in huis en laadpalen die rechtstreeks uit het net worden gevoed, zijn er nooit in te zien, dus de zekering zou niet beschermd zijn. Kies de sensor van de netmeter (ingevuld waar SpotNav er een vond).",
       "manual_entities_duplicate": "Elke fase heeft een eigen entiteit nodig.",
       "fee_value_required": "Vul een eigen bedrag in, of kies het voorstel.",
       "fee_no_suggestion": "Dit prijsgebied heeft er geen voorstel voor: vul een eigen bedrag in of kies niets.",
@@ -1007,6 +1009,14 @@
     "split_phase_not_supported_country": {
       "title": "{site}: split-phase en aansluitingen van 100-127 V worden nog niet ondersteund",
       "description": "Het land van Home Assistant staat op **{country}**, waar woningen een aansluiting van 100-127 V hebben (120/240 V split-phase in Noord-Amerika). SpotNav ondersteunt dat nog niet en zou de zekering en de vermogensgrenzen van **{site}** rekenen als voor 230/400 V driefase, wat daar niet klopt. Daarom heeft SpotNav de load balancing van deze locatie gestopt: de laders worden op de laagste stroom gehouden, en de thuisbatterij en andere verbruikers krijgen niets van het net. Vertrouw er niet op dat SpotNav de hoofdzekering beschermt; zet de locatie in SpotNav uit als je de laders terug nodig hebt. Staat het huis ergens anders, stel dan het juiste land in Home Assistant in (Instellingen → Systeem → Algemeen). Dit bericht verdwijnt vanzelf zodra het land is gewijzigd."
+    },
+    "inverter_sensor_as_grid_meter": {
+      "title": "{site} meet de hoofdzekering met de eigen sensoren van de omvormer",
+      "description": "**{site}** leest de hoofdzekering af van {entities}. Dat zijn de eigen sensoren van de omvormer, niet de netmeter bij de hoofdzekering: het verbruik in huis en laadpalen die rechtstreeks uit het net worden gevoed, zijn er nooit in te zien, dus SpotNav zou de zekering kunnen overbelasten. Daarom is SpotNav gestopt met load balancing op deze locatie: de laadpalen worden op hun laagste stroom gehouden, en de thuisbatterij en andere verbruikers krijgen niets uit het net. Open de instellingen van de locatie in de SpotNav-kaart en kies in plaats daarvan de sensoren van de netmeter. Deze melding verdwijnt vanzelf zodra dat gedaan is."
+    },
+    "inverter_sensor_as_grid_meter_found": {
+      "title": "{site} meet de hoofdzekering met de eigen sensoren van de omvormer",
+      "description": "**{site}** leest de hoofdzekering af van {entities}. Dat zijn de eigen sensoren van de omvormer, niet de netmeter bij de hoofdzekering: het verbruik in huis en laadpalen die rechtstreeks uit het net worden gevoed, zijn er nooit in te zien, dus SpotNav zou de zekering kunnen overbelasten. Daarom is SpotNav gestopt met load balancing op deze locatie: de laadpalen worden op hun laagste stroom gehouden, en de thuisbatterij en andere verbruikers krijgen niets uit het net. Open de instellingen van de locatie in de SpotNav-kaart en kies in plaats daarvan de sensoren van de netmeter. SpotNav vond die van de netmeter: {grid}. Deze melding verdwijnt vanzelf zodra dat gedaan is."
     },
     "unmeasured_phase": {
       "title": "{site}: de meter meet {phase} niet",

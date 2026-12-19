@@ -978,6 +978,7 @@
   "entity.vehicle.automatic": "Automatische detectie",
   "entity.vehicle.several": "Deze auto heeft meerdere batterijsensoren. Automatische detectie kan daar niet tussen kiezen, dus het laadniveau wordt pas gelezen als je er één kiest.",
   "entity.error.field.unknownVehicle": "Die auto is niet meer beschikbaar.",
+  "entity.error.field.inverterSensor": "Dat is de eigen sensor van de omvormer, niet de netmeter bij de hoofdzekering: het verbruik in huis is er nooit in te zien. Kies de sensor van de netmeter.",
   "issue.targetSocUnknown": "Het laaddoel kan niet worden gepland: het laadniveau of de batterijcapaciteit van de auto is onbekend. Open Plan om een sensor te kiezen of de capaciteit in te voeren.",
   "settings.plan.mode.legend": "Laden op",
   "settings.plan.mode.energy": "Energie · kWh",

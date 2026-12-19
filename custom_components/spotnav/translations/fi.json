@@ -320,6 +320,7 @@
       "unit_expected_voltage": "Tämän anturin on ilmoitettava jännite yksikössä V.",
       "unit_expected_reactive_power": "Tämän anturin on ilmoitettava loisteho yksikössä var tai kvar.",
       "unit_expected_apparent_power": "Tämän anturin on ilmoitettava näennäisteho yksikössä VA tai kVA.",
+      "inverter_sensor_not_grid_meter": "Tämä on invertterin oma anturi, ei pääsulakkeen sähkömittari: talon kuormat ja suoraan verkosta syötetyt laturit eivät näy siinä koskaan, joten sulaketta ei suojattaisi. Valitse sähkömittarin anturi (täytetty valmiiksi, jos SpotNav löysi sellaisen).",
       "manual_entities_duplicate": "Jokainen vaihe tarvitsee oman entiteettinsä.",
       "fee_value_required": "Anna oma luku tai valitse ehdotus.",
       "fee_no_suggestion": "Hinta-alueella ei ole tälle ehdotusta: anna oma luku tai valitse ei mitään.",
@@ -527,6 +528,7 @@
       "unit_expected_voltage": "Tämän anturin on ilmoitettava jännite yksikössä V.",
       "unit_expected_reactive_power": "Tämän anturin on ilmoitettava loisteho yksikössä var tai kvar.",
       "unit_expected_apparent_power": "Tämän anturin on ilmoitettava näennäisteho yksikössä VA tai kVA.",
+      "inverter_sensor_not_grid_meter": "Tämä on invertterin oma anturi, ei pääsulakkeen sähkömittari: talon kuormat ja suoraan verkosta syötetyt laturit eivät näy siinä koskaan, joten sulaketta ei suojattaisi. Valitse sähkömittarin anturi (täytetty valmiiksi, jos SpotNav löysi sellaisen).",
       "manual_entities_duplicate": "Jokainen vaihe tarvitsee oman entiteettinsä.",
       "fee_value_required": "Anna oma luku tai valitse ehdotus.",
       "fee_no_suggestion": "Hinta-alueella ei ole tälle ehdotusta: anna oma luku tai valitse ei mitään.",
@@ -1007,6 +1009,14 @@
     "split_phase_not_supported_country": {
       "title": "{site}: split-phase- ja 100-127 V:n syöttöjä ei vielä tueta",
       "description": "Home Assistantin maaksi on asetettu **{country}**, jossa kodeissa on 100-127 V:n syöttö (Pohjois-Amerikassa 120/240 V split-phase). SpotNav ei vielä tue sitä ja laskisi kohteen **{site}** sulakkeen ja tehorajat kuin 230/400 V:n kolmivaiheiselle, mikä on siellä väärin. Siksi SpotNav on lopettanut tämän kohteen kuormanhallinnan: sen laturit pidetään pienimmällä virralla, eikä kotiakku tai muut kuormat saa mitään verkosta. Älä luota siihen, että SpotNav suojaa pääsulaketta; kytke kohde pois SpotNavista, jos tarvitset laturit takaisin. Jos talo on muualla, aseta oikea maa Home Assistantiin (Asetukset → Järjestelmä → Yleiset). Viesti katoaa itsestään, kun maa vaihdetaan."
+    },
+    "inverter_sensor_as_grid_meter": {
+      "title": "{site} mittaa pääsulaketta invertterin omilla antureilla",
+      "description": "**{site}** lukee pääsulakkeensa antureista {entities}. Ne ovat invertterin omia antureita, eivät pääsulakkeen sähkömittari: talon kuormat ja suoraan verkosta syötetyt laturit eivät näy niissä koskaan, joten SpotNav voisi ylikuormittaa sulakkeen. Siksi SpotNav on lopettanut tämän kohteen kuormantasauksen: sen laturit pidetään pienimmällä virralla, eikä kotiakku tai muut kuormat saa mitään verkosta. Avaa kohteen asetukset SpotNav-kortissa ja valitse sen sijaan sähkömittarin anturit. Viesti poistuu itsestään, kun se on tehty."
+    },
+    "inverter_sensor_as_grid_meter_found": {
+      "title": "{site} mittaa pääsulaketta invertterin omilla antureilla",
+      "description": "**{site}** lukee pääsulakkeensa antureista {entities}. Ne ovat invertterin omia antureita, eivät pääsulakkeen sähkömittari: talon kuormat ja suoraan verkosta syötetyt laturit eivät näy niissä koskaan, joten SpotNav voisi ylikuormittaa sulakkeen. Siksi SpotNav on lopettanut tämän kohteen kuormantasauksen: sen laturit pidetään pienimmällä virralla, eikä kotiakku tai muut kuormat saa mitään verkosta. Avaa kohteen asetukset SpotNav-kortissa ja valitse sen sijaan sähkömittarin anturit. SpotNav löysi sähkömittarin anturit: {grid}. Viesti poistuu itsestään, kun se on tehty."
     },
     "unmeasured_phase": {
       "title": "{site}: mittari ei mittaa vaihetta {phase}",

@@ -978,6 +978,7 @@
   "entity.vehicle.automatic": "Détection automatique",
   "entity.vehicle.several": "Ce véhicule a plusieurs capteurs de batterie. La détection automatique ne peut pas choisir entre eux, son niveau de charge n'est donc pas lu tant que vous n'en choisissez pas un.",
   "entity.error.field.unknownVehicle": "Ce véhicule n'est plus disponible.",
+  "entity.error.field.inverterSensor": "C'est le capteur propre de l'onduleur, pas le compteur réseau au fusible principal : la consommation de la maison n'y apparaît jamais. Choisissez le capteur du compteur réseau.",
   "issue.targetSocUnknown": "Le niveau de charge cible ne peut pas être planifié : le niveau de charge ou la capacité de batterie du véhicule est inconnu. Ouvrez Plan pour choisir un capteur ou saisir la capacité.",
   "settings.plan.mode.legend": "Charger selon",
   "settings.plan.mode.energy": "Énergie · kWh",

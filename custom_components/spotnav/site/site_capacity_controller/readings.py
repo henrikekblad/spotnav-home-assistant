@@ -413,6 +413,7 @@ class Readings(_Host):
             self._readings_key(),
             self._single_phase_conflict(),
             self._split_phase(),
+            self._inverter_meter(),
             self._unmeasured_phase(),
             self.site_phases,
             self._meter_freeze.frozen,
@@ -525,6 +526,7 @@ class Readings(_Host):
             phase_conflict=self._single_phase_conflict(),
             meter_frozen=self._meter_freeze.frozen,
             split_phase=self._split_phase(),
+            inverter_meter=bool(self._inverter_meter()),
             unmeasured_phase=self._unmeasured_phase(),
         )
 

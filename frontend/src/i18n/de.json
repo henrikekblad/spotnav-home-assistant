@@ -978,6 +978,7 @@
   "entity.vehicle.automatic": "Automatische Erkennung",
   "entity.vehicle.several": "Dieses Fahrzeug hat mehrere Batteriesensoren. Die automatische Erkennung kann nicht zwischen ihnen wählen, daher wird sein Ladestand erst gelesen, wenn du einen wählst.",
   "entity.error.field.unknownVehicle": "Dieses Fahrzeug ist nicht mehr verfügbar.",
+  "entity.error.field.inverterSensor": "Das ist der eigene Sensor des Wechselrichters, nicht der Netzzähler an der Hauptsicherung: Die Verbraucher im Haus erscheinen darin nie. Wähle den Sensor des Netzzählers.",
   "issue.targetSocUnknown": "Das Ladeziel lässt sich nicht planen: Ladestand oder Batteriekapazität des Fahrzeugs ist unbekannt. Öffne Plan, um einen Sensor zu wählen oder die Kapazität einzugeben.",
   "settings.plan.mode.legend": "Laden nach",
   "settings.plan.mode.energy": "Energie · kWh",

@@ -442,6 +442,15 @@ sensor without a device class can be picked, which a DIY meter reader needs. Spo
 unit instead: current in A or mA, power in W or kW, voltage in V, reactive power in var or kvar,
 and apparent power in VA or kVA; a sensor in another unit is refused.
 
+The sensors must be the grid meter's, at the main fuse, never the inverter's own. An inverter's phase
+current or phase power only shows what passes through the inverter: the house's loads and a charger fed
+straight from the grid never show in it, so the fuse would not be protected. SpotNav refuses the
+inverter sensors it knows (for example Sigenergy's *Inverter phase A current* and *Plant phase A active
+power*; the grid meter there is *Plant grid phase A active power*) and fills in the grid meter's
+sensor of the same integration where it finds one. A voltage may come from the inverter. A site saved
+with such a sensor before this check is held as for a lost meter (chargers at their lowest current) with
+a Repairs message that names the sensors, until the grid meter's are chosen.
+
 - In direct mode **Site current source suggestions** lists current sources found among existing
   entities, **Choose manually (three separate entities, one per phase)**, **Enter one entity + its
   phase attributes manually**, and **Skip for now (configure later)**. The last one lets you create

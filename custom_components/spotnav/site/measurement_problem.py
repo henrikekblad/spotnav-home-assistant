@@ -22,6 +22,7 @@ from typing import Final, Literal
 
 from .site_capacity import (
     PHASES,
+    REASON_INVERTER_METER,
     REASON_PHASE_CONFLICT,
     REASON_SPLIT_PHASE,
     REASON_UNMEASURED_PHASE,
@@ -106,6 +107,7 @@ def measurement_problem(
     if result.state not in UNHEALTHY_STATES or result.reason in (
         REASON_PHASE_CONFLICT,
         REASON_SPLIT_PHASE,
+        REASON_INVERTER_METER,
         REASON_UNMEASURED_PHASE,
     ):
         # A single-phase site whose charger draws on several phases has no phase's sensor to name: its own

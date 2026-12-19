@@ -99,6 +99,7 @@ from ..site.site_detection import (
     is_single_phase_candidate,
     MeterCandidate,
 )
+from ..site.inverter_meter import ERROR_INVERTER_SENSOR, site_details_inverter_errors, source_inverter_entities
 from ..site.site_membership import site_membership_errors
 from ..vehicles.charger_inventory import charger_entries
 from ..vehicles.choices import (
@@ -1311,10 +1312,15 @@ class SpotNavChargingConfigFlow(
             choice = user_input["choice"]
             if choice == MANUAL_ATTRIBUTES_CHOICE:
                 return await self.async_step_site_manual_source()
-            (
-                self._site_current_source_choice,
-                self._site_current_source,
-            ) = resolve_site_current_choice(self._site_current_candidates, choice)
+            choice_kind, source = resolve_site_current_choice(self._site_current_candidates, choice)
+            if source_inverter_entities(self.hass, source):
+                # An inverter's own phase current is no grid meter: the house's loads never show in it.
+                return self.async_show_form(
+                    step_id="site_current_suggestions",
+                    data_schema=schema,
+                    errors={"choice": ERROR_INVERTER_SENSOR},
+                )
+            self._site_current_source_choice, self._site_current_source = choice_kind, source
             return await self.async_step_site_details()
         return self.async_show_form(step_id="site_current_suggestions", data_schema=schema)
 
@@ -1381,10 +1387,15 @@ class SpotNavChargingConfigFlow(
             errors = site_details_unit_errors(
                 self.hass, user_input, mode, skip_direct_fields=skip_direct_fields
             )
+            # An inverter's own sensor is no grid meter: refused, the grid meter's pre-filled where one is found.
+            inverter_errors, suggested = site_details_inverter_errors(
+                self.hass, user_input, mode, skip_direct_fields=skip_direct_fields
+            )
+            errors.update(inverter_errors)
             if errors:
                 return self.async_show_form(
                     step_id="site_details",
-                    data_schema=self.add_suggested_values_to_schema(schema, user_input),
+                    data_schema=self.add_suggested_values_to_schema(schema, suggested),
                     errors=errors,
                 )
             # Resolved once and reused by every charger's wiring step and the parser: per-charger

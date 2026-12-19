@@ -320,6 +320,7 @@
       "unit_expected_voltage": "Este sensor debe informar de la tensión en V.",
       "unit_expected_reactive_power": "Este sensor debe informar de la potencia reactiva en var o kvar.",
       "unit_expected_apparent_power": "Este sensor debe informar de la potencia aparente en VA o kVA.",
+      "inverter_sensor_not_grid_meter": "Este es el sensor propio del inversor, no el medidor de red en el fusible principal: los consumos de la casa y los cargadores alimentados directamente desde la red nunca aparecen en él, así que el fusible no estaría protegido. Elige el sensor del medidor de red (rellenado donde SpotNav encontró uno).",
       "manual_entities_duplicate": "Cada fase necesita su propia entidad.",
       "fee_value_required": "Introduce tu propia cifra, o elige la sugerencia.",
       "fee_no_suggestion": "Esta zona no tiene sugerencia para esto: introduce tu propia cifra o elige nada.",
@@ -527,6 +528,7 @@
       "unit_expected_voltage": "Este sensor debe informar de la tensión en V.",
       "unit_expected_reactive_power": "Este sensor debe informar de la potencia reactiva en var o kvar.",
       "unit_expected_apparent_power": "Este sensor debe informar de la potencia aparente en VA o kVA.",
+      "inverter_sensor_not_grid_meter": "Este es el sensor propio del inversor, no el medidor de red en el fusible principal: los consumos de la casa y los cargadores alimentados directamente desde la red nunca aparecen en él, así que el fusible no estaría protegido. Elige el sensor del medidor de red (rellenado donde SpotNav encontró uno).",
       "manual_entities_duplicate": "Cada fase necesita su propia entidad.",
       "fee_value_required": "Introduce tu propia cifra, o elige la sugerencia.",
       "fee_no_suggestion": "Esta zona no tiene sugerencia para esto: introduce tu propia cifra o elige nada.",
@@ -1007,6 +1009,14 @@
     "split_phase_not_supported_country": {
       "title": "{site}: el split-phase y los suministros de 100-127 V aún no son compatibles",
       "description": "El país de Home Assistant está configurado como **{country}**, donde las viviendas tienen un suministro de 100-127 V (split-phase de 120/240 V en Norteamérica). SpotNav aún no es compatible con eso y calcularía el fusible y los límites de potencia de **{site}** como en trifásico de 230/400 V, lo que allí es incorrecto. Por eso SpotNav ha dejado de equilibrar la carga de este sitio: sus cargadores se mantienen en la corriente más baja, y la batería doméstica y otras cargas no reciben nada de la red. No confíes en que SpotNav proteja el fusible principal; desactiva el sitio en SpotNav si necesitas recuperar los cargadores. Si la casa está en otro lugar, configura el país correcto en Home Assistant (Ajustes → Sistema → General). Este mensaje desaparece solo cuando se cambia el país."
+    },
+    "inverter_sensor_as_grid_meter": {
+      "title": "{site} mide el fusible principal con los sensores propios del inversor",
+      "description": "**{site}** lee su fusible principal de {entities}. Son los sensores propios del inversor, no el medidor de red en el fusible principal: los consumos de la casa y los cargadores alimentados directamente desde la red nunca aparecen en ellos, así que SpotNav podría sobrecargar el fusible. Por eso SpotNav ha dejado de equilibrar la carga en esta instalación: sus cargadores se mantienen en su corriente más baja, y la batería doméstica y las demás cargas no reciben nada de la red. Abre los ajustes de la instalación en la tarjeta de SpotNav y elige en su lugar los sensores del medidor de red. Este mensaje desaparece por sí solo una vez hecho."
+    },
+    "inverter_sensor_as_grid_meter_found": {
+      "title": "{site} mide el fusible principal con los sensores propios del inversor",
+      "description": "**{site}** lee su fusible principal de {entities}. Son los sensores propios del inversor, no el medidor de red en el fusible principal: los consumos de la casa y los cargadores alimentados directamente desde la red nunca aparecen en ellos, así que SpotNav podría sobrecargar el fusible. Por eso SpotNav ha dejado de equilibrar la carga en esta instalación: sus cargadores se mantienen en su corriente más baja, y la batería doméstica y las demás cargas no reciben nada de la red. Abre los ajustes de la instalación en la tarjeta de SpotNav y elige en su lugar los sensores del medidor de red. SpotNav encontró los del medidor de red: {grid}. Este mensaje desaparece por sí solo una vez hecho."
     },
     "unmeasured_phase": {
       "title": "{site}: el contador no mide {phase}",

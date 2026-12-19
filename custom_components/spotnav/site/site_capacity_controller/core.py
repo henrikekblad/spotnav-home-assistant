@@ -81,6 +81,7 @@ from .life import Life
 from .readings import Readings
 from .phases import Phases
 from .split_phase import SplitPhase
+from .inverter_meter import InverterMeter
 from .unmeasured_phase import UnmeasuredPhase
 from .regulation import Regulation
 from .credits import Credits
@@ -104,7 +105,8 @@ _LOGGER = logging.getLogger(__package__)  # the controller's one logger, whichev
 
 
 class SiteCapacityController(
-    Life, Readings, Phases, SplitPhase, UnmeasuredPhase, Regulation, Credits, Apply, Lowering, MeasurementLost, Unread, BatteryRules, Resume,
+    Life, Readings, Phases, SplitPhase, InverterMeter, UnmeasuredPhase, Regulation, Credits, Apply, Lowering, MeasurementLost,
+    Unread, BatteryRules, Resume,
     ActiveControl,
     Stepping, ImportTarget, TargetRelease, TargetStatus, GridSign, Switched, House, Diagnostics,
 ):
@@ -217,6 +219,9 @@ class SiteCapacityController(
         self._split_leg: str | None = None
         self._split_country: str | None = None
         self._split_issue_raised: str | bool | None = None
+        # The inverter's own sensors the fuse is read from as the Repairs issue says them (`inverter_meter.py`; empty:
+        # none raised; `None` until the first judgement).
+        self._inverter_meter_raised: tuple[str, ...] | None = None
         # A line not measured on 230 V between phases (`unmeasured_phase.py`): the sign that holds the site, when
         # (`_yield_now`) one was last seen, whether the held line read live since; a charger's sign waiting out its
         # confirmation (which line, since when); and what its issue says as raised by this run (`False`: none).
@@ -644,6 +649,7 @@ class SiteCapacityController(
         self._recompute_part("noting a charger's unusable reading", self._update_unread)
         self._sync_phase_conflict_issue()
         self._sync_split_phase_issue()
+        self._sync_inverter_meter_issue()
         self._sync_unmeasured_phase_issue()
         previous_decisions = self.regulator_decisions
         self.regulator_decisions = self._compute_regulator_decisions()
