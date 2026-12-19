@@ -258,6 +258,12 @@ class SiteCapacityController(
         # resume or probe, or a write it was told of (`note_charger_write`). An overload trusts the charger's own
         # reading over the damper's memory only on a reading taken after that (`charger_above_written`).
         self._written_at: dict[str, float] = {}
+        # An overload's lowering a charger's write interval refused, held for its next write within the fuse's rating
+        # (`decide.overload.ride_through_fits_a`): until when (epoch seconds) the first hold of that overload waits,
+        # per charger. Kept until a pass finds the charger out of the overload, so a hold never runs past one write
+        # interval; the timer runs a pass at that end, so the lowering goes out at the first write allowed.
+        self._ride_through_until: dict[str, float] = {}
+        self._ride_through_timer_cancel: Callable[[], None] | None = None
         # Last logged apply outcome per charger, so a line is emitted per change rather than per
         # recompute.
         self._logged_apply_outcomes: dict[str, tuple[Any, ...]] = {}

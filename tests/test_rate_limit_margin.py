@@ -1,9 +1,11 @@
 """Room kept free after a write to a charger that load balancing had to stop because it would not take a lower current
 yet (`regulator.rate_limit_margin_a`). Beta reports showed `safety_stop: rate_limited` once or twice a day on an Alfen
 over modbus and twice in a night on a Peblar, each a house load that stepped up right after a current write the
-charger takes only every 10 s. Once a charger has had such a stop, for a week each write keeps room free on every phase
-it draws on, more for a longer lock (`rate_limit_margin_w`), so a step within it fits until the next write is allowed; a
-larger one still stops the charge. A charger never so stopped charges exactly as before.
+charger takes only every 10 s. Once a charger has had such a stop, for three days each write keeps room free on every
+phase it draws on, more for a longer lock (`rate_limit_margin_w`: 1.5 A at 10 s up to 3.0 A at 60 s, from a field review
+of minute data), so a step within it fits until the next write is allowed; a larger one still stops the charge unless
+the site stays within the fuse's rating until that write (`decide.overload.ride_through_fits_a`). A charger never so
+stopped charges exactly as before.
 
 The end-to-end cases drive the night of 2026-11-23 (`test_field_safety_stop_23_november.py`): an Alfen over modbus,
 a 22 A limit, a pass every five seconds."""
@@ -27,23 +29,39 @@ from custom_components.spotnav.site.regulator import (
 from custom_components.spotnav.site.site_capacity import PhaseValue
 from custom_components.spotnav.site.site_capacity_controller import SiteCapacityController
 
-from .test_field_safety_stop_23_november import _BATTERY_RISES, _BATTERY_STARTS, _HOUSE, _the_night
+from .test_field_safety_stop_23_november import _HOUSE, _OVER_RATING_RISES, _OVER_RATING_STARTS, _the_night
 from .world import controller_of
 
 
-def test_the_margin_grows_with_the_charger_s_lock() -> None:
-    assert rate_limit_margin_w(0.0) == 0.0 and rate_limit_margin_w(4.9) == 0.0
-    assert rate_limit_margin_w(5.0) == 500.0 and rate_limit_margin_w(10.0) == 500.0
-    assert rate_limit_margin_w(35.0) == pytest.approx(1000.0)
-    assert rate_limit_margin_w(60.0) == 1500.0 and rate_limit_margin_w(90.0) == 1500.0 and rate_limit_margin_w(900.0) == 1500.0
-
-
-def test_the_margin_holds_for_a_week_after_a_rate_limited_stop_only() -> None:
+@pytest.mark.parametrize(
+    ("interval_s", "margin_a"),
+    [
+        (0.0, 0.0),
+        (4.9, 0.0),
+        (5.0, 1.5),
+        (10.0, 1.5),
+        (35.0, 2.25),
+        (60.0, 3.0),
+        (90.0, 3.0),
+        (900.0, 3.0),
+    ],
+)
+def test_the_margin_grows_with_the_charger_s_lock(interval_s: float, margin_a: float) -> None:
+    """1.5 A at a 10 s interval or less (none under 5 s), linearly up to 3.0 A at 60 s and more, at 230 V."""
     now = dt_util.utcnow()
+    assert rate_limit_margin_w(interval_s) == pytest.approx(margin_a * 230.0)
+    assert rate_limit_margin_a(interval_s, last_stop_at=now, now=now) == pytest.approx(margin_a)
+
+
+def test_the_margin_holds_for_three_days_after_a_rate_limited_stop_only() -> None:
+    now = dt_util.utcnow()
+    assert RATE_LIMIT_MARGIN_DAYS == 3.0
     assert rate_limit_margin_a(10.0, last_stop_at=None, now=now) == 0.0
-    assert rate_limit_margin_a(10.0, last_stop_at=now - timedelta(days=1), now=now) == pytest.approx(500.0 / 230.0)
-    assert rate_limit_margin_a(60.0, last_stop_at=now - timedelta(days=6, hours=23), now=now) == pytest.approx(1500.0 / 230.0)
-    assert rate_limit_margin_a(10.0, last_stop_at=now - timedelta(days=RATE_LIMIT_MARGIN_DAYS), now=now) == 0.0
+    assert rate_limit_margin_a(10.0, last_stop_at=now - timedelta(days=1), now=now) == pytest.approx(1.5)
+    assert rate_limit_margin_a(60.0, last_stop_at=now - timedelta(hours=71, minutes=59), now=now) == pytest.approx(3.0)
+    assert rate_limit_margin_a(60.0, last_stop_at=now - timedelta(hours=72), now=now) == 0.0
+    # A new stop starts the three days again.
+    assert rate_limit_margin_a(60.0, last_stop_at=now - timedelta(hours=1), now=now) == pytest.approx(3.0)
     # OCPP's must-lower is read back, never held by its budget.
     assert rate_limit_margin_a(10.0, last_stop_at=now, now=now, confirms_must_lower=True) == 0.0
 
@@ -67,17 +85,17 @@ def _phase(headroom: float, current: float, requested: float, margin: float, min
 
 
 def test_a_raise_stops_short_of_the_fuse_by_the_margin_and_a_lowering_goes_further() -> None:
-    margin = 1500.0 / 230.0
-    # Room for 10 A more at 6 A: without the margin 16, with it 6 + 10 - 6.5 -> 9.
+    margin = 690.0 / 230.0
+    # Room for 10 A more at 6 A: without the margin 16, with it 6 + 10 - 3 -> 13.
     assert _phase(10.0, 6.0, 16.0, 0.0) == (16.0, "increase_within_safe_uncredited_margin")
-    assert _phase(10.0, 6.0, 16.0, margin) == (9.0, "increase_within_safe_uncredited_margin")
+    assert _phase(10.0, 6.0, 16.0, margin) == (13.0, "increase_within_safe_uncredited_margin")
     # Already within the margin: held where it is, never lowered by it.
-    assert _phase(3.0, 10.0, 16.0, margin)[0] == 10.0
-    # Not drawing yet, room for 11 A: started at 6 A rather than kept from starting by the margin.
-    assert _phase(11.0, 0.0, 16.0, margin) == (6.0, "increase_within_safe_uncredited_margin")
-    # An overload of 2 A at 16 A: 14 without the margin, 7 with it, the minimum at most.
+    assert _phase(2.0, 10.0, 16.0, margin)[0] == 10.0
+    # Not drawing yet, room for 8 A: started at 6 A rather than kept from starting by the margin.
+    assert _phase(8.0, 0.0, 16.0, margin) == (6.0, "increase_within_safe_uncredited_margin")
+    # An overload of 2 A at 16 A: 14 without the margin, 11 with it, the minimum at most.
     assert _phase(-2.0, 16.0, 16.0, 0.0) == (14.0, "reducing_current_due_to_active_import_overload")
-    assert _phase(-2.0, 16.0, 16.0, margin) == (7.0, "reducing_current_due_to_active_import_overload")
+    assert _phase(-2.0, 16.0, 16.0, margin) == (11.0, "reducing_current_due_to_active_import_overload")
     assert _phase(-5.0, 12.0, 16.0, margin) == (6.0, "reducing_current_due_to_active_import_overload")
     # Below the minimum the fuse alone pauses, as without the margin.
     assert _phase(-8.0, 12.0, 16.0, margin) == _phase(-8.0, 12.0, 16.0, 0.0)
@@ -102,34 +120,35 @@ async def test_after_the_night_s_first_stop_the_same_step_is_cut_in_time(
 ) -> None:
     night = await _the_night(hass, monkeypatch, freezer, f"second{int(signed)}", signed=signed, margin=True)
     cc = night.cc
-    # No stop before: the night's first safety stop comes as it came, and is kept.
-    await night.overloaded_until_stopped((_BATTERY_STARTS, _BATTERY_RISES))
+    # No stop before: the night's first safety stop comes as it came (over the fuse's rating), and is kept.
+    await night.overloaded_until_stopped((_OVER_RATING_STARTS, _OVER_RATING_RISES))
     stopped_at = cc.rate_limited_stop_at
     assert stopped_at is not None
     await hass.async_block_till_done()
     assert cc._store_record()[RATE_LIMITED_STOP_STORE_KEY] == stopped_at.isoformat()  # noqa: SLF001
     margin = _rate_limit_margin(cc)
-    assert margin["active"] is True and margin["margin_a"] == pytest.approx(500.0 / 230.0, abs=0.01)
+    assert margin["active"] is True and margin["margin_a"] == pytest.approx(1.5, abs=0.01)
     # Resumed once the battery is done and the safety gap is over.
     night.house = _HOUSE
     await night.run(600.0)
     assert night.on and night.car_a() == 12.0, night.log()
-    # The battery again: this time the first cut keeps room for the second step, and the charge runs on.
+    # The battery again: this time the cut keeps 1.5 A free (8 A where the fuse alone needs 10 A), so the next step
+    # of 1.2 A within the charger's 10 s fits under the limit: no second lowering, no hold, no stop.
     stops, writes = night.stops, len(night.writes)
-    night.house = _BATTERY_STARTS
+    night.house = _OVER_RATING_STARTS
     await night.step()
-    night.house = _BATTERY_RISES
+    night.house = (12.7, 1.2, 1.0)
     for _ in range(6):
         await night.step()
     assert night.stops == stops and night.on, night.log()
-    assert night.writes[writes:] == [6], f"{night.writes}\n{night.log()}"
+    assert night.writes[writes:] == [8], f"{night.writes}\n{night.log()}"
 
 
-async def test_the_rate_limited_stop_is_kept_through_a_restart_and_forgotten_after_a_week(
+async def test_the_rate_limited_stop_is_kept_through_a_restart_and_forgotten_after_three_days(
     hass: HomeAssistant, monkeypatch, freezer
 ) -> None:
     night = await _the_night(hass, monkeypatch, freezer, "restart", margin=True)
-    await night.overloaded_until_stopped((_BATTERY_STARTS, _BATTERY_RISES))
+    await night.overloaded_until_stopped((_OVER_RATING_STARTS, _OVER_RATING_RISES))
     stopped_at = night.cc.rate_limited_stop_at
     assert stopped_at is not None
     await hass.async_block_till_done()
@@ -154,12 +173,12 @@ async def test_a_step_within_the_margin_right_after_a_write_fits(hass: HomeAssis
     stops, writes = night.stops, len(night.writes)
     night.house = (7.5, 1.2, 1.0)
     await night.step()
-    assert night.writes[writes:] == [11], f"{night.writes}\n{night.log()}"  # 13 less the 2.2 A kept
+    assert night.writes[writes:] == [12], f"{night.writes}\n{night.log()}"  # 14 less the 1.5 A kept, whole amps
     # 1.5 A more within the charger's 10 s: within the room kept.
     night.house = (9.0, 1.2, 1.0)
     for _ in range(4):
         await night.step()
-    assert night.stops == stops and night.on and night.writes[writes:] == [11], f"{night.writes}\n{night.log()}"
+    assert night.stops == stops and night.on and night.writes[writes:] == [12], f"{night.writes}\n{night.log()}"
 
 
 async def test_a_step_after_the_charger_s_interval_is_lowered_as_before(hass: HomeAssistant, monkeypatch, freezer) -> None:
@@ -167,20 +186,39 @@ async def test_a_step_after_the_charger_s_interval_is_lowered_as_before(hass: Ho
     stops, writes = night.stops, len(night.writes)
     night.house = (7.5, 1.2, 1.0)
     await night.step()
-    assert night.writes[writes:] == [11], f"{night.writes}\n{night.log()}"
+    assert night.writes[writes:] == [12], f"{night.writes}\n{night.log()}"
     await night.run(15.0)
     night.house = (13.0, 1.2, 1.0)
     for _ in range(4):
         await night.step()
     assert night.stops == stops and night.on, night.log()
-    assert night.writes[-1] < 11, f"{night.writes}\n{night.log()}"
+    assert night.writes[-1] < 12, f"{night.writes}\n{night.log()}"
 
 
-async def test_a_step_beyond_the_margin_inside_the_interval_still_stops_the_charge(
+async def test_a_step_beyond_the_margin_inside_the_interval_over_the_rating_still_stops_the_charge(
     hass: HomeAssistant, monkeypatch, freezer
 ) -> None:
     night = await _stopped_before(hass, monkeypatch, freezer, "beyond")
     writes = len(night.writes)
-    # 5.5 A more within the 10 s: past the room kept, and the lowering it needs is not taken yet: the last resort.
-    await night.overloaded_until_stopped(((7.5, 1.2, 1.0), (13.0, 1.2, 1.0)))
-    assert night.writes[writes:] == [11], f"{night.writes}\n{night.log()}"
+    # 7 A more within the 10 s: past the room kept, L1 at some 26.5 A over the 25 A rating, and the lowering it needs is
+    # not taken yet: the last resort.
+    await night.overloaded_until_stopped(((7.5, 1.2, 1.0), (14.5, 1.2, 1.0)))
+    assert night.writes[writes:] == [12], f"{night.writes}\n{night.log()}"
+
+
+async def test_a_step_beyond_the_margin_within_the_rating_waits_for_the_next_write(
+    hass: HomeAssistant, monkeypatch, freezer
+) -> None:
+    """4.5 A more within the 10 s: past the room kept and over the 22 A limit, but L1 at some 24 A within the 25 A
+    rating: the lowering the charger refuses waits for its next write and goes out then, no stop."""
+    night = await _stopped_before(hass, monkeypatch, freezer, "beyondheld")
+    stops, writes = night.stops, len(night.writes)
+    night.house = (7.5, 1.2, 1.0)
+    await night.step()
+    night.house = (12.0, 1.2, 1.0)
+    await night.step()
+    assert night.stops == stops and night.on and night.writes[writes:] == [12], f"{night.writes}\n{night.log()}"
+    await night.step()
+    assert night.stops == stops and night.on, night.log()
+    assert len(night.writes[writes:]) == 2 and night.writes[-1] < 12, f"{night.writes}\n{night.log()}"
+    assert night.write_times[-1] - night.write_times[-2] == pytest.approx(10.0)

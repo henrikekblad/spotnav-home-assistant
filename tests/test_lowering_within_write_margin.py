@@ -8,8 +8,9 @@ with yield stepping on. The charge started at 12 A with the room the write keeps
 interval refused it, and a refused must-lower stops the charge: the DC charger was stopped "to protect the fuse" with
 the site at 7.5 A of 20, then restarted, over and over. The write margin is there for exactly such a step: a charger
 set at no more than the fuse allows with its own margin kept (`RegulatorDecision.fuse_room_a`) stays under the fuse
-until its next write, so that lowering is held and tried again. An overload, or a lowering in the protection band,
-still stops the charge when the charger cannot take it in time.
+until its next write, so that lowering is held and tried again. A lowering in the protection band still stops the
+charge when the charger cannot take it in time; so does an overload, unless the site stays within the main fuse's own
+rating until that next write (`decide.overload.ride_through_fits_a`).
 """
 
 from __future__ import annotations
@@ -72,7 +73,7 @@ def _decide(*, site_l1_a: float, measured_a: float, write_margin_a: float) -> Re
 
 def test_the_room_is_known_on_an_increase_and_left_out_of_an_overload() -> None:
     """The reported pass: the DC charger reads 2.19 A of its 12 A, the house's L1 is at 7.5 A of a 19 A limit, and
-    2.2 A is kept free for the charger's interval: 11 A is proposed, 13.69 A would still fit."""
+    2.2 A is kept free for the charger's interval (that day's margin): 11 A is proposed, 13.69 A would still fit."""
     margin = 500.0 / 230.0
     decision = _decide(site_l1_a=7.5, measured_a=2.19, write_margin_a=margin)
     assert decision.reason == "increase_within_safe_uncredited_margin"
@@ -109,7 +110,7 @@ def test_a_raise_on_the_chargers_draw_that_gives_it_less_than_it_was_set_to_is_t
 
 async def _stepping_night(hass: HomeAssistant, monkeypatch, freezer, name: str):
     """The night's site (`test_field_safety_stop_23_november`): an Alfen over modbus that takes a write every 10 s,
-    stopped for it a day before (so each write keeps 2.2 A free), the plan's charge at 16 A, with yield stepping on:
+    stopped for it a day before (so each write keeps 1.5 A free), the plan's charge at 16 A, with yield stepping on:
     every reduction the regulator proposes reaches the damper as urgent."""
     night = await _the_night(hass, monkeypatch, freezer, name, signed=True, amps=16, margin=True)
     night.cc._rate_limited_stop_at = dt_util.utcnow() - timedelta(days=1)  # noqa: SLF001
@@ -125,7 +126,7 @@ async def test_a_lowering_into_the_write_margin_inside_the_interval_waits_for_th
 ) -> None:
     night = await _stepping_night(hass, monkeypatch, freezer, "noisewithin")
     # The house at 7.5 A on L1: the car is cut to 11 A. Then stopped and started again, as the DC charger was: the
-    # regulator's first write after the start is its proposal, with 2.2 A of the 22 A limit kept free.
+    # regulator's first write after the start is its proposal, with 1.5 A of the 22 A limit kept free.
     night.house = (7.5, 1.2, 1.0)
     await night.run(20.0)
     await night.cc.async_stop()
@@ -137,13 +138,13 @@ async def test_a_lowering_into_the_write_margin_inside_the_interval_waits_for_th
             break
     first = night.limit
     stops, writes = night.stops, len(night.writes)
-    # The house up within the charger's 10 s, the site at 20.5 A of 22: 1.5 A is left, less than the 2.2 A the write
-    # margin keeps free, so no raise; but what the car is set to still fits the fuse with its own margin (1.5 A more
+    # The house up within the charger's 10 s, the site at 21 A of 22: 1 A is left, less than the 1.5 A the write
+    # margin keeps free, so no raise; but what the car is set to still fits the fuse with its own margin (1 A more
     # would), so it is held at its setting, neither stopped nor lowered. The margin keeps a raise short; it never takes
     # current off a charge the fuse has room for. (This test once expected an ampere off here: the car's draw, a
     # little under its setting, rounded down. Repeated at every write that walked a cloud charger down an ampere a
     # minute, `test_write_margin_ratchet.py`.)
-    night.house = (20.5 - first, 1.2, 1.0)
+    night.house = (21.0 - first, 1.2, 1.0)
     await night.step()
     assert night.stops == stops and night.on, f"stopped for a lowering into the write margin\n{night.log()}"
     assert night.writes[writes:] == [], f"{night.writes}\n{night.log()}"
@@ -158,8 +159,27 @@ async def test_a_lowering_into_the_write_margin_inside_the_interval_waits_for_th
     assert (wrote[-1]["to_a"], wrote[-1]["reason"]) == (first, "increase_within_safe_uncredited_margin"), wrote[-1]
 
 
-async def test_an_overload_inside_the_interval_still_stops_the_charge(hass: HomeAssistant, monkeypatch, freezer) -> None:
+async def test_an_overload_inside_the_interval_over_the_rating_still_stops_the_charge(
+    hass: HomeAssistant, monkeypatch, freezer
+) -> None:
     night = await _stepping_night(hass, monkeypatch, freezer, "overwithin")
     writes = len(night.writes)
-    await night.overloaded_until_stopped(((7.5, 1.2, 1.0), (13.0, 1.2, 1.0)))
-    assert night.writes[writes:] == [11], f"{night.writes}\n{night.log()}"
+    # The cut to 12 A, then L1 at some 26.5 A within the charger's 10 s, over the 25 A rating: the stop.
+    await night.overloaded_until_stopped(((7.5, 1.2, 1.0), (14.5, 1.2, 1.0)))
+    assert night.writes[writes:] == [12], f"{night.writes}\n{night.log()}"
+
+
+async def test_an_overload_inside_the_interval_within_the_rating_waits_for_the_next_write(
+    hass: HomeAssistant, monkeypatch, freezer
+) -> None:
+    night = await _stepping_night(hass, monkeypatch, freezer, "overheld")
+    stops, writes = night.stops, len(night.writes)
+    night.house = (7.5, 1.2, 1.0)
+    await night.step()
+    # L1 at some 24 A within the charger's 10 s: over the 22 A limit, within the 25 A rating.
+    night.house = (12.0, 1.2, 1.0)
+    await night.step()
+    assert night.stops == stops and night.on and night.writes[writes:] == [12], f"{night.writes}\n{night.log()}"
+    await night.step()
+    assert night.stops == stops and night.on, night.log()
+    assert len(night.writes[writes:]) == 2 and night.writes[-1] < 12, f"{night.writes}\n{night.log()}"
