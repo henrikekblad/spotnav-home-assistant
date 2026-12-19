@@ -3123,7 +3123,7 @@ SOLIS_CONTROL: Final = BrandControl(
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
     bms_charge_limit=True,
     hardware_test_first=True,
-    recipe_rev=2,
+    recipe_rev=3,
     note="The inverter's RC force through solis_modbus's services (Pho3niX90). Hold: force charge at 0 W; grid"
     " charge: force charge at the rate, within the BMS's charge limit; sale: force discharge. Each call sends its"
     " power and a 5-minute RC Timeout; SpotNav renews every 2 minutes (stated, timed by the hardware test). Never run"
