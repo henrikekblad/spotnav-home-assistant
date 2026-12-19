@@ -385,6 +385,9 @@ export interface HouseAnswer {
     outdoor: { source: string | null; sensor: string | null };
     holiday_calendar: string | null;
     solar_forecasts: string[];
+    /** The Energy dashboard's solar statistics that lack the hours the others have: no hour has the production, so
+     * the house's whole load cannot be worked out. Empty from a backend before them. */
+    production_missing: string[];
   };
   /** `null` without a heat pump meter found, set or ambiguous, and from a backend before heat. */
   heat: HeatView | null;
@@ -872,6 +875,7 @@ export function decodeHouse(raw: unknown): HouseDecodeResult {
           outdoor: { source: textOrNull(outdoor.source), sensor: textOrNull(outdoor.sensor) },
           holiday_calendar: textOrNull(sources.holiday_calendar),
           solar_forecasts: list(sources.solar_forecasts).map(text),
+          production_missing: additive(sources, "production_missing", (value) => list(value).map(text), []),
         },
         heat: additive(source, "heat", heatView, null),
         saving: additive(source, "saving", saving, null),

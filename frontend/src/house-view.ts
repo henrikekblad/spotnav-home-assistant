@@ -324,6 +324,19 @@ export function heatLine(language: Language, answer: HouseAnswer, words?: Entity
   });
 }
 
+/** Why the house has no figure when one of the Energy dashboard's solar sources lacks its hours, naming it and the
+ * fix; `null` while none does. */
+export function productionGapLine(language: Language, answer: HouseAnswer, words?: EntityWords): string | null {
+  const missing = answer.sources.production_missing;
+  if (missing.length === 0) {
+    return null;
+  }
+  const names = missing.map((id) => entityName(words, id)).join(", ");
+  const battery = answer.battery;
+  const noPlan = battery !== null && battery.status === "no_plan" && battery.reason === "no_house_forecast";
+  return translate(language, noPlan ? "house.noPlan.productionGap" : "house.productionGap", { names });
+}
+
 /** The status lines of the learning periods that hold something back now, one each ("Nätladdning högst 1,4 kW medan
  * husets toppar lärs in (9 dygn kvar)."; with no grid charge at all "Lär sig husets toppar, 2 dygn kvar. Laddar inte
  * från nätet förrän dess."); none when nothing is held back. */
@@ -743,6 +756,9 @@ export function houseSources(doc: Document, language: Language, answer: HouseAns
         : translate(language, "house.sources.solarLearning", { names, left: daysLeft(language, left) }),
     );
   }
+  if (sources.production_missing.length > 0) {
+    add(translate(language, "house.productionGap", { names: sources.production_missing.map((id) => entityName(words, id)).join(", ") }));
+  }
   const heat = answer.heat;
   if (heat !== null && heat.status === "found" && heat.entity_id !== null) {
     const from = heat.source === "energy_dashboard" ? "house.sources.heatFromDashboard" : heat.source === "integration" ? "house.sources.heatFromIntegration" : "house.sources.heatFromSetting";
@@ -858,7 +874,16 @@ function nowPanel(input: HouseRenderInput, answer: HouseAnswer, panel: HTMLEleme
   wrap.dataset["part"] = "now";
   wrap.append(renderNow({ doc, language, answer, live, width: input.nowWidth ?? input.width, height: input.ui.fill ?? null, idPrefix: input.idPrefix, nowMs: input.nowMs }));
   panel.append(wrap);
-  const plan = planSentence(language, answer, input.nowMs);
+  // A solar source without its hours: the line says why the house (and a battery's plan) has no figure.
+  const gap = productionGapLine(language, answer, input.entityWords);
+  if (gap !== null) {
+    const line = element(doc, "p", C.entityWarning, gap);
+    line.setAttribute("role", "status");
+    line.dataset["line"] = "production-gap";
+    panel.append(line);
+  }
+  const gapSaysPlan = gap !== null && answer.battery?.status === "no_plan" && answer.battery.reason === "no_house_forecast";
+  const plan = gapSaysPlan ? null : planSentence(language, answer, input.nowMs);
   if (plan !== null) {
     const line = element(doc, "p", H.line, plan);
     line.dataset["line"] = "plan";
