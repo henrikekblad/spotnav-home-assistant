@@ -21,6 +21,7 @@ from ...const import (
     DEFAULT_MAX_AGE_S,
     MEASUREMENT_MODE_DIRECT,
 )
+from ...execution.charge_progress import START_ACK_TIMEOUT_S
 from ...execution.chargers.base import WRITE_SESSION_START, WRITE_SOLAR
 from ...runtime import controller_for
 from ..measurement_source import read_phase_measurement, source_from_dict
@@ -56,7 +57,9 @@ from .decide.credits import (
     start_allowance_for_battery,
     start_credit_a,
     start_credit_cap,
+    start_credit_life_s,
     start_needs_a,
+    start_report_lag_s,
     undrawn_a,
     written_at_reading,
 )
@@ -92,6 +95,8 @@ class Credits(_Host):
         amps: float,
         baseline: Mapping[PhaseName, float | None],
         battery: tuple[float | None, dict[PhaseName, float] | None],
+        *,
+        sent: bool = False,
     ) -> None:
         self._start_credits.pop(charger_entry_id, None)
         self._credited_a.pop(charger_entry_id, None)
@@ -108,6 +113,7 @@ class Credits(_Host):
             self._start_credit_seq,
             battery[0],
             battery[1],
+            sent,
         )
 
     def _drawn_a(
@@ -147,7 +153,7 @@ class Credits(_Host):
             was = self._seen_charging.get(charger_entry_id)
             self._seen_charging[charger_entry_id] = charging
             if not charging:
-                if charger_controller is None or not charger_controller.start_pending:
+                if charger_controller is None or not self._start_on_its_way(charger_entry_id, charger_controller):
                     self._end_start_credit(charger_entry_id)
                 continue
             if was is False and charger_entry_id not in self._start_credits:
@@ -157,13 +163,60 @@ class Credits(_Host):
                         charger_entry_id, amps, previous.measured_phase_current_a, previous_battery
                     )
 
+    def _start_report_interval_s(self, charger_entry_id: str, charger_controller: Any) -> float:
+        """How far apart (s) this charger's own reports come: the slowest of its reading's entities, once each one's
+        cadence is known (`ReportCadence`); else the least time its write policy keeps between two writes, which is
+        a cloud's round (`WritePolicy.min_interval_s`); 0 where neither says."""
+        entity_ids = self._charger_reading_entity_ids().get(charger_entry_id) or []
+        intervals = [self._cadence.interval_s(entity_id) for entity_id in entity_ids]
+        known = [interval for interval in intervals if interval is not None]
+        if known and len(known) == len(intervals):
+            return max(known)
+        policy = getattr(getattr(charger_controller, "adapter", None), "policy", None)
+        interval = getattr(policy, "min_interval_s", None)
+        return float(interval) if isinstance(interval, (int, float)) and not isinstance(interval, bool) else 0.0
+
+    def _start_credit_life_s(self, charger_entry_id: str) -> float:
+        """How long this charger's start credit lasts (`start_credit_life_s`): `START_CREDIT_S`, longer for a charger
+        whose reports come further apart."""
+        return start_credit_life_s(
+            self._start_report_interval_s(charger_entry_id, controller_for(self.hass, charger_entry_id)),
+            ack_s=START_ACK_TIMEOUT_S,
+            least_s=START_CREDIT_S,
+            most_s=START_RESERVATION_S,
+        )
+
+    def _start_on_its_way(self, charger_entry_id: str, charger_controller: Any) -> bool:
+        """Whether a start of ours is on its way to this charger as the site reckons it: still pending at the charger
+        (`ChargingController.start_pending`), or past that but not reported yet (`_start_unreported`). Such a charger
+        asks for what it was given and is never known idle, so an overload meanwhile lowers it as any charge."""
+        return bool(charger_controller.start_pending) or self._start_unreported(charger_entry_id, charger_controller)
+
+    def _start_unreported(self, charger_entry_id: str, charger_controller: Any) -> bool:
+        """Whether a start of ours (`reserve_start`) may still be on its way to this charger, or taken by the car with
+        the charger not saying so yet: its credit was begun before the start command went out, and a charger read
+        over a cloud says "Charging" only at its next report, which may come after its start no longer counts as
+        pending (`START_ACK_TIMEOUT_S`). 2026-12-19 10:30: a Charge Amps polled every 30 s said "Charging" 30.04 s
+        after its start; the credit ended 10 ms before it, and the one begun when it said so started from a reading
+        that already carried the car. For as long as its reports may lag (`start_report_lag_s`) its credit stands;
+        after that a charger still not charging draws nothing of its own, and the credit ends."""
+        credit = self._start_credits.get(charger_entry_id)
+        if credit is None or not credit.sent:
+            return False
+        lag_s = start_report_lag_s(
+            self._start_report_interval_s(charger_entry_id, charger_controller),
+            ack_s=START_ACK_TIMEOUT_S,
+            life_s=self._start_credit_life_s(charger_entry_id),
+        )
+        return self._yield_now() - credit.since <= lag_s
+
     def _credited_measurements(
         self, requests: list[ChargerRequest], site_a: Mapping[PhaseName, float | None]
     ) -> dict[str, DirectPhaseMeasurement]:
         """Each charger just started credited with the draw the site shows it took, where that is more than its own
         reading; the chargers not credited are left out.
 
-        While a start credit holds (`START_CREDIT_S`) and the charger's own reading still shows it drawing nothing
+        While a start credit holds (`START_CREDIT_S`, longer for a charger reported seldom: `_start_credit_life_s`) and the charger's own reading still shows it drawing nothing
         on every phase it uses, each such phase is credited with what the site's current rose by since the start,
         never more than the charger was given: the amps of the start, the current on record, and what the
         regulator last wrote, whichever is least. Exactly as a measured draw would be. One rise is credited once:
@@ -194,7 +247,7 @@ class Credits(_Host):
             phases = None if request is None else request.phases_used()
             if measured is None or not phases:
                 continue
-            if now - credit.since > START_CREDIT_S:
+            if now - credit.since > self._start_credit_life_s(charger_entry_id):
                 self._end_start_credit(charger_entry_id)
                 continue
             values = {phase: measured.get(phase) for phase in phases}
@@ -554,7 +607,7 @@ class Credits(_Host):
             return
         # The site's current just before the start goes out: what it rises by from here may be the car's.
         self._begin_start_credit(
-            charger_entry_id, amps, self._calculate().measured_phase_current_a, self._battery_reading()
+            charger_entry_id, amps, self._calculate().measured_phase_current_a, self._battery_reading(), sent=True
         )
         self._start_reservations[charger_entry_id] = (
             float(amps),

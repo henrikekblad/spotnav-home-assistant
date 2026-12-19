@@ -174,7 +174,7 @@ class Lowering(_Host):
         """Pause a switch-only charger in a charge, through the regulator's own pause. A pause of ours still settling
         (the charger has not answered it yet) is not sent again, as for a charger whose current is set; once it has
         had its time, a charger still charging is paused again."""
-        if not (charger_controller.charging or charger_controller.start_pending):
+        if not (charger_controller.charging or self._start_on_its_way(charger_entry_id, charger_controller)):
             self._log_active_control_outcome(charger_entry_id, decision, outcome="held", detail="not_charging")
             return
         if charger_controller.resting and decision.reason in IMPORT_TARGET_REASONS:

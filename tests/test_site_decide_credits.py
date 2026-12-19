@@ -270,3 +270,19 @@ def test_the_reservations_on_their_way() -> None:
         "L1": 6.0,
         "L3": 0.0,
     }
+
+
+def test_how_long_a_start_of_ours_may_go_unreported() -> None:
+    # A charger reporting every 30 s: its acknowledgement time and one report; every 5 s: about as before.
+    assert d.start_report_lag_s(30.0, ack_s=30.0, life_s=90.0) == 60.0
+    assert d.start_report_lag_s(5.0, ack_s=30.0, life_s=90.0) == 35.0
+    assert d.start_report_lag_s(0.0, ack_s=30.0, life_s=90.0) == 30.0
+    # Never longer than the credit lasts.
+    assert d.start_report_lag_s(90.0, ack_s=30.0, life_s=120.0) == 120.0
+
+
+def test_how_long_a_start_credit_lasts() -> None:
+    assert d.start_credit_life_s(5.0, ack_s=30.0, least_s=90.0, most_s=120.0) == 90.0
+    assert d.start_credit_life_s(30.0, ack_s=30.0, least_s=90.0, most_s=120.0) == 90.0
+    assert d.start_credit_life_s(40.0, ack_s=30.0, least_s=90.0, most_s=120.0) == 110.0
+    assert d.start_credit_life_s(90.0, ack_s=30.0, least_s=90.0, most_s=120.0) == 120.0

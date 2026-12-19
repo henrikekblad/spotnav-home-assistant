@@ -507,8 +507,9 @@ class Regulation(_Host):
         charger controller that cannot say.
         """
         charger_controller = controller_for(self.hass, charger_entry_id)
-        # Off, and no start of ours on its way: it asks for nothing. A start the charger has not answered yet asks for
-        # what it was given, or the regulator would pause the start it is waiting for. So does a charger whose current
+        # Off, and no start of ours on its way: it asks for nothing. A start the charger has not answered yet, or not
+        # reported yet (`_start_on_its_way`), asks for what it was given, or the regulator would pause the start it is
+        # waiting for, and leave a car it does not know of alone in an overload. So does a charger whose current
         # is set that waits on its own solar regulation (a Peblar on Pure solar): it begins drawing by itself when the
         # sun comes, so it keeps room for its current, and a pause for asking nothing would undo the hand-over and
         # spend the charger's pauses. A switch-only one there is the switched path's (`switched.py`).
@@ -517,13 +518,12 @@ class Regulation(_Host):
             and getattr(charger_controller, "on_own_solar", False) is True
             and getattr(charger_controller, "is_switch_only", False) is not True
         )
-        if charger_controller is None or (
-            not charger_controller.charging and not charger_controller.start_pending and not waits_on_own_solar
-        ):
+        on_its_way = charger_controller is not None and self._start_on_its_way(charger_entry_id, charger_controller)
+        if charger_controller is None or (not charger_controller.charging and not on_its_way and not waits_on_own_solar):
             return requested_current_a(loaded=False, charging=False, start_pending=False, balancing_a=None)
         return requested_current_a(
             loaded=True,
             charging=charger_controller.charging,
-            start_pending=charger_controller.start_pending or waits_on_own_solar,
+            start_pending=on_its_way or waits_on_own_solar,
             balancing_a=charger_controller.balancing_current().amps,
         )
