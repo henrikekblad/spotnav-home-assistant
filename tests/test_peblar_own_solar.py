@@ -20,7 +20,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.spotnav.execution.chargers.base import MODE_OWN_SOLAR, MODE_START, MODE_STOP
+from custom_components.spotnav.execution.chargers.base import MODE_OWN_SOLAR, MODE_START, MODE_STOP, STOP_HELD_AT_FLOOR
 from custom_components.spotnav.execution.controller import ChargingController, ChargingPlan
 from custom_components.spotnav.execution.hybrid_execution import charge_power_limits
 from custom_components.spotnav.flows.charger_detection import detect_charger
@@ -29,7 +29,7 @@ from custom_components.spotnav.runtime import domain_data
 
 from .charger_helpers import detected_config
 from .charger_shapes import _e, register_shape, SHAPES
-from .world import controller_of, set_site_power_w, solar_setup, tick_site
+from .world import controller_of, set_charger_delivered_a, set_site_current_a, set_site_power_w, solar_setup, tick_site
 
 pytestmark = pytest.mark.usefixtures("offline_relay")
 
@@ -70,6 +70,9 @@ def _obedient(hass: HomeAssistant) -> list[tuple[str, str]]:
         for entity_id in _ids(call):
             written.append((entity_id, "off"))
             hass.states.async_set(entity_id, "off")
+            if entity_id == SWITCH and hass.states.get(STATUS) is not None:
+                # Paused, the Peblar offers nothing: the car stops drawing.
+                hass.states.async_set(STATUS, "suspended")
 
     async def set_value(call: ServiceCall) -> None:
         hass.states.async_set(call.data["entity_id"], str(call.data["value"]), {"unit_of_measurement": "A"})
@@ -149,8 +152,7 @@ async def test_a_peblar_with_solar_modes_is_added_with_pure_solar_and_its_phase_
         "own_solar_select": SELECT,
         "own_solar_option": "pure_solar",
         "own_solar_off_option": "default",
-        "own_solar_phase_entity": SINGLE_PHASE,
-    }
+    }, "no phase setting: Force single phase is not counted on for Pure solar"
 
 
 async def test_a_peblar_without_a_power_meter_offers_no_solar_mode_and_is_added_without_one(
@@ -272,14 +274,16 @@ async def test_a_peblar_never_learns_to_rest(hass: HomeAssistant) -> None:
     await controller.async_shutdown()
 
 
-async def test_force_single_phase_says_a_charge_on_pure_solar_starts_on_one_phase(hass: HomeAssistant) -> None:
+async def test_a_charge_on_pure_solar_is_counted_at_three_phases_whatever_force_single_phase_reads(
+    hass: HomeAssistant,
+) -> None:
+    """Force single phase is said to take effect only while smart charging is Default: the cautious side, three
+    phases' minimum, until a Peblar shows otherwise."""
     controller, _written = await _peblar(hass)
 
     assert controller.own_solar_start_phases() is None
     hass.states.async_set(SINGLE_PHASE, "on")
-    assert controller.own_solar_start_phases() == 1
-    hass.states.async_set(SINGLE_PHASE, "unavailable")
-    assert controller.own_solar_start_phases() is None, "unreadable: the charger's phases, the higher start power"
+    assert controller.own_solar_start_phases() is None
     await controller.async_shutdown()
 
 
@@ -383,17 +387,16 @@ async def test_under_hybrid_a_plan_window_has_default_and_its_end_gives_pure_sol
     assert controller.charge_origin == "solar"
 
 
-async def test_hybrid_counts_on_sun_from_one_phases_minimum_for_a_peblar_forced_to_one_phase(
+async def test_hybrid_counts_on_sun_from_three_phases_minimum_for_a_peblar_on_pure_solar(
     hass: HomeAssistant,
 ) -> None:
     await _stack(hass, STRATEGY_HYBRID)
     settings = domain_data(hass).auto_store.settings(CHARGER)
     _kw, bounds_w = charge_power_limits(hass, CHARGER, settings)
-    assert charge_power_limits(hass, CHARGER, settings, sun=True)[1] == bounds_w
 
     hass.states.async_set(SINGLE_PHASE, "on")
 
-    assert charge_power_limits(hass, CHARGER, settings, sun=True)[1] == 6 * 230.0
+    assert charge_power_limits(hass, CHARGER, settings, sun=True)[1] == bounds_w
 
 
 @pytest.mark.parametrize("how", ["removed", "disabled"])
@@ -422,3 +425,139 @@ async def test_a_pure_solar_the_person_chose_before_spotnav_is_left_at_the_hand_
     await hass.async_block_till_done()
 
     assert _selected(written) == []
+
+
+# --- fuse first: load balancing while the sun is handed to the Peblar
+
+
+async def test_load_balancing_lowers_and_pauses_a_peblar_on_pure_solar_and_gives_pure_solar_back(
+    hass: HomeAssistant,
+) -> None:
+    """In Pure solar the charge current limit is still the most the Peblar may take: a lowering writes it, and leaves
+    the switch, the mode and the hand-over as they are. An overload's pause turns the switch off and leaves the mode;
+    the regulator's resume gives Pure solar back, never Default."""
+    controller, written = await _peblar(hass)
+    numbers: list[float] = []
+
+    async def set_value(call: ServiceCall) -> None:
+        numbers.append(float(call.data["value"]))
+        hass.states.async_set(call.data["entity_id"], str(call.data["value"]), {"unit_of_measurement": "A"})
+
+    hass.services.async_register("number", "set_value", set_value)
+    await controller.async_start(cause="solar")
+    hass.states.async_set(STATUS, "charging")
+    await hass.async_block_till_done()
+
+    await controller.async_apply_regulated_current(8, must_lower=True)
+    await hass.async_block_till_done()
+    assert numbers[-1] == 8.0
+    assert hass.states.get(SWITCH).state == "on" and _selected(written) == ["pure_solar"]
+    assert controller.adapter.path.mode() == MODE_OWN_SOLAR and controller.on_own_solar is True
+
+    await controller.async_apply_regulated_current(0, must_lower=True)
+    hass.states.async_set(STATUS, "suspended")
+    await hass.async_block_till_done()
+    assert hass.states.get(SWITCH).state == "off" and controller.paused_by_balancing is True
+    assert _selected(written) == ["pure_solar"], "a pause selects nothing"
+    assert hass.states.get(SELECT).state == "pure_solar"
+
+    controller.set_start_cap(lambda: 16.0)
+    assert await controller.async_battery_probe_start(16, capped=True) is True
+    await hass.async_block_till_done()
+    assert hass.states.get(SWITCH).state == "on" and controller.paused_by_balancing is False
+    assert _selected(written) == ["pure_solar"], "the resume keeps the hand-over: no Default"
+    assert controller.adapter.path.mode() == MODE_OWN_SOLAR
+    await controller.async_shutdown()
+
+
+async def test_overload_pauses_of_a_peblar_on_pure_solar_keep_to_three_in_ten_minutes(hass: HomeAssistant) -> None:
+    """Beyond the budget the pause holds the charge at 6 A, which load balancing counts, as on Default."""
+    controller, written = await _peblar(hass)
+    numbers: list[float] = []
+
+    async def set_value(call: ServiceCall) -> None:
+        numbers.append(float(call.data["value"]))
+        hass.states.async_set(call.data["entity_id"], str(call.data["value"]), {"unit_of_measurement": "A"})
+
+    hass.services.async_register("number", "set_value", set_value)
+    await controller.async_start(cause="solar")
+    path = controller.adapter.path
+    for _pause in range(3):
+        hass.states.async_set(SWITCH, "on")
+        assert await path.async_stop() is True
+    hass.states.async_set(SWITCH, "on")
+
+    assert await path.async_stop() == STOP_HELD_AT_FLOOR
+    assert numbers[-1] == 6.0 and hass.states.get(SWITCH).state == "on"
+    assert [value for entity_id, value in written if entity_id == SWITCH].count("off") == 3
+    assert _selected(written) == ["pure_solar"]
+    await controller.async_shutdown()
+
+
+async def test_under_load_balancing_a_peblar_waiting_on_pure_solar_is_left_on_and_one_over_the_fuse_is_lowered(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The whole stack with load balancing on. Waiting for sun (Suspended) the Peblar asks for its current, as a
+    start on its way does: it begins drawing by itself, so it is neither paused for asking nothing nor spends its
+    pauses. Charging 16 A with the site at 30 A on a 25 A fuse, load balancing writes the charge current limit
+    lower, and the switch, Pure solar and the hand-over stay as they are."""
+    controller, site, _coordinator, clock, written = await _stack(hass, STRATEGY_SOLAR)
+    numbers: list[float] = []
+
+    async def set_value(call: ServiceCall) -> None:
+        numbers.append(float(call.data["value"]))
+        hass.states.async_set(call.data["entity_id"], str(call.data["value"]), {"unit_of_measurement": "A"})
+
+    hass.services.async_register("number", "set_value", set_value)
+    assert await site.async_enable_active_control() == "enabled"
+    await hass.async_block_till_done()
+    await tick_site(hass, site)
+    assert _selected(written) == ["pure_solar"] and controller.on_own_solar is True
+
+    for _tick in range(20):
+        clock.value += 30.0
+        freezer.tick(timedelta(seconds=30))
+        await tick_site(hass, site)
+    assert (SWITCH, "off") not in written and controller.paused_by_balancing is False
+    assert controller.on_own_solar is True
+
+    hass.states.async_set(STATUS, "charging")
+    set_charger_delivered_a(hass, "solar_charger", 16.0)
+    set_site_current_a(hass, "solar_site", 30.0)
+    numbers.clear()
+    for _tick in range(3):
+        clock.value += 5.0
+        freezer.tick(timedelta(seconds=5))
+        await tick_site(hass, site)
+
+    assert numbers and min(numbers) < 16.0, numbers
+    assert hass.states.get(SWITCH).state == "on" and _selected(written) == ["pure_solar"]
+    assert controller.adapter.path.mode() == MODE_OWN_SOLAR
+
+
+async def test_an_overload_right_after_the_suns_start_stops_a_peblar_on_pure_solar_and_the_sun_sends_nothing_more(
+    hass: HomeAssistant,
+) -> None:
+    """Within ten seconds of the start's own write the current cannot be lowered in time (one write in ten seconds):
+    load balancing stops the charge for safety, one pause, and holds it back. The sun's retries send nothing while
+    it does, and Pure solar stays selected for the regulator's resume."""
+    controller, site, _coordinator, clock, written = await _stack(hass, STRATEGY_SOLAR)
+    assert await site.async_enable_active_control() == "enabled"
+    await hass.async_block_till_done()
+    await tick_site(hass, site)
+    assert _selected(written) == ["pure_solar"] and controller.on_own_solar is True
+
+    hass.states.async_set(STATUS, "charging")
+    set_charger_delivered_a(hass, "solar_charger", 16.0)
+    set_site_current_a(hass, "solar_site", 30.0)
+    clock.value += 5.0
+    await tick_site(hass, site)
+    set_charger_delivered_a(hass, "solar_charger", 0.0)
+    set_site_current_a(hass, "solar_site", 14.0)
+    for _tick in range(10):
+        clock.value += 60.0
+        await tick_site(hass, site)
+
+    assert [value for entity_id, value in written if entity_id == SWITCH] == ["on", "off"]
+    assert controller.paused_by_balancing is True
+    assert _selected(written) == ["pure_solar"] and hass.states.get(SELECT).state == "pure_solar"
