@@ -733,7 +733,9 @@ false
 ],
 "adapter._last_current": null,
 "adapter._now": "<fn>",
-"adapter._own_solar_waiting_values": [],
+"adapter._own_solar_waiting_values": [
+"suspended"
+],
 "adapter._phase_switch": "<fn>",
 "adapter._power_amps": null,
 "adapter._profile_min_start_a": 0.0,
@@ -789,12 +791,21 @@ false
 "adapter.hass": "<HomeAssistant>",
 "adapter.path.__type": "PauseBudgetSwitchPath",
 "adapter.path._budget": 3,
+"adapter.path._delegates_solar": "<fn>",
 "adapter.path._floor_entity_id": "number.peblar_charge_current_limit",
 "adapter.path._now": "<fn>",
+"adapter.path._own_solar_selected": false,
 "adapter.path._pauses": "<deque>",
 "adapter.path.entity_id": "switch.peblar_charge",
 "adapter.path.hass": "<HomeAssistant>",
 "adapter.path.inverted": false,
+"adapter.path.own_solar_off_option": "default",
+"adapter.path.own_solar_one_phase_values": [
+"on"
+],
+"adapter.path.own_solar_option": "pure_solar",
+"adapter.path.own_solar_phase_entity_id": null,
+"adapter.path.own_solar_select": "select.peblar_smart_charging",
 "adapter.platform": "peblar",
 "adapter.policy.__type": "WritePolicy",
 "adapter.policy.call_timeout_s": 30.0,
