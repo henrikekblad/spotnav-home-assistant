@@ -3288,7 +3288,7 @@
     "claims": {},
     "counters": {
      "2026-11-14": {
-      "confirmed": 5,
+      "confirmed": 6,
       "external": 0,
       "shadow_external": 0,
       "unconfirmed": 0
@@ -3316,7 +3316,6 @@
     "entities": {},
     "given_up": [],
     "in_flight": [],
-    "lapses_today": 1,
     "management_unknown_since": null,
     "peak_low_since": null,
     "pending": null,
@@ -3489,23 +3488,35 @@
     "persist_first": false
    },
    {
-    "digest": "decf72d35ed632c0",
+    "digest": "2de6787a8b2feb54",
     "events": [
      {
       "at": "2026-11-14T02:01:10+01:00",
       "entity_id": "service.solis_rc_force",
-      "kind": "lapsed",
-      "lapses_today": 1,
+      "kind": "confirmed",
       "read": "stop",
       "reason": "rc_force"
-     },
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2de6787a8b2feb54",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "2d8e67dbb799d200",
+    "events": [
      {
-      "at": "2026-11-14T02:01:10+01:00",
+      "at": "2026-11-14T02:01:30+01:00",
       "kind": "hand_back",
-      "reason": "lapsed:rc_force"
+      "reason": "fuse_headroom"
      },
      {
-      "at": "2026-11-14T02:01:10+01:00",
+      "at": "2026-11-14T02:01:30+01:00",
       "entity_id": "number.solis_discharge_power",
       "kind": "write",
       "reason": "discharge_power",
@@ -3526,20 +3537,20 @@
     "persist_first": false
    },
    {
-    "digest": "06eadb81491add56",
+    "digest": "2501ee59012a272b",
     "events": [
      {
-      "at": "2026-11-14T02:01:20+01:00",
+      "at": "2026-11-14T02:01:40+01:00",
       "entity_id": "number.solis_discharge_power",
       "kind": "confirmed",
       "read": "0",
       "reason": "discharge_power"
      },
      {
-      "at": "2026-11-14T02:01:20+01:00",
+      "at": "2026-11-14T02:01:40+01:00",
       "clean": true,
       "kind": "handed_back",
-      "reason": "lapsed:rc_force",
+      "reason": "fuse_headroom",
       "written": [
        "charge_power",
        "rc_force",
@@ -3551,31 +3562,7 @@
     "persist_first": false
    },
    {
-    "digest": "06eadb81491add56",
-    "events": [
-     {
-      "at": "2026-11-14T02:01:30+01:00",
-      "kind": "not_started",
-      "reason": "headroom_too_small"
-     }
-    ],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "06eadb81491add56",
-    "events": [
-     {
-      "at": "2026-11-14T02:01:40+01:00",
-      "kind": "not_started",
-      "reason": "headroom_too_small"
-     }
-    ],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "06eadb81491add56",
+    "digest": "2501ee59012a272b",
     "events": [
      {
       "at": "2026-11-14T02:01:50+01:00",
@@ -3587,43 +3574,43 @@
     "persist_first": false
    },
    {
-    "digest": "06eadb81491add56",
+    "digest": "2501ee59012a272b",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "06eadb81491add56",
+    "digest": "2501ee59012a272b",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "06eadb81491add56",
+    "digest": "2501ee59012a272b",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "06eadb81491add56",
+    "digest": "2501ee59012a272b",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "06eadb81491add56",
+    "digest": "2501ee59012a272b",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "06eadb81491add56",
+    "digest": "2501ee59012a272b",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "133b503dd6df4722",
+    "digest": "e393fe72be3a2920",
     "events": [
      {
       "at": "2026-11-14T02:18:00+01:00",
@@ -3657,7 +3644,7 @@
     "persist_first": true
    },
    {
-    "digest": "d8f2ac172fbada1b",
+    "digest": "f29fd32c15f5bf97",
     "events": [
      {
       "at": "2026-11-14T02:18:10+01:00",
@@ -3671,31 +3658,31 @@
     "persist_first": false
    },
    {
-    "digest": "d8f2ac172fbada1b",
+    "digest": "f29fd32c15f5bf97",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d8f2ac172fbada1b",
+    "digest": "f29fd32c15f5bf97",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d8f2ac172fbada1b",
+    "digest": "f29fd32c15f5bf97",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d8f2ac172fbada1b",
+    "digest": "f29fd32c15f5bf97",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "a32d0dfccc9a6882",
+    "digest": "12f7086cb6132ca5",
     "events": [
      {
       "at": "2026-11-14T02:19:00+01:00",
@@ -3724,7 +3711,7 @@
     "persist_first": false
    },
    {
-    "digest": "d6823e2c5e0f0c6e",
+    "digest": "ec3be1af952cc249",
     "events": [
      {
       "at": "2026-11-14T02:19:10+01:00",
@@ -3747,37 +3734,37 @@
     "persist_first": false
    },
    {
-    "digest": "d6823e2c5e0f0c6e",
+    "digest": "ec3be1af952cc249",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d6823e2c5e0f0c6e",
+    "digest": "ec3be1af952cc249",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d6823e2c5e0f0c6e",
+    "digest": "ec3be1af952cc249",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d6823e2c5e0f0c6e",
+    "digest": "ec3be1af952cc249",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d6823e2c5e0f0c6e",
+    "digest": "ec3be1af952cc249",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "d6823e2c5e0f0c6e",
+    "digest": "ec3be1af952cc249",
     "events": [],
     "ops": [],
     "persist_first": false
@@ -3790,7 +3777,7 @@
     "claims": {},
     "counters": {
      "2026-11-14": {
-      "confirmed": 13,
+      "confirmed": 19,
       "external": 0,
       "shadow_external": 0,
       "unconfirmed": 0
@@ -3802,7 +3789,7 @@
      "2026-11-14": {
       "no_effect": 0,
       "partial": 0,
-      "writes": 6
+      "writes": 10
      }
     },
     "watch": null
@@ -3814,34 +3801,33 @@
     "covered_at": null,
     "day": "2026-11-14",
     "device_id": null,
-    "entered_at": "2026-11-14T02:05:50+01:00",
+    "entered_at": "2026-11-14T02:00:00+01:00",
     "entities": {},
     "given_up": [],
     "in_flight": [],
-    "lapses_today": 1,
     "management_unknown_since": null,
     "peak_low_since": null,
     "pending": null,
     "phase": "idle",
     "phase_kw": null,
     "phased": false,
-    "rate_changed_at": "2026-11-14T02:05:50+01:00",
+    "rate_changed_at": "2026-11-14T02:05:10+01:00",
     "rate_kw": 0.0,
     "reason": "plan_self_consume",
-    "released_at": "2026-11-14T02:06:10+01:00",
+    "released_at": "2026-11-14T02:06:20+01:00",
     "renew": [],
     "restore_values": {},
     "retake": false,
     "retries": {},
     "sent": [],
-    "setpoint_writes_today": 9,
+    "setpoint_writes_today": 14,
     "snapshot": {},
     "snapshot_at": null,
     "target": {},
     "unrestored": [],
     "unsure": [],
     "variant": null,
-    "watchdog_at": "2026-11-14T02:05:50+01:00",
+    "watchdog_at": "2026-11-14T02:05:10+01:00",
     "writes_today": 0,
     "written": []
    },
@@ -3851,7 +3837,7 @@
     "expired": [],
     "phased": false,
     "renewal_owned": {
-     "rc_force": "charge:0"
+     "rc_force": "charge:3000"
     },
     "restore_wait_since": {},
     "silenced": false,
@@ -4239,27 +4225,46 @@
     "persist_first": false
    },
    {
-    "digest": "fbbd9ca9a18e37e6",
+    "digest": "ce5dd753dfc3f964",
     "events": [
      {
       "at": "2026-11-14T02:03:30+01:00",
       "entity_id": "service.solis_rc_force",
-      "kind": "lapsed",
-      "lapses_today": 1,
+      "kind": "confirmed",
       "read": "stop",
       "reason": "rc_force"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce5dd753dfc3f964",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "ce5dd753dfc3f964",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d2637179aadc2272",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:00+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
      },
      {
-      "at": "2026-11-14T02:03:30+01:00",
-      "kind": "hand_back",
-      "reason": "lapsed:rc_force"
-     },
-     {
-      "at": "2026-11-14T02:03:30+01:00",
+      "at": "2026-11-14T02:04:00+01:00",
       "entity_id": "number.solis_charge_power",
       "kind": "write",
       "reason": "charge_power",
-      "restore": true,
+      "restore": false,
       "value": 0.0
      }
     ],
@@ -4269,149 +4274,24 @@
       "number",
       "number.solis_charge_power",
       0.0,
-      true,
+      false,
       null
      ]
     ],
     "persist_first": false
    },
    {
-    "digest": "e140d0802f30ea7d",
+    "digest": "7ce1b36e163520ba",
     "events": [
      {
-      "at": "2026-11-14T02:03:40+01:00",
+      "at": "2026-11-14T02:04:10+01:00",
       "entity_id": "number.solis_charge_power",
       "kind": "confirmed",
       "read": "0",
       "reason": "charge_power"
      },
      {
-      "at": "2026-11-14T02:03:40+01:00",
-      "entity_id": "number.solis_discharge_power",
-      "kind": "write",
-      "reason": "discharge_power",
-      "restore": true,
-      "value": 0.0
-     }
-    ],
-    "ops": [
-     [
-      "discharge_power",
-      "number",
-      "number.solis_discharge_power",
-      0.0,
-      true,
-      null
-     ]
-    ],
-    "persist_first": false
-   },
-   {
-    "digest": "2ef28178fb6f19e0",
-    "events": [
-     {
-      "at": "2026-11-14T02:03:50+01:00",
-      "entity_id": "number.solis_discharge_power",
-      "kind": "confirmed",
-      "read": "0",
-      "reason": "discharge_power"
-     },
-     {
-      "at": "2026-11-14T02:03:50+01:00",
-      "clean": true,
-      "kind": "handed_back",
-      "reason": "lapsed:rc_force",
-      "written": [
-       "charge_power",
-       "rc_force",
-       "discharge_power"
-      ]
-     }
-    ],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "2ef28178fb6f19e0",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "2ef28178fb6f19e0",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "2ef28178fb6f19e0",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "2ef28178fb6f19e0",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "2ef28178fb6f19e0",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "2ef28178fb6f19e0",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "2ef28178fb6f19e0",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "2ef28178fb6f19e0",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "2ef28178fb6f19e0",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "2ef28178fb6f19e0",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "2ef28178fb6f19e0",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "dec6c371831ca0ab",
-    "events": [
-     {
-      "at": "2026-11-14T02:05:50+01:00",
-      "kind": "enter",
-      "rate_kw": 0.0,
-      "reason": "hold",
-      "snapshot": {
-       "rc_force": "stop",
-       "rc_timeout": "5"
-      }
-     },
-     {
-      "at": "2026-11-14T02:05:50+01:00",
+      "at": "2026-11-14T02:04:10+01:00",
       "entity_id": "service.solis_rc_force",
       "kind": "write",
       "reason": "rc_force",
@@ -4429,18 +4309,211 @@
       null
      ]
     ],
-    "persist_first": true
+    "persist_first": false
    },
    {
-    "digest": "425af13c7c19ed7e",
+    "digest": "d31fc3ef54370586",
     "events": [
      {
-      "at": "2026-11-14T02:06:00+01:00",
+      "at": "2026-11-14T02:04:20+01:00",
       "entity_id": "service.solis_rc_force",
       "kind": "confirmed",
       "read": "charge:0",
       "reason": "rc_force"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "d31fc3ef54370586",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "f9454be3f95a9557",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
      },
+     {
+      "at": "2026-11-14T02:04:40+01:00",
+      "entity_id": "service.solis_rc_force",
+      "kind": "write",
+      "reason": "rc_force",
+      "restore": false,
+      "value": "charge:3000"
+     }
+    ],
+    "ops": [
+     [
+      "rc_force",
+      "service",
+      "service.solis_rc_force",
+      "charge:3000",
+      false,
+      null
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "cbb5b32d8d6292f5",
+    "events": [
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "entity_id": "service.solis_rc_force",
+      "kind": "confirmed",
+      "read": "charge:3000",
+      "reason": "rc_force"
+     },
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "entity_id": "number.solis_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:04:50+01:00",
+      "entity_id": "number.solis_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.solis_charge_power",
+      0.0,
+      false,
+      null
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "77bab483a558a358",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "entity_id": "number.solis_charge_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "kind": "change",
+      "rate_kw": 3.0,
+      "reason": "grid_charge"
+     },
+     {
+      "at": "2026-11-14T02:05:00+01:00",
+      "entity_id": "number.solis_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 3000.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.solis_charge_power",
+      3000.0,
+      false,
+      null
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "9d034f61cfa099e3",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "entity_id": "number.solis_charge_power",
+      "kind": "confirmed",
+      "read": "3000",
+      "reason": "charge_power"
+     },
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "kind": "change",
+      "rate_kw": 0.0,
+      "reason": "hold"
+     },
+     {
+      "at": "2026-11-14T02:05:10+01:00",
+      "entity_id": "number.solis_charge_power",
+      "kind": "write",
+      "reason": "charge_power",
+      "restore": false,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "charge_power",
+      "number",
+      "number.solis_charge_power",
+      0.0,
+      false,
+      null
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "92207cf4ca28ee93",
+    "events": [
+     {
+      "at": "2026-11-14T02:05:20+01:00",
+      "entity_id": "number.solis_charge_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "charge_power"
+     }
+    ],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "92207cf4ca28ee93",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "92207cf4ca28ee93",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "92207cf4ca28ee93",
+    "events": [],
+    "ops": [],
+    "persist_first": false
+   },
+   {
+    "digest": "88a398db90d1866a",
+    "events": [
      {
       "at": "2026-11-14T02:06:00+01:00",
       "kind": "hand_back",
@@ -4468,7 +4541,7 @@
     "persist_first": false
    },
    {
-    "digest": "f084e0dc637c3b12",
+    "digest": "6b38cdd955269d5f",
     "events": [
      {
       "at": "2026-11-14T02:06:10+01:00",
@@ -4479,11 +4552,44 @@
      },
      {
       "at": "2026-11-14T02:06:10+01:00",
+      "entity_id": "number.solis_discharge_power",
+      "kind": "write",
+      "reason": "discharge_power",
+      "restore": true,
+      "value": 0.0
+     }
+    ],
+    "ops": [
+     [
+      "discharge_power",
+      "number",
+      "number.solis_discharge_power",
+      0.0,
+      true,
+      null
+     ]
+    ],
+    "persist_first": false
+   },
+   {
+    "digest": "0cf29a90da461a3e",
+    "events": [
+     {
+      "at": "2026-11-14T02:06:20+01:00",
+      "entity_id": "number.solis_discharge_power",
+      "kind": "confirmed",
+      "read": "0",
+      "reason": "discharge_power"
+     },
+     {
+      "at": "2026-11-14T02:06:20+01:00",
       "clean": true,
       "kind": "handed_back",
       "reason": "plan_self_consume",
       "written": [
-       "rc_force"
+       "charge_power",
+       "rc_force",
+       "discharge_power"
       ]
      }
     ],
@@ -4491,49 +4597,43 @@
     "persist_first": false
    },
    {
-    "digest": "f084e0dc637c3b12",
+    "digest": "0cf29a90da461a3e",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f084e0dc637c3b12",
+    "digest": "0cf29a90da461a3e",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f084e0dc637c3b12",
+    "digest": "0cf29a90da461a3e",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f084e0dc637c3b12",
+    "digest": "0cf29a90da461a3e",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f084e0dc637c3b12",
+    "digest": "0cf29a90da461a3e",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f084e0dc637c3b12",
+    "digest": "0cf29a90da461a3e",
     "events": [],
     "ops": [],
     "persist_first": false
    },
    {
-    "digest": "f084e0dc637c3b12",
-    "events": [],
-    "ops": [],
-    "persist_first": false
-   },
-   {
-    "digest": "f084e0dc637c3b12",
+    "digest": "0cf29a90da461a3e",
     "events": [],
     "ops": [],
     "persist_first": false

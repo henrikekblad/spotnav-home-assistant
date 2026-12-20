@@ -91,28 +91,60 @@ def energy_flow_ids(prefs: Any) -> FlowIds:
     )
 
 
+def _changes(rows: Sequence[Mapping[str, Any]] | None) -> dict[datetime, float]:
+    """One statistic's `change` per period start (UTC), never below zero; rows without a figure or a start are left
+    out."""
+    values: dict[datetime, float] = {}
+    for row in rows or []:
+        start, change = row.get("start"), row.get("change")
+        if not is_number(change):
+            continue
+        if isinstance(start, datetime):
+            moment = start.astimezone(timezone.utc)
+        elif is_number(start):
+            moment = datetime.fromtimestamp(float(start), timezone.utc)
+        else:
+            continue
+        values[moment] = max(0.0, float(change))
+    return values
+
+
 def summed(rows_by_id: Mapping[str, Sequence[Mapping[str, Any]]], ids: Sequence[str]) -> dict[datetime, float]:
     """The statistics' `change` per period start (UTC), summed over `ids`; a period is kept only when every id has
     it (a missing source would undercount)."""
     if not ids:
         return {}
-    per_id: list[dict[datetime, float]] = []
-    for statistic_id in ids:
-        values: dict[datetime, float] = {}
-        for row in rows_by_id.get(statistic_id) or []:
-            start, change = row.get("start"), row.get("change")
-            if not is_number(change):
-                continue
-            if isinstance(start, datetime):
-                moment = start.astimezone(timezone.utc)
-            elif is_number(start):
-                moment = datetime.fromtimestamp(float(start), timezone.utc)
-            else:
-                continue
-            values[moment] = max(0.0, float(change))
-        per_id.append(values)
+    per_id = [_changes(rows_by_id.get(statistic_id)) for statistic_id in ids]
     common = set(per_id[0]).intersection(*per_id[1:])
     return {start: sum(values[start] for values in per_id) for start in sorted(common)}
+
+
+@dataclass(frozen=True, slots=True)
+class SourceGap:
+    """A statistic of `ids` that lacks periods the others have, so that `summed` keeps none of them: how many it lacks
+    and whether it lacks the last one any of them has (the gap still goes on)."""
+
+    statistic_id: str
+    missing: int
+    ongoing: bool
+
+
+def source_gaps(rows_by_id: Mapping[str, Sequence[Mapping[str, Any]]], ids: Sequence[str]) -> tuple[SourceGap, ...]:
+    """The statistics of `ids` that lack periods another of them has (the periods `summed` drops), in `ids`' order;
+    none with fewer than two ids or when none has a period. Not summed where one is missing: two meters of the same
+    panels (a cloud and a local integration) would count the sun twice."""
+    if len(ids) < 2:
+        return ()
+    per_id = {statistic_id: _changes(rows_by_id.get(statistic_id)) for statistic_id in dict.fromkeys(ids)}
+    every = set().union(*per_id.values())
+    if not every:
+        return ()
+    last = max(every)
+    return tuple(
+        SourceGap(statistic_id, len(every - set(values)), last not in values)
+        for statistic_id, values in per_id.items()
+        if every - set(values)
+    )
 
 
 def _row_start(row: Mapping[str, Any]) -> datetime | None:

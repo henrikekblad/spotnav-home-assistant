@@ -82,6 +82,7 @@ if TYPE_CHECKING:
     from .state import SiteEvaluation
     from .state import StartCredit
     from .state import TargetRisk
+    from .state import UnmeasuredSign
     from collections import deque
     from collections.abc import Callable
     from collections.abc import Mapping
@@ -133,6 +134,7 @@ class SiteHost(Protocol):
     _history_cancel: Callable[[], None] | None
     _hour_feed_failures: dict[str, int]
     _import_target_hold: ImportTargetHold
+    _inverter_meter_raised: tuple[str, ...] | None
     _last_draw: dict[str, tuple[float, float]]
     _last_logged_conflicts: list[SiteMembershipConflict]
     _last_seen_active_power_report_at: dict[PhaseName, datetime | None]
@@ -170,6 +172,8 @@ class SiteHost(Protocol):
     _resume_backoff_until: dict[str, float]
     _resume_ready_since: dict[str, float]
     _resume_times: dict[str, deque[float]]
+    _ride_through_timer_cancel: Callable[[], None] | None
+    _ride_through_until: dict[str, float]
     _seen_charging: dict[str, bool]
     _shutdown_task: asyncio.Task[None] | None
     _site_phases: tuple[PhaseName, ...] | None
@@ -215,6 +219,12 @@ class SiteHost(Protocol):
     _target_soft: bool
     _target_write_wait: dict[str, float]
     _timer_cancel: Callable[[], None] | None
+    _unmeasured: UnmeasuredSign | None
+    _unmeasured_candidate: str | None
+    _unmeasured_issue_raised: UnmeasuredSign | bool | None
+    _unmeasured_live: bool
+    _unmeasured_seen_at: float | None
+    _unmeasured_since: float | None
     _unread_held: set[str]
     _unread_issues: set[str]
     _unread_judged: bool
@@ -420,7 +430,7 @@ class SiteHost(Protocol):
     def _begin_raise_credit(self, charger_entry_id: str, at: float, amps: float) -> None:
         ...
 
-    def _begin_start_credit(self, charger_entry_id: str, amps: float, baseline: Mapping[PhaseName, float | None], battery: tuple[float | None, dict[PhaseName, float] | None]) -> None:
+    def _begin_start_credit(self, charger_entry_id: str, amps: float, baseline: Mapping[PhaseName, float | None], battery: tuple[float | None, dict[PhaseName, float] | None], *, sent: bool=...) -> None:
         ...
 
     def _build_config(self) -> SiteCalculationConfig:
@@ -454,6 +464,9 @@ class SiteHost(Protocol):
         ...
 
     def _charger_key(self, charger_entry_id: str) -> tuple[Any, ...]:
+        ...
+
+    def _charger_on_every_line(self) -> str | None:
         ...
 
     def _charger_on_several_phases(self) -> bool:
@@ -511,6 +524,9 @@ class SiteHost(Protocol):
     def _decide_regulated_step(self, charger_entry_id: str, charger_controller: Any, start: RegulationStart, fresh: SiteCapacityResult, margin_by_charger: dict[str, float | None]) -> RegulatedStep:
         ...
 
+    def _derived_supply_volts(self) -> dict[str, float | None]:
+        ...
+
     def _direction_known_for(self, charger_entry_id: str) -> bool:
         ...
 
@@ -550,6 +566,9 @@ class SiteHost(Protocol):
 
     @staticmethod
     def _fresh_reading(value: PhaseValue | None, now: float, max_age_s: float) -> GridSignReading | None:
+        ...
+
+    def _grid_meter_suggestions(self, found: tuple[str, ...]) -> tuple[str, ...]:
         ...
 
     def _grid_sign_changed(self, changes: list[GridSignChange], *, save: bool) -> None:
@@ -630,6 +649,9 @@ class SiteHost(Protocol):
     def _in_charge(self, charger_entry_id: str) -> bool:
         ...
 
+    def _inverter_meter(self) -> tuple[str, ...]:
+        ...
+
     @staticmethod
     def _is_commandable_charger(charger_controller: object) -> bool:
         ...
@@ -642,6 +664,9 @@ class SiteHost(Protocol):
         ...
 
     def _judge_site_phases(self) -> tuple[PhaseName, ...]:
+        ...
+
+    def _judges_unmeasured_phase(self) -> bool:
         ...
 
     def _known_idle(self, charger_entry_id: str, charger_controller: Any, measured: DirectPhaseMeasurement | None) -> bool:
@@ -717,6 +742,9 @@ class SiteHost(Protocol):
         ...
 
     def _note_cut_reading(self, charger_entry_id: str, site_read_at: float | None, phases_read_at: Mapping[PhaseName, float | None]) -> None:
+        ...
+
+    def _note_ride_through(self, charger_entry_id: str, charger_controller: ChargingController) -> None:
         ...
 
     def _note_target(self, charger_entry_id: str, action: str, budget: HourBudget, *, cap_a: float | None=..., departure: str | None=..., reason: str | None=...) -> None:
@@ -899,6 +927,9 @@ class SiteHost(Protocol):
     def _resumes_in_window(self, charger_entry_id: str, now: float) -> int:
         ...
 
+    def _ride_through_fits_a(self, charger_entry_id: str, charger_controller: ChargingController, decision: RegulatorDecision, sole_charger: bool) -> float | None:
+        ...
+
     def _run_scheduled_recompute(self) -> None:
         ...
 
@@ -923,6 +954,9 @@ class SiteHost(Protocol):
     def _single_phase_conflict(self) -> bool:
         ...
 
+    def _site_phase_amps(self) -> dict[str, float | None]:
+        ...
+
     @staticmethod
     def _site_read_at(fresh: SiteCapacityResult) -> float | None:
         ...
@@ -933,7 +967,19 @@ class SiteHost(Protocol):
     def _split_phase(self) -> bool:
         ...
 
+    def _start_credit_life_s(self, charger_entry_id: str) -> float:
+        ...
+
     def _start_needs_a(self, charger_entry_id: str) -> float:
+        ...
+
+    def _start_on_its_way(self, charger_entry_id: str, charger_controller: Any) -> bool:
+        ...
+
+    def _start_report_interval_s(self, charger_entry_id: str, charger_controller: Any) -> float:
+        ...
+
+    def _start_unreported(self, charger_entry_id: str, charger_controller: Any) -> bool:
         ...
 
     def _state_or_none(self, entity_id: str | None):
@@ -960,10 +1006,16 @@ class SiteHost(Protocol):
     def _switched_own_reading(self, charger_controller: Any, phases: int) -> tuple[float, float] | None:
         ...
 
+    def _sync_inverter_meter_issue(self) -> None:
+        ...
+
     def _sync_phase_conflict_issue(self) -> None:
         ...
 
     def _sync_split_phase_issue(self) -> None:
+        ...
+
+    def _sync_unmeasured_phase_issue(self) -> None:
         ...
 
     def _target_ceiling_a(self, charger_entry_id: str) -> float | None:
@@ -995,6 +1047,12 @@ class SiteHost(Protocol):
         ...
 
     def _undrawn_a(self, tables: Sequence[dict[str, tuple[float, tuple[PhaseName, ...], float]]], *, exclude: str | None) -> dict[PhaseName, float]:
+        ...
+
+    def _unmeasured_phase(self) -> bool:
+        ...
+
+    def _unmeasured_sign_now(self, amps: Mapping[str, float | None], volts: Mapping[str, float | None]) -> UnmeasuredSign | None:
         ...
 
     def _unread_pause_held_for_export(self, charger_entry_id: str, decision: RegulatorDecision, fresh: SiteCapacityResult, max_age_s: float) -> bool:

@@ -603,6 +603,33 @@ The entity keys, options and services below were checked against each integratio
   hold's limit in self-consumption, and that the plant keeps Forced mode and the command while they run (a revert
   ends the step as `plant_reverted`, `verify.PLANT_REVERTS`). The modes and the power are setpoints the maker states
   nothing about (500 a day); 33047 is a kept setting (96).
+* **Alpha ESS** SMILE (`ALPHAESS_CONTROL`; **never run on a plant**), `alphaess_modbus`, senalse/ha-alphaess-modbus
+  v1.17.1 (`769257a`, read 2026-12-19; the reads in `adapters.ALPHAESS` from v1.15.0). The integration's Generic
+  Dispatch: the switch `dispatch` (`switch.py` `_start_dispatch`: one FC16 block at 0x0880 with start 1, the power,
+  the mode, the SoC target (mode 2 only), the time `dispatch_duration` x 60 s and the PV switch from `dispatch_pv`,
+  then `_schedule_auto_off`, an integration timer that stops it after the duration; turned on again it re-fires the
+  block and re-arms the timer; turned off it writes the stop block, `coordinator.py` `async_reset_dispatch`). The
+  numbers `dispatch_power` (kW, positive discharges, its range the Inverter AC Limit), `dispatch_cutoff_soc` and
+  `dispatch_duration` are the integration's own values (no register; a change while the switch is on re-fires the
+  block, `number.py` `_refire_if_active`); the select `dispatch_mode` writes 0x0885 directly and shows the register
+  when it maps (`select.py`). Read back: the switch with `dispatch_start` (0x0880) and the power with
+  `dispatch_active_power` (0x0881), each composed so a switch on whose block the inverter has not taken reads as not
+  yet taken (`Role.compose`); the mode by its register; the stop SoC and the duration by their own echo. Every
+  dispatch is sent with a 5-minute duration and the SoC target 100 %. **Hold**: mode 1 "Battery only Charges from PV"
+  at 0 kW (sun still stored; unverified on hardware). **Grid charge**: mode 2 "State of Charge Control" at the rate,
+  negative, bounded by the power's own minimum (`charge_power_bound_signed`), counted on one phase
+  (`grid_charge_phases`). **Discharge to the house**: the dispatch stopped, the inverter's own self-consumption.
+  Discharge to the grid: none. **The hand-back** stops the dispatch first, then sets the numbers and the mode back to
+  their values found. Every change of action stops the running dispatch first (`stop_leads`): a number written while
+  the switch is on would re-fire the block with half the new values. **The dead-man** is the block's own time and the
+  integration's timer, both 5 minutes, renewed by turning the switch on again every 2 minutes (`renewal_cap` 800 a
+  day); stated by the integration, timed by the hardware test, never lifting a cap. No `command_role`: with one, the
+  lapse rule in `claims` reads SpotNav's own stop as a lapse; a dispatch that ends by itself is handed back as an
+  outside change. **Another system's dispatch** (an automation, a supplier's VPP, AlphaCloud): a plant is taken only
+  with no dispatch running (`dispatch_start` 0) and the switch off (`requires`). The switch `dispatch_pv` must be on
+  (off sends the block with PV off) and is never written. **Unverified, for the hardware test**: the battery power's
+  sign, mode 1 at 0 W as a hold, mode 2 as a grid charge at the rate, and that 0x0880 reads 0 once the dispatch's
+  time ran out.
 * Enphase and brands without an adapter: **none**. (Enphase's controls in core are whole-mode switches or a reserve
   trick, see `battery_cycle_cost_and_modes_2026-11-13.md` part 3.)
 
@@ -618,7 +645,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Final, Literal
 
 from .adapters import (
-    ECOFLOW, FERROAMP, FOXESS, GOODWE, HUAWEI, KOSTAL, MARSTEK, SIGENERGY, SOLAREDGE, SOLAX, SOLINTEG, SOLIS, TESLA,
+    ALPHAESS, ECOFLOW, FERROAMP, FOXESS, GOODWE, HUAWEI, KOSTAL, MARSTEK, SIGENERGY, SOLAREDGE, SOLAX, SOLINTEG, SOLIS, TESLA,
     VICTRON,
     Adapter,
     Match, _goodwe, _key, _tesla,
@@ -1329,6 +1356,15 @@ class BrandControl:
     #: which then moves with its voltage and would read as someone else's change), so a charge is bounded one of the
     #: role's steps below it. `False` for every other recipe.
     charge_power_bound_exclusive: bool = False
+    #: That entity is a signed power whose charge is below 0 (Alpha ESS's Dispatch Power, -AC limit..+AC limit), so a
+    #: grid charge is bounded by its `min`, negated, over the role's scale, not by its `max`. `False` for every other
+    #: recipe.
+    charge_power_bound_signed: bool = False
+    #: Every change of action writes the action left's `peak_first` roles first (to the new action's value), not only
+    #: a grid charge's or a sale's (`executor`'s `_lead`): for a recipe whose running command sends its values again on
+    #: any change of one (Alpha ESS's dispatch), so a change to an action that stops the command stops it before the
+    #: values found go back, never sending them in it. `False` for every other recipe.
+    stop_leads: bool = False
     #: The battery's BMS bounds a grid charge live: its present charge-current limit times its voltage
     #: (`facts.BatteryFacts.bms_charge_kw`), read every look, for the check's charge step, a live grid charge, a test
     #: action and the plan's cap alike; it only ever lowers a cap (Solis: a cold Dyness at 10 A x 377 V takes 3.7 kW
@@ -3087,7 +3123,7 @@ SOLIS_CONTROL: Final = BrandControl(
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
     bms_charge_limit=True,
     hardware_test_first=True,
-    recipe_rev=2,
+    recipe_rev=3,
     note="The inverter's RC force through solis_modbus's services (Pho3niX90). Hold: force charge at 0 W; grid"
     " charge: force charge at the rate, within the BMS's charge limit; sale: force discharge. Each call sends its"
     " power and a 5-minute RC Timeout; SpotNav renews every 2 minutes (stated, timed by the hardware test). Never run"
@@ -3600,6 +3636,179 @@ EMALDO_LOCAL_CONTROL: Final = BrandControl(
     " the action, then 0 W (in auto) or the box's planner, then the table clears.",
 )
 
+# --- Alpha ESS (alphaess_modbus, see the module) ---------------------------------------------------------------------
+
+#: The dispatch's duration SpotNav writes (s): the shortest the integration's Dispatch Duration takes (5 minutes, its
+#: step), carried in the block as the inverter's own lease (0x0887) and as the integration's own timer, and how often
+#: SpotNav renews it (two renewals may be lost before it lapses).
+ALPHAESS_LEASE_S: Final = 300.0
+ALPHAESS_RENEW_S: Final = 120
+#: The renewals a day (`BrandControl.renewal_cap`): a day of dispatch at one every two minutes is 720.
+ALPHAESS_RENEWALS_A_DAY: Final = 800
+#: The Dispatch Mode options SpotNav selects (`const.py` `SELECT_REGISTERS`, register 0x0885): 1, no discharge and
+#: the battery charged from the sun only, up to the dispatch power (0 W: idle); 2, the battery driven to the SoC
+#: target at the dispatch power (below 0: a charge, from the grid where the sun does not cover it).
+ALPHAESS_MODE_PV_ONLY: Final = "Battery only Charges from PV (1)"
+ALPHAESS_MODE_SOC: Final = "State of Charge Control (2)"
+#: The SoC target of a grid charge: never below the SoC now, where mode 2 would discharge to it.
+ALPHAESS_SOC_TARGET_PCT: Final = 100.0
+
+#: The dispatch registers the integration reads every 5 s (`const.py` `SENSOR_REGISTERS`): 0x0880 (1 while a dispatch
+#: runs) and 0x0881 (the dispatch's power in W, offset-decoded, negative for a charge).
+_AE_START: Final = _key("dispatch_start")
+_AE_POWER_READ: Final = _key("dispatch_active_power")
+
+
+def _ae_flag(state: str | None) -> int | None:
+    """A dispatch register read as a whole number, `None` when it reads none."""
+    try:
+        value = float(state) if state is not None else math.nan
+    except ValueError:
+        return None
+    return int(value) if math.isfinite(value) and value == int(value) else None
+
+
+def _alphaess_dispatch(own: str | None, parts: tuple[str | None, ...]) -> str | None:
+    """The Dispatch switch as compared: `on` only while the switch is on and the inverter reads a dispatch running
+    (0x0880 = 1), `off` only while it is off and none runs; `None` otherwise (a poll behind the write, someone else's
+    dispatch under an idle switch, a lease still running after a restart)."""
+    start = _ae_flag(parts[0] if parts else None)
+    switch = None if own is None else own.strip().lower()
+    if switch == "on" and start == 1:
+        return "on"
+    if switch == "off" and start == 0:
+        return "off"
+    return None
+
+
+def _alphaess_power(own: str | None, parts: tuple[str | None, ...]) -> str | None:
+    """Dispatch Power as compared (kW): while a dispatch runs, the power the inverter holds in its block (0x0881);
+    with none running, the integration's own value (it sends it only with the dispatch); `None` when unread."""
+    start, watts = (*parts, None, None)[:2]
+    running = _ae_flag(start)
+    if running == 0:
+        return own
+    if running != 1:
+        return None
+    try:
+        value = float(watts) if watts is not None else math.nan
+    except ValueError:
+        return None
+    return f"{value / 1000.0:g}" if math.isfinite(value) else None
+
+
+# The Dispatch switch: on writes the whole block (start, power, mode, SoC target, duration) from the integration's own
+# values and arms its timer; on again (a renewal) writes it again and re-arms the timer; off writes the stop block.
+# Read back from the inverter's 0x0880.
+_AE_DISPATCH = Role(
+    "dispatch", "switch", _key("dispatch", "switch"), parts=(_AE_START,), compose=_alphaess_dispatch,
+    write_class="setpoint",
+)
+# Dispatch Power (kW, step 0.1, -AC limit..+AC limit, positive a discharge): the integration's own value, sent with
+# the block (a change while a dispatch runs re-sends it). Read back from 0x0881 while a dispatch runs.
+_AE_POWER = Role(
+    "power", "number", _key("dispatch_power", "number"), step=0.1, write_class="setpoint",
+    parts=(_AE_START, _AE_POWER_READ), compose=_alphaess_power,
+)
+# Dispatch Stop at SoC (%) and Dispatch Duration (min, step 5): the integration's own values, sent with the block;
+# no register shows them apart from the block, so read back as the integration's echo.
+_AE_SOC = Role(
+    "soc", "number", _key("dispatch_cutoff_soc", "number"), step=1.0, write_class="setpoint", readback="echo",
+)
+_AE_DURATION = Role(
+    "duration", "number", _key("dispatch_duration", "number"), step=5.0, write_class="setpoint", readback="echo",
+)
+# Dispatch Mode: written to 0x0885 at once (inert while no dispatch runs) and sent with the block; it reads the
+# register while a dispatch runs, its own value otherwise.
+_AE_MODE = Role("mode", "select", _key("dispatch_mode", "select"), write_class="setpoint")
+# Dispatch PV Enabled: read, never written. Off, every dispatch the integration sends turns the panels off.
+_AE_PV = Role("pv_enabled", "switch", _key("dispatch_pv", "switch"), restored=False, readback="echo")
+
+
+def _ae(mode: str, *, charge: bool) -> Callable[[float, int], tuple[Want, ...]]:
+    """The duration, the SoC target and the power first (the integration's own values, sent by nothing while no
+    dispatch runs), then the mode, then the Dispatch switch, which sends them all in one block."""
+
+    def build(rate_kw: float, _watchdog_s: int) -> tuple[Want, ...]:
+        power = -native(_AE_POWER, rate_kw) if charge else 0.0
+        return (
+            Want("duration", ALPHAESS_LEASE_S / 60.0), Want("soc", ALPHAESS_SOC_TARGET_PCT),
+            Want("power", power or 0.0), Want("mode", mode), Want("dispatch", "on"),
+        )
+
+    return build
+
+
+#: Alpha ESS's one hold: mode 1 at 0 W, the battery idle (no discharge, no charge; the sun is not stored). Its peak
+#: cover stops the dispatch, so the inverter's own self-consumption covers the house.
+ALPHAESS_HOLDS: Final = (
+    HoldVariant("pv_only_zero", _ae(ALPHAESS_MODE_PV_ONLY, charge=False), ("dispatch",),
+                "Dispatch mode 1 (charge from PV only) at 0 W", idle=True),
+)
+
+ALPHAESS_CONTROL: Final = BrandControl(
+    brand="alphaess",
+    adapter=ALPHAESS,
+    roles=(_AE_DISPATCH, _AE_POWER, _AE_SOC, _AE_DURATION, _AE_MODE, _AE_PV),
+    states={
+        ACTION_HOLD: ALPHAESS_HOLDS[0].build,
+        ACTION_GRID_CHARGE: _ae(ALPHAESS_MODE_SOC, charge=True),
+        # The inverter's own self-consumption covers the house: everything as found (no dispatch).
+        ACTION_DISCHARGE_HOUSE: lambda _rate, _w: (),
+    },
+    # The integration's own values first (nothing sends them while no dispatch runs; while one runs each change is
+    # sent at once, the power before the mode, so a hold to a charge passes through mode 1 at the charge's power, the
+    # sun only, and a charge to a hold through mode 2 at 0 W), then the switch. Back: the dispatch stopped first (the
+    # stop block), then the values as found (sent by nothing; the mode's register write is inert with no dispatch).
+    enter_order=("duration", "soc", "power", "mode", "dispatch"),
+    restore_order=("dispatch", "power", "mode", "soc", "duration"),
+    # SpotNav's own dispatch is not someone else's while it runs (the adapter's mode rule reads 0x0880).
+    own_states={"dispatch": frozenset({"1"})},
+    # A dispatch running when SpotNav would start is another controller's (the person's own switches, a supplier's
+    # cloud writing the same registers); with Dispatch PV Enabled off the integration's dispatch turns the panels off.
+    requires=(
+        ("dispatch", frozenset({"off"}), "dispatch_running"),
+        ("pv_enabled", frozenset({"on"}), "dispatch_pv_off"),
+    ),
+    # A hold's peak cover and a charge's stop: the dispatch stopped, the inverter's own self-consumption.
+    peak_first={ACTION_HOLD: ("dispatch",), ACTION_GRID_CHARGE: ("dispatch",)},
+    # A change from a hold to the house stops the dispatch before the values found go back (each would be sent in it).
+    stop_leads=True,
+    # No `command_role`: its lapse rule reads SpotNav's own stop (the switch off, the documented fallback) as the
+    # dispatch lapsing, so three changes to the house or peak covers in a day would block control. A dispatch that
+    # does lapse (renewals lost for five minutes) reads as a change outside SpotNav: handed back and blocked until
+    # reset. Another system's dispatch is the adapter's mode rule (0x0880 = 1 while SpotNav acts on nothing).
+    # The block's own duration (0x0887): the inverter returns to normal operation when it runs out after the last
+    # block, and the integration's own timer stops the switch at the same time while Home Assistant runs. Renewed by
+    # turning the switch on again (the whole block and the timer). Stated by the vendor's protocol and the integration;
+    # a tester saw the inverter end a 300 s force charge by itself with Home Assistant stopped (16 Dec 2026, by hand,
+    # not through SpotNav); timed by each site's hardware test, never lifting a cap (`gate.SILENCE_FALLBACK_MAX_S`).
+    expiry=Expiry(
+        "device_lease", "spotnav", ALPHAESS_LEASE_S, ("dispatch",), renew_s=ALPHAESS_RENEW_S,
+        note="dispatch time 0x0887 at 300 s, sent with each block; renewed every 2 minutes",
+        fallback_values=(("dispatch", "off"),),
+    ),
+    renewal_cap=ALPHAESS_RENEWALS_A_DAY,
+    deadman_must_pass=True,
+    hold_variants=ALPHAESS_HOLDS,
+    variant=ALPHAESS_HOLDS[0].name,
+    # The dispatch power is one total: how a three-phase inverter spreads a grid charge is not stated anywhere, so the
+    # HA-down cap takes it all on one phase until a plant has shown the split.
+    grid_charge_phases=1,
+    # Dispatch Power's range is the integration's Inverter AC Limit (3 kW until the person sets it): a charge is never
+    # asked above it.
+    charge_power_bound="power",
+    charge_power_bound_signed=True,
+    # The dispatch block is the vendor's volatile interface (not kept in flash, by the community's account); nothing
+    # states a write budget.
+    write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
+    # Never run through SpotNav on a plant: writes only after a passed hardware test on the plant's firmware.
+    hardware_test_first=True,
+    note="The integration's generic Dispatch (alphaess_modbus): hold, mode 1 at 0 W; grid charge, mode 2 at the rate to"
+    " a 100 % target; each block carries a 5-minute duration the inverter ends it by, renewed every 2 minutes. Never"
+    " run through SpotNav on a plant; writes only after a passed hardware test.",
+)
+
 #: What a brand's recipe writes outside its `BrandControl`, by brand and part, for its fingerprint
 #: (`tools/recipe_fingerprints.py`): a Deye's time-of-use table (`deye_tou.DEYE_TOU`: its maps, budget and pacing).
 #: Empty while the time-of-use table is turned off (`DEYE_TOU_ENABLED`), so the Deye recipe fingerprints as in 3.0.0.
@@ -3616,12 +3825,14 @@ NORMAL: Final[Mapping[str, Mapping[str, Native]]] = {
     "ecoflow": {"modbus_control": False, "battery_mode": _EF_AUTOMATIC},
     # Both force powers at 0 once the force is stopped: never back to the value found (see the recipe).
     "solis": {"charge_power": 0.0, "discharge_power": 0.0},
+    # No dispatch: the inverter's own operation.
+    "alphaess": {"dispatch": "off"},
 }
 
 CONTROLS: Final[tuple[BrandControl, ...]] = (
     SIGENERGY_CONTROL, SOLAREDGE_CONTROL, HUAWEI_CONTROL, SOLAX_CONTROL, SOLINTEG_CONTROL, FERROAMP_CONTROL,
     VICTRON_CONTROL, GOODWE_CONTROL, TESLA_CONTROL, FOXESS_CONTROL, ECOFLOW_CONTROL, MARSTEK_CONTROL, SOLIS_CONTROL,
-    KOSTAL_CONTROL, FRONIUS_CONTROL, DEYE_CONTROL, SUNGROW_CONTROL, EMALDO_LOCAL_CONTROL,
+    KOSTAL_CONTROL, FRONIUS_CONTROL, DEYE_CONTROL, SUNGROW_CONTROL, EMALDO_LOCAL_CONTROL, ALPHAESS_CONTROL,
 )
 
 

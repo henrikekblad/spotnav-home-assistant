@@ -29,9 +29,11 @@ Per phase:
   not modelled.
 - Active overload (margin negative) is checked first. Import overload proposes
   a lower current directly; export or unclear overload yields `None`.
-- A charger that takes a current write only every so often and was stopped for it in the last week
+- A charger that takes a current write only every so often and was stopped for it in the last days
   (`rate_limit_margin_a`) keeps room free with each write: a raise stops that short of the room, an overload's lowering goes that much further, never
-  below its minimum where the fuse alone allows it, so a house step until its next write needs no stop.
+  below its minimum where the fuse alone allows it, so a house step until its next write needs no stop. A larger step
+  still stops the charge, unless the site stays within the fuse's own rating until that write (the site's
+  `decide.overload.ride_through_fits_a`).
 
 Outcomes stay distinct: a legal setpoint (`0` or `>= min_current_a`), a
 confident pause (`0.0`, `_legalize_or_pause`), and `None` for "no reliable
@@ -158,23 +160,27 @@ DEFAULT_MIN_CONSECUTIVE_CONFIRMATIONS = 3
 # A charger that takes a current write only every so often (its policy's `min_interval_s`, 10 s on a local Alfen or
 # Peblar, 60 s on a cloud one) cannot be lowered while that interval runs: a house load that steps up right after a
 # write overloads the fuse, and the lowering the fuse then needs is refused, so the charge is stopped (`safety_stop:
-# rate_limited`, `ChargingController.async_apply_regulated_current`). Where that has happened to a charger within the
-# last `RATE_LIMIT_MARGIN_DAYS` (`ChargingController.rate_limited_stop_at`, kept through restarts), each of its writes
-# keeps room free on every phase it draws on, so a house step within it fits until the next write is allowed and lowers
-# the charger then; a larger one still stops the charge (the fuse rules are never weaker). A charger never so stopped
-# charges exactly as before (no margin). The room grows with how long the charger stays locked, since more of a
-# house's own loads can step up in a longer lock: `RATE_LIMIT_MARGIN_MIN_W` (some 2.2 A at 230 V) for an interval of
-# `RATE_LIMIT_MARGIN_SHORT_S` or less, linearly up to `RATE_LIMIT_MARGIN_W` (some 6.5 A, a kettle or an oven's element)
-# at `RATE_LIMIT_MARGIN_LONG_S` and more. It costs the charger that much current only while the fuse, not the request,
-# is what holds it.
-RATE_LIMIT_MARGIN_W = 1500.0
-RATE_LIMIT_MARGIN_MIN_W = 500.0
+# rate_limited`, `ChargingController.async_apply_regulated_current`) unless it may wait for the next write within the
+# fuse's own rating (`decide/balancing.py` `refused_lowering`). Where such a stop has happened to a charger within the
+# last `RATE_LIMIT_MARGIN_DAYS` (`ChargingController.rate_limited_stop_at`, kept through restarts, set again by each
+# new stop), each of its writes keeps room free on every phase it draws on, so a house step within it fits until the
+# next write is allowed and lowers the charger then; a larger one still stops the charge (the fuse rules are never
+# weaker). A charger never so stopped charges exactly as before (no margin). The margin is no fuse protection (the stop
+# is): it only makes that stop rarer, and costs the charger its current whenever the fuse, not the request, holds it.
+# The room grows with how long the charger stays locked: `RATE_LIMIT_MARGIN_MIN_W` (1.5 A at 230 V) for an interval of
+# `RATE_LIMIT_MARGIN_SHORT_S` or less, linearly up to `RATE_LIMIT_MARGIN_W` (3.0 A) at `RATE_LIMIT_MARGIN_LONG_S` and
+# more. The first figures (500 W up to 1500 W, a kettle's element, for a week) were reasoned, not measured; these come
+# from a field review of minute data (plans/write_margin_review_2026-12-19.md): most house steps are some 3 A, the
+# first 1-3 A of margin removes most stops, and each ampere above it cost about an ampere of mean charging current
+# while the large steps (7-15 A) got past any margin a charge could afford.
+RATE_LIMIT_MARGIN_W = 690.0
+RATE_LIMIT_MARGIN_MIN_W = 345.0
 RATE_LIMIT_MARGIN_SHORT_S = 10.0
 RATE_LIMIT_MARGIN_LONG_S = 60.0
 # The margin is kept only where the interval is at least this long: a shorter one lets the next pass lower in time.
 RATE_LIMIT_MARGIN_FROM_S = 5.0
 # How long after a charger's last `safety_stop: rate_limited` its writes keep the margin.
-RATE_LIMIT_MARGIN_DAYS = 7.0
+RATE_LIMIT_MARGIN_DAYS = 3.0
 
 
 def rate_limit_margin_w(min_interval_s: float) -> float:

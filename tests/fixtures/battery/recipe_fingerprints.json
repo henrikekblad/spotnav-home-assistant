@@ -1,4 +1,27 @@
 {
+ "alphaess": {
+  "fingerprint": "ce9810e054744cb7",
+  "parts": {
+   "expiry/alphaess/pv_only_zero/balanced": "97f12ffc8a2460dd",
+   "golden/alphaess/day_cap": "c7f093e3b54694fe",
+   "golden/alphaess/expiry": "33ba6a3304c4058d",
+   "golden/alphaess/foreign": "7a4ce5a65facd204",
+   "golden/alphaess/fuse_charge": "dbff2f6759d653c4",
+   "golden/alphaess/fuse_hold": "65351189ccba4363",
+   "golden/alphaess/mode_change": "ee4de932b10dc471",
+   "golden/alphaess/renewal": "1d47f5722fd6404a",
+   "golden/alphaess/restart": "aad999fc6335501a",
+   "golden/alphaess/restart_in_flight": "5fc803c0ab66046e",
+   "golden/alphaess/restart_not_taken": "5267ed8680720d51",
+   "golden/alphaess/restart_unread": "c7f093e3b54694fe",
+   "golden/alphaess/start_discharge_house": "4f53cda18c2baa0c",
+   "golden/alphaess/start_grid_charge": "c7f093e3b54694fe",
+   "golden/alphaess/start_hold": "1c5701ae922a4d52",
+   "golden/alphaess/write_drops": "cd904ab832dcc3c0",
+   "recipe": "58b4d6e3c1a3ca9e"
+  },
+  "recipe_rev": 1
+ },
  "deye": {
   "fingerprint": "366922af76395ab5",
   "parts": {
@@ -479,7 +502,7 @@
   "recipe_rev": 1
  },
  "solis": {
-  "fingerprint": "8d2c85185d0bfe46",
+  "fingerprint": "3be0bac0bade0621",
   "parts": {
    "control_trace_brands/solis/enter_and_stop": "cd094f088bdcb187",
    "control_trace_brands/solis/hardware_test": "176975ab265f3d8d",
@@ -499,7 +522,7 @@
    "golden/solis/foreign_command_lapsed": "b146f50e34c7126e",
    "golden/solis/fuse_charge": "848a5c74fe233b86",
    "golden/solis/fuse_hold": "78ddf6e349c7216b",
-   "golden/solis/mode_change": "3587936a6d9dc2fb",
+   "golden/solis/mode_change": "42eae23c401656d0",
    "golden/solis/renewal": "0da4cc38f3abda6f",
    "golden/solis/restart": "b146f50e34c7126e",
    "golden/solis/restart_in_flight": "ad7d16ddacf7d297",
@@ -512,7 +535,7 @@
    "golden/solis/write_drops": "f7500494829a5a35",
    "recipe": "5310a39d9da91ef7"
   },
-  "recipe_rev": 2
+  "recipe_rev": 3
  },
  "sungrow": {
   "fingerprint": "88614db745cd3b4a",

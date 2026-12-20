@@ -127,7 +127,7 @@ class MeasurementLost(_Host):
         minimum = self._minimum_setpoint(charger_entry_id)
         by_state = above_minimum_by_state(
             charging=charger_controller.charging,
-            start_pending=charger_controller.start_pending,
+            start_pending=self._start_on_its_way(charger_entry_id, charger_controller),
             paused_by_balancing=charger_controller.paused_by_balancing,
             stop_settling=charger_controller.stop_settling,
             minimum_a=minimum,

@@ -85,7 +85,7 @@ def carried_a(present_a: float | None, last_written_a: float | None) -> float | 
 class RefusedLowering:
     """A must-lower write the charger refused: held (`stop` false: already at or below what the fuse needs), or
     stopped for safety. `note_interval_stop`: a DC charger's 10 s write interval made it, counted for the tester's
-    report; `rate_limited`: the charger's rate limit made it, kept a week so load balancing keeps room free."""
+    report; `rate_limited`: the charger's rate limit made it, kept some days so load balancing keeps room free."""
 
     stop: bool
     note_interval_stop: bool = False
@@ -99,8 +99,10 @@ def refused_lowering(
     is not below it, or what it carries fits the fuse (`fits_a`); nothing slower than a stop can be trusted to protect
     the fuse. `carried` is what the charger itself reports (`carried_a`), never the request on record; `None` (unknown,
     unreadable) is a stop. `fits_a`: the most the charger may carry with the fuse's own margin kept, given for a
-    lowering into a rate-limited charger's write margin only (`RegulatorDecision.fuse_room_a`): a charger carrying no
-    more keeps the site under the fuse until its next write, so the lowering waits for it (held, tried again)."""
+    lowering into a rate-limited charger's write margin (`RegulatorDecision.fuse_room_a`), or for an overload's lowering
+    the most it may carry with every phase within the fuse's own rating (`site_capacity_controller.decide.overload.
+    ride_through_fits_a`): a charger carrying no more keeps the site under the fuse until its next write, so the
+    lowering waits for it (held, tried again)."""
     rate_limited = outcome == ASSIGN_RATE_LIMITED
     # `fits_a` holds only a lowering the charger's own write interval refused: any other refusal is no write margin.
     fits = fits_a is not None and rate_limited and carried is not None and carried <= fits_a + 1e-9

@@ -62,6 +62,8 @@ to enable them (see [Turning on the control entities](home-battery.md#turning-on
   Mode, and the Charge Battery and Discharge Battery power.
 * Sungrow (mkaiser's Sungrow Modbus YAML package; nothing is disabled there): EMS mode, Battery forced charge
   discharge, Battery forced charge discharge power and Battery max discharge power.
+* Alpha ESS (the HACS Alpha ESS Modbus integration, 1.17 or later; all enabled by default): Dispatch, Dispatch Power,
+  Dispatch Mode, Dispatch Stop at SoC, Dispatch Duration, and Dispatch PV Enabled (read only).
 
 ## Sigenergy
 
@@ -1055,3 +1057,38 @@ It aborts and hands back near the fuse, if a write does not read back, or when a
 **If something goes wrong, restore by hand:** in Home Assistant set *Battery forced charge discharge* to "Stop
 (default)", then *EMS mode* to "Self-consumption mode (default)", and *Battery max discharge power* to your value (often
 the battery's full power). Then turn SpotNav's switch off.
+
+## Alpha ESS (mapped, not yet tested on a plant)
+
+For an Alpha ESS SMILE through the HACS integration **Alpha ESS Modbus** (`alphaess_modbus`,
+senalse/ha-alphaess-modbus), release 1.17 or later, which talks Modbus TCP to the inverter on your network. The cloud
+integration (`alphaess`) is not read.
+
+SpotNav takes the battery only while no dispatch is running (the integration's **Dispatch** switch off and the
+inverter's dispatch register at 0) and **Dispatch PV Enabled** is on. It then uses the integration's Generic Dispatch:
+it sets Dispatch Duration to 5 minutes, Dispatch Stop at SoC to 100 %, Dispatch Power and **Dispatch Mode**, and
+turns Dispatch on. A hold is *Battery only Charges from PV* at 0 kW (the battery stops covering the house and still
+stores sun), a grid charge *State of Charge Control* at the rate. To cover the house SpotNav turns Dispatch off and
+the inverter runs its own self-consumption. There is no sale. Every change stops the running dispatch first. A
+hand-back turns Dispatch off, then sets Dispatch Power, Dispatch Mode, Dispatch Stop at SoC and Dispatch Duration back
+to what they were.
+
+**It ends by itself.** Each dispatch carries its own time (5 minutes), and the integration turns it off after the
+same time; SpotNav renews it every 2 minutes by turning Dispatch on again. If Home Assistant or SpotNav stops, the
+inverter goes back to its own self-consumption within five minutes. The grid charge's power is limited by the
+integration's **Inverter AC Limit**, which starts at 3 kW: set it to your inverter's size. SpotNav reckons a grid
+charge as all on one phase, since nothing says how a three-phase unit spreads it.
+
+**Someone else's dispatch.** A supplier's virtual power plant, AlphaCloud or an automation writes the same dispatch
+registers. A dispatch SpotNav did not start means the battery is not SpotNav's: nothing is started, and a change
+under SpotNav's own dispatch hands the battery back.
+
+**The hardware test first.** Nobody has run this on a plant yet, so on an Alpha ESS SpotNav only shows what it would
+do until **the site's own hardware test** (Settings → Support → Run hardware test) has passed once on the battery and
+its result was approved with a control code ([Becoming a tester](home-battery.md#becoming-a-tester)). Besides the
+usual steps (hold, a small grid charge, a discharge for the house, the hand-back) it times how long a renewed hold
+lasts once SpotNav stops renewing it (about five minutes are expected). The charge step shows which way the battery
+power counts: the battery must charge when told to.
+
+**If something goes wrong, restore by hand:** in Home Assistant turn Dispatch off (or press Dispatch Reset). Then
+turn SpotNav's switch off.

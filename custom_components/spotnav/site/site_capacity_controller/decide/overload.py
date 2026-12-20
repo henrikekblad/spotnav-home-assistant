@@ -443,6 +443,69 @@ def lowering_fits_a(*, decision: RegulatorDecision, damping_reason: str, sole_ch
     return decision.fuse_room_a
 
 
+#: The longest a refused overload lowering may wait for the charger's next write (`ride_through_fits_a`): one write
+#: interval of a cloud charger. A main fuse carries its own rating for good; a wait this short is no matter for it.
+RIDE_THROUGH_MAX_WAIT_S = 60.0
+
+
+def ride_through_fits_a(
+    *,
+    decision: RegulatorDecision,
+    sole_charger: bool,
+    site_phases: Sequence[PhaseName],
+    margins_a: Mapping[PhaseName, float | None],
+    phase_age_s: Mapping[PhaseName, float | None],
+    max_age_s: float,
+    safety_margin_a: float,
+    wait_s: float,
+    now: float,
+    held_until: float | None,
+) -> float | None:
+    """What a charger may go on carrying while an overload's lowering, which its write interval refuses, waits for its
+    next write (`ChargingController.async_apply_regulated_current`'s `fits_a`): the most it may carry with every phase
+    of the site at or under the main fuse's own rating, never above it. The user's safety margin is spent for that one
+    wait, nothing more. `None` (the refused lowering stops the charge as before) unless every one of these holds:
+
+    * the write is an overload's lowering by a reading of the charger's own (`is_must_lower`; never a charger whose
+      own reading cannot be used, `REASON_UNREAD_LOWERING`), and the charger is alone on the site (`sole_charger`,
+      for the reason `lowering_fits_a` gives);
+    * the next write is allowed within `RIDE_THROUGH_MAX_WAIT_S` (`wait_s`; 0 says the refusal is no wait that
+      ends at a known time);
+    * no earlier hold of this overload ends before that write (`held_until`: the end of the first hold's wait, kept
+      until a pass finds the charger out of the overload), so a hold never runs past one write interval;
+    * every phase of the site is read fresh by the site's own rules (`margins_a`, the site's `measured_margin_a`:
+      `None` for a phase whose reading is stale, missing or unusable; `phase_age_s` within `max_age_s`) and is at or
+      under the rating (`margins_a` + `safety_margin_a` >= 0);
+    * the charger's own reading is known on every phase it draws on (`decision.basis`).
+
+    Whether the charger carries no more than that, read from the charger itself, the charger's write path judges
+    (`decide.balancing.refused_lowering`)."""
+    if not sole_charger or not is_must_lower(decision) or decision.reason == REASON_UNREAD_LOWERING:
+        return None
+    if not 0.0 < wait_s <= RIDE_THROUGH_MAX_WAIT_S:
+        return None
+    if held_until is not None and now + wait_s > held_until + 1e-6:
+        return None
+    room_to_rating: dict[PhaseName, float] = {}
+    for phase in site_phases:
+        margin = margins_a.get(phase)
+        age = phase_age_s.get(phase)
+        if margin is None or not math.isfinite(margin) or age is None or age > max_age_s:
+            return None
+        room = margin + safety_margin_a
+        if room < 0.0:
+            return None
+        room_to_rating[phase] = room
+    fits: float | None = None
+    for phase, basis in decision.basis.items():
+        drawn = basis.measured_current_a
+        if drawn is None or basis.measured_current_age_s is None or phase not in room_to_rating:
+            return None
+        cap = drawn + room_to_rating[phase]
+        fits = cap if fits is None else min(fits, cap)
+    return fits
+
+
 def verdict_under_target(
     *,
     verdict: YieldVerdict,

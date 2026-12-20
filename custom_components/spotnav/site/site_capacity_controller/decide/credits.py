@@ -26,7 +26,8 @@ class StartCredit:
     starts of the same moment. `battery_w` is the home battery's power (W, positive while it charges) with that
     baseline, on a fresh reading, else `None`, and `battery_phase_a` its current per phase (A, positive while it
     charges) where the site reads it per phase, else `None`: what the battery stopped drawing since hides as much of
-    the car's draw from the site's rise."""
+    the car's draw from the site's rise. `sent`: a start of ours (`reserve_start`), not a charge only seen beginning:
+    the charger may not say it charges until its reports catch up (`start_report_lag_s`)."""
 
     amps: float
     since: float
@@ -35,6 +36,7 @@ class StartCredit:
     seq: int
     battery_w: float | None = None
     battery_phase_a: Mapping[PhaseName, float] | None = None
+    sent: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +125,21 @@ def battery_fall_credit(
     fall_a = (before_w - now_w) / PHASE_V
     shared = (sum(rises.values()) + fall_a) / len(car_phases)
     return {phase: min(rises[phase] + max(0.0, fall_a), shared) for phase in car_phases}
+
+
+def start_report_lag_s(report_interval_s: float, *, ack_s: float, life_s: float) -> float:
+    """How long (s) after a start of ours its charger may still not say it charges while the car already draws: the
+    time it has to answer the start (`ack_s`) and one report of its own after it (`report_interval_s`, its reading's
+    cadence: a cloud polled every 30 s says "Charging" at the poll after the car took the current), never longer than
+    the credit itself lasts (`life_s`)."""
+    return min(life_s, ack_s + max(0.0, report_interval_s))
+
+
+def start_credit_life_s(report_interval_s: float, *, ack_s: float, least_s: float, most_s: float) -> float:
+    """How long (s) a start credit lasts: `least_s`, or, for a charger whose reports come further apart, the time to
+    answer the start (`ack_s`) and two of its reports after it (its status, then its current on the next one), never
+    longer than `most_s` (the start's reservation)."""
+    return min(most_s, max(least_s, ack_s + 2.0 * max(0.0, report_interval_s)))
 
 
 def start_credit_cap(given: Sequence[float], in_force: float | None) -> float:

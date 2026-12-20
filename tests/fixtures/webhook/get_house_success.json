@@ -1096,6 +1096,7 @@
       "sensor": null,
       "source": null
     },
+    "production_missing": [],
     "solar_forecasts": [],
     "weather": "no_weather_entity",
     "weather_entity": null

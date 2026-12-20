@@ -130,9 +130,14 @@ class Claims:
             ):
                 fallback = self._fallback_values().get(role.name)
                 step = None if read is None else _tolerance(role, read)
-                if fallback is not None and same(fallback, now_read, step) and same(owned, now_read, step) is False:
+                if (
+                    fallback is not None and same(fallback, now_read, step) and same(owned, now_read, step) is False
+                    and not same(claim.intended, now_read, step)
+                ):
                     # The command lapsed by itself (a renewal that never landed): the device's own fallback, not
-                    # someone else's change. Handed back and started again; blocked only on repeats.
+                    # someone else's change. Handed back and started again; blocked only on repeats. Never the
+                    # fallback SpotNav wrote itself and awaits (a hold's peak cover, a change to the brand's normal
+                    # state): the ledger confirms that one as any write of its own.
                     events += self._lapsed(now, role.name, entity_id, now_read)
                     self.ledger.release(entity_id)
                     self.renewal_owned.pop(role.name, None)

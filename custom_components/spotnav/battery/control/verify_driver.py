@@ -174,7 +174,12 @@ class VerifyDriver:
         role = next(role for role in control.roles if role.name == name)
         entity_id = plant_entity_id(self.hass, self.site.config, role.match)
         state = None if entity_id is None else self.hass.states.get(entity_id)
-        bound = None if state is None else _float(state.attributes.get("max"))
+        if control.charge_power_bound_signed:
+            # A signed power whose charge is below 0 (Alpha ESS's Dispatch Power): the most it charges at is its `min`.
+            low = None if state is None else _float(state.attributes.get("min"))
+            bound = None if low is None else -low
+        else:
+            bound = None if state is None else _float(state.attributes.get("max"))
         if bound is not None and control.charge_power_bound_exclusive:
             # The maximum itself means "follow the battery's maximum" (Kostal's Set Charge Rate), and it moves with
             # the battery's voltage between this read and the write: a margin of `EXCLUSIVE_BOUND_MARGIN` or the

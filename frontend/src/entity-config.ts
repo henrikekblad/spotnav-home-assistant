@@ -1257,6 +1257,7 @@ const FIELD_ERROR_KEYS: Record<string, TranslationKey> = {
   current_limit_in_use: "entity.error.field.currentLimitInUse",
   duplicate_charger: "entity.error.field.duplicateCharger",
   unknown_vehicle: "entity.error.field.unknownVehicle",
+  inverter_sensor_not_grid_meter: "entity.error.field.inverterSensor",
   invalid_capacity: "settings.vehicle.error.capacity",
   invalid_consumption: "settings.vehicle.error.consumption",
   invalid_onboard_phases: "settings.vehicle.error.onboardPhases",

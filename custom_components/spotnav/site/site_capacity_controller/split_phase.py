@@ -107,6 +107,11 @@ class SplitPhase(_Host):
             isinstance(country, str) and country.strip().upper() in IT_NETWORK_COUNTRIES
         ):
             return {}
+        return self._derived_supply_volts()
+
+    def _derived_supply_volts(self) -> dict[str, float | None]:
+        """A derived site's fresh voltage per phase that has a voltage entity, taken as it reads (0 V included, which
+        the site's own voltage check refuses: `decide.phases.supply_reading`); `None` where unusable or old."""
         entities: Mapping[str, Any] = self.config.get(CONF_DERIVED_ENTITIES) or {}
         max_age_s = float(self.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
         volts: dict[str, float | None] = {}

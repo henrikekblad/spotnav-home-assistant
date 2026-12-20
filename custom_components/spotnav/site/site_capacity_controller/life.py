@@ -189,6 +189,9 @@ class Life(_Host):
         chargers' start caps stay until the hand-back has ended (`release_start_caps`)."""
         self._closed = True
         self._cancel_probe_timer()
+        if self._ride_through_timer_cancel is not None:
+            self._ride_through_timer_cancel()
+            self._ride_through_timer_cancel = None
         self._clear_unread_issues()
         for name in ("_history_cancel", "_phase_peaks_cancel", "_timer_cancel", "_state_listener_cancel",
                      "_report_listener_cancel"):

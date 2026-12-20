@@ -48,7 +48,8 @@ It shows what the site diagnostics already carry, cut to what a card draws:
   `site/perfect_view.py`); `None` on today (the week's sums are in `battery.modes`) and on a
   day without a review.
 * **`days`**: the last reviewed days, one row each, for the card's details.
-* **`sources`**: where the forecasts come from (weather entity, outdoor sensor, holiday calendar, solar forecast).
+* **`sources`**: where the forecasts come from (weather entity, outdoor sensor, holiday calendar, solar forecast), and
+  the Energy dashboard's solar statistics that lack the hours the others have (`production_missing`).
 * **`heat`** (`None` on a site where no heat pump meter is found, set or ambiguous): the heat pump's meter
   (`site/heat_meter.py`: its status, sensor, kind, where it was found, the candidates when more than one could be it,
   whether the site setting is offered), the shown day's heat beside the house's whole load over the same completed
@@ -211,6 +212,9 @@ class HouseSources:
     outdoor_source: str | None = None
     outdoor_sensor: str | None = None
     holiday_calendar: str | None = None
+    #: The Energy dashboard's solar statistics that lack the hours the others have, so no hour has the production and
+    #: the whole load cannot be figured (`SiteHouseForecast.production_missing`); the card names them and the fix.
+    production_missing: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -879,6 +883,7 @@ def house_view(inputs: HouseInputs) -> dict[str, Any]:
             "outdoor": {"source": sources.outdoor_source, "sensor": sources.outdoor_sensor},
             "holiday_calendar": sources.holiday_calendar,
             "solar_forecasts": [] if inputs.sun is None else list(inputs.sun.forecast_names),
+            "production_missing": list(sources.production_missing),
         },
         "heat": heat_block(inputs),
         "saving": None if inputs.saving is None else dict(inputs.saving),

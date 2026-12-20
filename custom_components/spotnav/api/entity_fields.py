@@ -94,6 +94,7 @@ from ..planning.grid_voltage import stored_voltage_between_phases_v
 from ..runtime import controller_for, site_controller_for
 from ..site.heat_meter import needs_setting
 from ..site.import_target import stored_import_target_kw
+from ..site.inverter_meter import ERROR_INVERTER_SENSOR, inverter_fields
 from ..site.battery_limit import battery_import_limit, WARNING_CODE as BATTERY_LIMIT_WARNING
 from ..site.site_detection import (
     apply_meter_candidate,
@@ -313,6 +314,8 @@ ERR_CONTROL_PATH_UNKNOWN: Final = "control_path_unknown"
 ERR_UNKNOWN_FIELD: Final = "unknown_field"
 ERR_UNKNOWN_VEHICLE: Final = "unknown_vehicle"
 ERR_DUPLICATE_CHARGER: Final = DUPLICATE_CHARGER_ERROR
+#: A site meter field given an inverter's own phase sensor, which never sees the house's loads (`site/inverter_meter.py`).
+ERR_INVERTER_SENSOR: Final = ERROR_INVERTER_SENSOR
 #: `control.conflicts` kind for another entry that is the same physical charger.
 CONFLICT_DUPLICATE: Final = "duplicate_charger"
 CONFLICT_OTHER_CONTROLLER: Final = "other_controller"
@@ -1251,6 +1254,14 @@ def site_field_errors(
         _, error = _entity_ref(hass, field, value)
         if error is not None:
             errors.append(error)
+
+    named = {field: changes[field] for field in direct_fields() + derived_fields() if changes.get(field)}
+    failed_entities = {error.field for error in errors}
+    errors.extend(
+        FieldError(field, ERR_INVERTER_SENSOR)
+        for field in inverter_fields(hass, named)
+        if field not in failed_entities
+    )
 
     failed_fields = {error.field for error in errors}
     current = current_site_values(entry)
