@@ -135,6 +135,12 @@ class HardwareRun:
             executor = self._executor()
             if executor is None:
                 return "no_battery_control"
+            # A block an earlier run left (a write not taken, a change outside SpotNav) is what the person's test is
+            # started to look at again: lifted here, never while a snapshot waits to be restored. Left standing, the
+            # executor would write nothing and the test would end in a command timeout that says nothing.
+            if executor.state.phase == "blocked":
+                _LOGGER.info("SpotNav battery control: the hardware test lifts the block %s", executor.state.blocked)
+            executor.reset()
             deadman = self._hardware_test_deadman(executor.control)
             self.verification = Verification(
                 executor, now, firmware=self.facts.firmware,

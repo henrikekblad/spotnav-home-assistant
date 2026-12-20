@@ -2808,6 +2808,30 @@ async def test_a_hardware_test_runs_under_shadow_only_in_minutes_and_leaves_the_
     assert hass.states.get(SWITCH).state == "off" and hass.states.get(DISCHARGE).state == "23.04"
 
 
+async def test_a_hardware_test_lifts_a_block_an_earlier_run_left(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    # A write not taken a day earlier blocks the control until reset; the person's next test is that reset, or its
+    # hold would wait for an executor that writes nothing and end in a command timeout.
+    site, controller, _plant = await _site(hass, monkeypatch, hass_storage)
+    control = BatteryControl(hass, controller, plan_source=_hold)
+    await control.async_start()
+    _options(hass, site, enabled=True, shadow_only=True)
+    control.facts = control._read_facts()
+    # Looked at once with the control on, as on a site that opted in long before: the opt-in's own reset is spent.
+    await _looks(control, dt_util.now(), 1)
+    executor = control._executor()
+    assert executor is not None
+    executor.state = replace(executor.state, phase="blocked", blocked="write_not_taken:modbus_control:no_read_back")
+    assert await control.async_hardware_test_start() is None
+    started = dt_util.now()
+    now = started
+    while control.hardware_test_progress()["running"] and now < started + timedelta(minutes=15):
+        now = await _looks(control, now, 1)
+    outcomes = {mode: row["outcome"] for mode, row in control.hardware_test_progress()["report"]["modes"].items()}
+    assert outcomes["hold"] == "obeyed"
+
+
 async def test_a_hardware_test_goes_on_without_a_fixed_charge_that_does_not_fit_under_the_cap(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
