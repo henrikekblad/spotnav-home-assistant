@@ -322,6 +322,11 @@ class PlatformProfile:
     #: something that is not the car's level (Sigenergy's DC charger reads 0 % before a session), so it is taken as
     #: unknown. `()`: the charger's reading is live whenever it has one.
     soc_live_values: tuple[str, ...] = ()
+    #: Status values in which the charger discharges the car into the house (a bidirectional DC charger's V2H, started
+    #: at the charger or its own integration). SpotNav has no discharge of its own and keeps its hands off the charger
+    #: meanwhile (`ChargerAdapter.discharging`): no start, stop or write, and load balancing leaves it alone. `()`: the
+    #: charger cannot discharge a car.
+    discharge_values: tuple[str, ...] = ()
     #: What SpotNav stores and looks the profile up by (`CONF_CHARGER_PLATFORM`) when that is not the platform: a
     #: second kind of charger on a platform that already has one (Sigenergy's AC charger, `sigen_ac`, beside its DC
     #: charger, `sigen`). Its device is told apart by `device_keys` (`device_profile`). `""`: the platform.
@@ -1004,6 +1009,7 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         # A start goes through its communication and insulation checks first, about 40 s on site: still our start.
         handshake_values=("preparing_comm", "preparing_insulation"),
         soc_live_values=("charging", "discharging"),
+        discharge_values=("discharging",),
         note="A DC charger given a power (kW), not a current: SpotNav's current per phase is written as the power "
         "three phases carry at the site's voltage (16 A is 11.1 kW at 400 V), within the charger's rating. It "
         "draws through the inverter, from the battery, the sun or the grid, so load balancing reads the site's "

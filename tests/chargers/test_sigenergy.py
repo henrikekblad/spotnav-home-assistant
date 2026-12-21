@@ -35,6 +35,7 @@ from custom_components.spotnav.execution.charger_connection import CHARGING, CON
 from custom_components.spotnav.execution.chargers.base import (
     ASSIGN_ASSIGNED,
     ASSIGN_BELOW_MINIMUM,
+    ASSIGN_IGNORED_WHILE_PAUSED,
     ASSIGN_RATE_LIMITED,
     ASSIGN_UNCHANGED,
     WRITE_REGULATOR,
@@ -238,6 +239,38 @@ async def test_start_and_stop_press_the_buttons(hass: HomeAssistant) -> None:
 
     assert [call.data["entity_id"] for call in presses] == [START, STOP]
     assert [record["kind"] for record in adapter.current.timing.records()] == ["start", "stop"]
+    adapter.cancel_pending_reads()
+
+
+async def test_a_charger_that_discharges_the_car_is_sent_nothing(hass: HomeAssistant) -> None:
+    """The car discharging into the house (V2H, started in Sigenergy's own integration): SpotNav has no discharge of
+    its own and keeps its hands off the charger until it reads something else. A status that says discharging while
+    the charger draws is not taken for a discharge."""
+    _ids, found = _found(hass)
+    _set_limit(hass, 11.0)
+    presses = async_mock_service(hass, "button", "press")
+    calls = _mock_writes(hass)
+    adapter = adapter_for(hass, found)
+    assert profile_for("sigen").discharge_values == ("discharging",)
+    assert profile_for("sigen_ac").discharge_values == ()
+
+    hass.states.async_set(STATE, "discharging", {"device_class": "enum"})
+    hass.states.async_set(OUTPUT, "-3.0", {"unit_of_measurement": "kW"})
+    assert adapter.discharging() is True
+    assert adapter.connection() == (CONNECTED, STATE) and adapter.charging_state() is False
+
+    assert await adapter.async_start(16) is False
+    assert await adapter.async_stop() is False
+    assert await adapter.async_set_current(10, reason=WRITE_REGULATOR) == ASSIGN_IGNORED_WHILE_PAUSED
+    assert presses == [] and calls == [] and adapter.command_log() == []
+
+    hass.states.async_set(OUTPUT, "7.5", {"unit_of_measurement": "kW"})
+    assert adapter.discharging() is False, "it draws: not a discharge, whatever the status says"
+    hass.states.async_set(OUTPUT, "0.0", {"unit_of_measurement": "kW"})
+    hass.states.async_set(STATE, "occupied", {"device_class": "enum"})
+    assert adapter.discharging() is False
+    assert await adapter.async_stop() is True
+    assert [call.data["entity_id"] for call in presses] == [STOP]
     adapter.cancel_pending_reads()
 
 

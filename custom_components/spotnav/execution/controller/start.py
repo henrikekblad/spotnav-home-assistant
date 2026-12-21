@@ -474,6 +474,11 @@ class Start(ChargerHost):
             _LOGGER.debug("SpotNav charger %s: not started, a hardware test of the site runs", self.entry_id)
             self._notify()
             return False
+        if self.hands_off:
+            # The car discharges through the charger: nothing goes out until the discharge ends (`_stop_locked`).
+            _LOGGER.debug("SpotNav charger %s: not started, the car discharges", self.entry_id)
+            self._notify()
+            return False
         if manual or cause != "solar" or not self.phase_switching_option:
             await self._restore_three_phases_locked()
         # Whatever balancing paused before is over (this start is a charge of its own), and a person's start overrules

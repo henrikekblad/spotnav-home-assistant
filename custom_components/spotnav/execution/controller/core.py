@@ -129,6 +129,9 @@ class ChargingController(
         # of any kind goes out, and the site is told of each one refused.
         self._test_hold: Callable[[], bool] | None = None
         self._test_hold_refused: Callable[[], None] | None = None
+        # Whether the car was last seen discharging through the charger (`hands_off`, `_observe_hands_off`): its start
+        # and end are logged once each.
+        self._hands_off_seen = False
         self._last_connected: bool | None = None
         # The charge clock (`charging_seconds`): seconds counted while charging, and since when it runs.
         self._charge_clock_s = 0.0

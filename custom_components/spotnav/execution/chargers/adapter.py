@@ -25,6 +25,13 @@ one write may go out *now* and sends it. Nothing here waits for a rate limit: a 
 not allow is refused with a stable code and the controller decides what that means for the fuse
 (`ChargingController.async_apply_regulated_current`). Every write is reported as written only after
 the service call returned.
+
+**Hands off while the car discharges** (`discharging`): a charger whose status reads one of its profile's
+`discharge_values` (Sigenergy's DC charger discharging the car into the house) is sent nothing at all, a start, a
+stop, a current or a phase switch, until it reads something else: SpotNav has no discharge of its own, and a command
+there would end the one the person started. The controller decides nothing for it meanwhile either; this is the last
+guard. A charger that draws meanwhile (its measured current at least `DISCHARGE_DRAW_A`) is not discharging,
+whatever its status says, so a status that lags a charge never hides it from load balancing.
 """
 
 from __future__ import annotations
@@ -62,6 +69,7 @@ from .base import (
     _lower,
     AdapterCapabilities,
     ASSIGN_ASSIGNED,
+    ASSIGN_IGNORED_WHILE_PAUSED,
     ASSIGN_REBOOT_REQUIRED,
     ASSIGN_UNCONFIRMED,
     ASSIGN_WRITE_FAILED,
@@ -74,6 +82,7 @@ from .base import (
     phase_switch_facts,
     PhaseSwitch,
     PhaseSwitchResult,
+    PHASES_TARGET_UNAVAILABLE,
     PHASES_UNSUPPORTED,
     PHASES_WRITE_FAILED,
     start_call_tap,
@@ -95,6 +104,10 @@ START_GRACE_S: Final = 30.0
 #: How many commands the adapter remembers for diagnostics, and how long after one the status is read
 #: again (the charger's report lags the command).
 COMMAND_LOG_SIZE: Final = 20
+
+#: A charger whose status says it discharges the car but whose measured current is at least this (A per phase) draws:
+#: it is not taken as discharging (`ChargerAdapter.discharging`).
+DISCHARGE_DRAW_A: Final = 1.0
 COMMAND_AFTER_S: Final = 5.0
 
 COMMAND_START: Final = "start"
@@ -311,6 +324,8 @@ class ChargerAdapter:
         return await self._async_start(self.path.async_own_solar)
 
     async def _async_start(self, command: Callable[[], Awaitable[bool]]) -> bool:
+        if self._hands_off(COMMAND_START):
+            return False
         wanted, before = await self._pre_current_reading(self.path.writes_current)
         self._started_at = self._now()
         executed: bool = False
@@ -331,6 +346,8 @@ class ChargerAdapter:
         `STOP_HELD_AT_FLOOR` when the charger held the charge at its floor instead of pausing it (a Peblar
         out of pauses): the charge still runs, so what was started stays started.
         """
+        if self._hands_off(COMMAND_STOP):
+            return False
         wanted, before = await self._pre_current_reading(self.path.writes_current)
         started_at, self._started_at = self._started_at, None
         result: bool | str = False
@@ -350,6 +367,8 @@ class ChargerAdapter:
         """Put the charger at rest in its own solar mode, in place of a stop (`StartStopPath.async_rest`): what was
         started is over, as after a stop, and the charger's own session stays open. `False` when the command was not
         executed (its entity is unavailable, or the path has no such mode)."""
+        if self._hands_off(COMMAND_STOP):
+            return False
         self._started_at = None
         return bool(await self._logged(COMMAND_STOP, lambda: self.path.async_rest()))
 
@@ -368,10 +387,15 @@ class ChargerAdapter:
         """End a boost of the charger's own, for a stop of a charger at rest in its own solar mode
         (`StartStopPath.async_end_boost`): the mode stays, and with it the charger's own session. `False` when the
         command was not executed (its entity is unavailable, or the path has no way to end one)."""
+        if self._hands_off(COMMAND_STOP):
+            return False
         self._started_at = None
         return bool(await self._logged(COMMAND_STOP, lambda: self.path.async_end_boost()))
 
     async def async_set_current(self, amps: int, *, reason: str, verify: bool = False) -> str:
+        if self._hands_off(COMMAND_CURRENT):
+            # Nothing is sent and nothing is in effect: the next write after the discharge is a first one.
+            return ASSIGN_IGNORED_WHILE_PAUSED
         outcome: str | None = None
         wanted, before = await self._pre_current_reading(True)
 
@@ -404,6 +428,8 @@ class ChargerAdapter:
         switch = self.phase_switch
         if switch is None:
             return PhaseSwitchResult(False, PHASES_UNSUPPORTED)
+        if self._hands_off(COMMAND_PHASES):
+            return PhaseSwitchResult(False, PHASES_TARGET_UNAVAILABLE)
         result = PhaseSwitchResult(False)
 
         async def run() -> bool | str:
@@ -417,6 +443,13 @@ class ChargerAdapter:
             _LOGGER.warning("The charger's phase switch to %s phase(s) failed: %s", phases, error_text(err))
             return PhaseSwitchResult(False, PHASES_WRITE_FAILED)
         return result
+
+    def _hands_off(self, kind: str) -> bool:
+        """Whether a command of `kind` is not sent because the car discharges through the charger (`discharging`)."""
+        if not self.discharging():
+            return False
+        _LOGGER.debug("SpotNav charger: %s not sent, the car discharges through the charger", kind)
+        return True
 
     async def _logged(self, kind: str, run: Callable[[], Awaitable[Any]], *, only_when_sent: bool = False) -> Any:
         """Run one command and note it in the log: when, what was called, how it ended, and the status
@@ -659,6 +692,21 @@ class ChargerAdapter:
             return False
         status = self._status()
         return status is not None and status in profile.handshake_values
+
+    def discharging(self) -> bool:
+        """Whether the charger discharges the car (its status reads one of its profile's `discharge_values`, a
+        bidirectional DC charger's V2H): SpotNav keeps its hands off it meanwhile. Not while its measured current says
+        it draws (`DISCHARGE_DRAW_A`), or while its current cannot be read: a status that lags a charge is never taken for a
+        discharge."""
+        profile = profile_for(self.platform)
+        if profile is None or not profile.discharge_values:
+            return False
+        status = self._status()
+        if status is None or status not in profile.discharge_values:
+            return False
+        drawn = self.measured_current_a()
+        # Only a current read as idle: a charger whose current cannot be read is never left alone on its status.
+        return drawn is not None and drawn < DISCHARGE_DRAW_A
 
     @property
     def reports_connection(self) -> bool:
