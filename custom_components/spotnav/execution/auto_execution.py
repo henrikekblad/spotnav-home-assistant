@@ -2265,6 +2265,11 @@ class AutoExecutor:
         if not intent.manual or intent.action != MANUAL_START:
             return
         controller = self._controller
+        if getattr(controller, "hands_off", False) is True:
+            # The car discharges through the charger: that is not the car ending the person's charge. The watch
+            # begins afresh once the discharge ends.
+            self._manual_watch.reset()
+            return
         ended = self._manual_watch.observe(
             now=dt_util.utcnow(),
             control_on=controller.charge_control_on,

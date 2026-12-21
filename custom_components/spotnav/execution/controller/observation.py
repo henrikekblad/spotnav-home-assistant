@@ -53,7 +53,12 @@ class Observation(ChargerHost):
         """A watched fact reported: decide the diagnostic again, and tell readers if it moved.
 
         A charger that forgets its current limit on plug-in or reboot is told it again.
+
+        While the car discharges through the charger (`hands_off`) nothing is decided from its reports: the report
+        that ends the discharge is looked at afresh, as one after a control that could not be read.
         """
+        if self._observe_hands_off():
+            return
         self._tick_charge_clock()
         self._observe_start_answered()
         self._look_at_stop_exit()
@@ -80,6 +85,25 @@ class Observation(ChargerHost):
                 self._notify()
         finally:
             self._core_report_end(report)
+
+    def _observe_hands_off(self) -> bool:
+        """Whether the car discharges through the charger (`hands_off`), logged once as it begins and as it ends. Its
+        start tells readers (the charger's connection and control read otherwise now)."""
+        hands_off = self.hands_off
+        if hands_off == self._hands_off_seen:
+            return hands_off
+        self._hands_off_seen = hands_off
+        if hands_off:
+            _LOGGER.info(
+                "SpotNav charger %s: the car discharges through the charger; SpotNav leaves the charger alone until "
+                "the discharge ends",
+                self.entry_id,
+            )
+            self._tick_charge_clock()
+            self._notify()
+        else:
+            _LOGGER.info("SpotNav charger %s: the discharge ended; SpotNav controls the charger again", self.entry_id)
+        return hands_off
 
     def _observe_charging_again(self) -> None:
         """A charger seen charging after it was seen not to: a stop sent before is no longer the one on its way, and

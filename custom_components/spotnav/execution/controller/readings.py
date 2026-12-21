@@ -369,12 +369,22 @@ class Readings(ChargerHost):
         return self._control_observation is False and not self.charging
 
     @property
+    def hands_off(self) -> bool:
+        """Whether the car discharges through the charger (`ChargerAdapter.discharging`): SpotNav sends it nothing and
+        decides nothing from what it reports until the discharge ends, as for a charge control it cannot read."""
+        return self.adapter.discharging()
+
+    @property
     def _control_observation(self) -> bool | None:
         """`_control_on` as an observation: `None` while the charge control cannot be read
         (missing, unavailable or unknown) and no status says the charger is charging, so a charge
         already running is never mistaken for one that just started (`window_hold.py`). A path whose
         enabled state is another entity (`StartStopPath.control_entity_id`) is read on that one.
+        `None` too while the car discharges through the charger (`hands_off`): neither a charge that ended nor one
+        that began.
         """
+        if self.hands_off:
+            return None
         if not self.charging:
             state = self.hass.states.get(self.adapter.path.control_entity_id or self.charge_control)
             if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
