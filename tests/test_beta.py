@@ -382,13 +382,17 @@ def _fast(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(hardware_test, "POLL_S", 0.0)
 
 
-def test_a_test_runs_once_a_day_and_once_more_after_an_update_or_a_firmware_change() -> None:
-    last = {"at": T0.isoformat(), "version": "3.0.0", "firmware_key": "fw1"}
+def test_a_test_may_run_again_ten_minutes_after_the_last_ended_or_at_once_after_an_update() -> None:
+    ended = T0 + timedelta(minutes=8)
+    last = {"at": T0.isoformat(), "ended_at": ended.isoformat(), "version": "3.0.0", "firmware_key": "fw1"}
     assert allowance(None, T0, "3.0.0", "fw1") == (None, None)
-    assert allowance(last, T0 + timedelta(hours=3), "3.0.0", "fw1") == ("once_a_day", T0 + timedelta(hours=24))
-    assert allowance(last, T0 + timedelta(hours=24), "3.0.0", "fw1") == (None, None)
-    assert allowance(last, T0 + timedelta(hours=3), "3.0.1", "fw1") == (None, None)
-    assert allowance(last, T0 + timedelta(hours=3), "3.0.0", "fw2") == (None, None)
+    assert allowance(last, ended + timedelta(minutes=3), "3.0.0", "fw1") == ("once_a_day", ended + timedelta(minutes=10))
+    assert allowance(last, ended + timedelta(minutes=10), "3.0.0", "fw1") == (None, None)
+    assert allowance(last, ended + timedelta(minutes=3), "3.0.1", "fw1") == (None, None)
+    assert allowance(last, ended + timedelta(minutes=3), "3.0.0", "fw2") == (None, None)
+    # Stored before the end was kept: the pause runs from the press.
+    pressed = {"at": T0.isoformat(), "version": "3.0.0", "firmware_key": "fw1"}
+    assert allowance(pressed, T0 + timedelta(minutes=5), "3.0.0", "fw1") == ("once_a_day", T0 + timedelta(minutes=10))
     assert result_of([{"status": "passed"}, {"status": "not_judgeable"}]) == "partial", "an unjudged step is no pass"
     assert result_of([{"status": "passed"}, {"status": "failed"}]) == "failed"
 
@@ -713,6 +717,25 @@ async def test_a_test_waits_for_a_moment_that_suits_its_battery_steps_and_says_w
     assert runner.running
     await _finished(runner)
     assert battery.started == 1 and runner.record is not None and runner.record["result"] == "passed"
+
+
+async def test_an_incomplete_test_that_waited_for_its_moment_leaves_the_day_s_slot(
+    hass: HomeAssistant, freezer: Any,
+) -> None:
+    # AlphaESS, 3.3.0: pressed, waited nine minutes for the battery to cover the house, then stopped on a site meter
+    # that went missing. The record's start is the run's, not the press's: the slot was kept as if it had passed.
+    freezer.move_to("2026-12-21T08:58:00+01:00")
+    battery = _FakeBattery({"hold": "aborted:stale_data"}, needs=("hold", "expiry", "charge", "normal"))
+    battery.moment = "battery_not_discharging"
+    runner = await _runner(hass, battery, _FakeHeat(refusal="no_battery_control"))
+    assert await runner.async_start() is None and runner.waiting is not None
+    freezer.move_to("2026-12-21T09:07:00+01:00")
+    battery.moment = None
+    runner.look_waiting(dt_util.now())
+    await _finished(runner)
+    view = runner.view()
+    assert view["result"] == "incomplete"
+    assert view["blocked"] is None and view["next_at"] is None, "a test that did not finish may be run again at once"
 
 
 async def test_a_wait_that_finds_no_moment_gives_up_without_asking_anything(
