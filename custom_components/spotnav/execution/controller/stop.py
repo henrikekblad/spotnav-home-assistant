@@ -129,6 +129,11 @@ class Stop(ChargerHost):
         service (an ha-myenergi from before it), it is not called and nothing is sent, as to any charger at rest: the
         boost runs on, which the log says once (`_tell_missing_boost_stop`). Only a `hard` stop (load balancing's,
         for an overload) selects the charger's stop there: the fuse comes before the session.
+
+        While the car discharges through the charger (`hands_off`) no stop goes out, whoever asks: it would end the
+        discharge the person started, and a discharge draws nothing from the grid. The stop sends nothing as one whose
+        charge control cannot be read does (`StopPlan.unobserved`): who owns the charge is kept, nothing is owed or
+        tried again, and what the charger does once the discharge ends is decided from what it reports then.
         """
         if by_person:
             self._set_own_stop(False)
@@ -146,8 +151,11 @@ class Stop(ChargerHost):
             settle_s=BOOST_STOP_SETTLE_S,
         )
         self._stop_rested = False
-        stop_needed = self._stop_needed and (not resting or end_boost)
-        if decide.stop_deferred(
+        hands_off = self.hands_off
+        if hands_off:
+            _LOGGER.debug("SpotNav charger %s: the stop was not sent, the car discharges", self.entry_id)
+        stop_needed = not hands_off and self._stop_needed and (not resting or end_boost)
+        if not hands_off and decide.stop_deferred(
             defer_unready=defer_unready, stop_needed=stop_needed, control_observation=self._control_observation
         ):
             _LOGGER.debug(
@@ -164,7 +172,7 @@ class Stop(ChargerHost):
         plan = decide.plan_stop(
             stop_needed=stop_needed,
             urgent=urgent,
-            start_pending=self.start_pending,
+            start_pending=self.start_pending and not hands_off,
             control_observation=self._control_observation,
             settling=self._stop_settling(),
         )

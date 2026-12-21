@@ -343,6 +343,10 @@ class CarEnded(ChargerHost):
     @callback
     def _look_at_plan_charge_timer(self, _now: datetime) -> None:
         self._car_plug_tick()
+        if self.hands_off:
+            # The car discharges through the charger: nothing it shows is the car ending or refusing a charge.
+            self._plan_watch.reset()
+            return
         # A car at 0 A reports nothing new: whether it draws nothing is looked at here too (`_observe_car_idle`).
         self._observe_car_idle()
         # The car refusing the offered current first: a start in the car begins the plan watch's idle clock again.
@@ -356,6 +360,10 @@ class CarEnded(ChargerHost):
         """One look at the plan's charge in an open window (`PlanChargeWatch`): the car ending it by itself is
         handled under the lock (`_async_plan_car_ended`)."""
         if self._shut_down:
+            return
+        if self.hands_off:
+            # The car discharges through the charger: the watch begins afresh once the discharge ends.
+            self._plan_watch.reset()
             return
         in_window = self.plan is not None and self.top_off_until is None and self._open_window_end() is not None
         facts = self.charge_progress_facts()

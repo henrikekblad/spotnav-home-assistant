@@ -277,6 +277,13 @@ class Apply(_Host):
         if not self._active_control_allowed():
             return False
         charger_controller = controller_for(self.hass, charger_entry_id)
+        if getattr(charger_controller, "hands_off", False) is True:
+            # The car discharges through the charger (`ChargingController.hands_off`): it draws nothing from the grid,
+            # and any command would end the discharge. Regulated again from the first pass after the discharge.
+            _LOGGER.debug(
+                "SpotNav site %s active control: charger %s left alone, the car discharges", self.entry_id, charger_entry_id
+            )
+            return True
         route = self._charger_route(charger_entry_id, charger_controller, decision, fresh, max_age_s)
         if route.kind != "regulate":
             await self._async_take_route(
