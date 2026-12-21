@@ -1,7 +1,7 @@
 """A person's hardware test of a site's plant ("Kör hårdvarutest" in the card's Support box, `api/beta.py`).
 
-Started by an administrator pressing Start, at most once a day per site (`ONCE_A_DAY`) and once more after a
-SpotNav update or a changed plant firmware (`gate.firmware_key`; `allowance`). **Nothing else is asked of the person.**
+Started by an administrator pressing Start, again `TEST_PAUSE` after the last test ended (at once after a SpotNav
+update or a changed plant firmware, `gate.firmware_key`; `allowance`). **Nothing else is asked of the person.**
 Where the site has a battery part, the test waits for a moment that suits every battery step by itself
 (`BatteryControl.hardware_test_moment`, the verification routine's own rule: the house drawing more than the sun
 gives, so the battery covers it; its level between `gate.SUITABLE_SOC_PCT`; no car charging; the fuse with room, also
@@ -93,8 +93,10 @@ _LOGGER = logging.getLogger(__name__)
 STORE_VERSION: Final = 1
 #: The longest a test runs, all parts together; the deadline hands everything back.
 MAX_TEST: Final = timedelta(minutes=10)
-#: The least time between two tests of a site, unless SpotNav or the plant's firmware changed.
-ONCE_A_DAY: Final = timedelta(hours=24)
+#: The least time from the end of a test to the next press, unless SpotNav or the plant's firmware changed: enough for
+#: the plant to settle back in its own mode and to keep a double press out. A test that did not run its parts
+#: (`NOT_COUNTED`) leaves no pause. The refusal keeps its code `once_a_day`, which the card and the app read.
+TEST_PAUSE: Final = timedelta(minutes=10)
 #: How often a running part is read (s).
 POLL_S: Final = 2.0
 #: The battery's steps (its verification modes) and the heat path's.
@@ -178,18 +180,19 @@ def _time(value: Any) -> datetime | None:
 def allowance(
     last: Mapping[str, Any] | None, now: datetime, version: str | None, firmware_key: str | None
 ) -> tuple[str | None, datetime | None]:
-    """`(blocked, next_at)`: `None` when a test may start; else `once_a_day` and when it may. A SpotNav version or a
-    plant firmware key other than the last test's allows one more at once."""
+    """`(blocked, next_at)`: `None` when a test may start; else `once_a_day` (the code stays: the card and the app read
+    it) and when it may, `TEST_PAUSE` after the last test ended (`ended_at`; its press, `at`, for one stored before
+    the end was kept). A SpotNav version or a plant firmware key other than the last test's allows one at once."""
     if not isinstance(last, Mapping):
         return None, None
-    at = _time(last.get("at"))
-    if at is None or now - at >= ONCE_A_DAY:
+    at = _time(last.get("ended_at")) or _time(last.get("at"))
+    if at is None or now - at >= TEST_PAUSE:
         return None, None
     if version is not None and last.get("version") != version:
         return None, None
     if firmware_key is not None and last.get("firmware_key") not in (None, firmware_key):
         return None, None
-    return "once_a_day", at + ONCE_A_DAY
+    return "once_a_day", at + TEST_PAUSE
 
 
 def battery_step_status(outcome: Any, running: bool) -> str:
@@ -439,10 +442,14 @@ class HardwareTest:
         return self.site.charger_test_hold
 
     def _counted_last(self) -> dict[str, Any] | None:
-        """The last test's start, unless that test (finished) had a part not run: it leaves the day's slot."""
+        """The last test's start, unless that test (finished) had a part not run: it leaves the day's slot. The record is
+        that press's when it began at or after it: a test that waited for a suitable moment begins later than the press
+        (`last["at"]`), and its record carries that later start."""
         record = self.record
-        if (self.last is not None and record is not None and record.get("result") in NOT_COUNTED
-                and record.get("started_at") == self.last.get("at")):
+        if self.last is None or record is None or record.get("result") not in NOT_COUNTED:
+            return self.last
+        pressed, began = _time(self.last.get("at")), _time(record.get("started_at"))
+        if pressed is not None and began is not None and began >= pressed:
             return None
         return self.last
 
@@ -914,10 +921,14 @@ class HardwareTest:
                 if row["status"] in ("pending", "running"):
                     row.update(status="aborted", reason=stopped)
         missing = self._battery_missing(running.get("battery"), steps)
+        finished_at = dt_util.now().isoformat()
+        if self.last is not None:
+            # The pause before the next test runs from here (`allowance`).
+            self.last = {**self.last, "ended_at": finished_at}
         self.record = {
             "site": self.site.entry_id,
             "started_at": running["started_at"],
-            "finished_at": dt_util.now().isoformat(),
+            "finished_at": finished_at,
             "spotnav_version": running.get("version"),
             "firmware_key": (self.last or {}).get("firmware_key"),
             "result": result_of(steps, missing),
