@@ -63,20 +63,19 @@ def test_a_must_lower_is_an_import_overload_or_one_by_magnitude() -> None:
 
 
 @pytest.mark.parametrize(
-    ("previous", "charging", "pending", "settling", "proposed", "forgets"),
+    ("previous", "charging", "pending", "settling", "forgets"),
     [
-        (None, True, False, False, 10.0, False),  # nothing remembered
-        (0.0, True, False, False, 10.0, True),  # a pause, charging again
-        (0.0, False, True, False, 10.0, True),  # a start on its way
-        (0.0, False, False, False, 10.0, False),  # still off
-        (6.0, True, False, False, 10.0, False),  # at the minimum is no pause
-        (5.99, True, False, False, 10.0, True),  # just below it is
-        (0.0, True, False, True, 0.0, False),  # our stop settles and the proposal is a pause again
-        (0.0, True, False, True, 6.0, True),  # settling, but a current is asked for
+        (None, True, False, False, False),  # nothing remembered
+        (0.0, True, False, False, True),  # a pause, charging again
+        (0.0, False, True, False, True),  # a start on its way
+        (0.0, False, False, False, False),  # still off
+        (6.0, True, False, False, False),  # at the minimum is no pause
+        (5.99, True, False, False, True),  # just below it is
+        (0.0, True, False, True, False),  # our stop settles: the charger has not answered it yet
     ],
 )
 def test_a_remembered_pause_is_forgotten_only_once_the_charger_charges_again(
-    previous, charging, pending, settling, proposed, forgets
+    previous, charging, pending, settling, forgets
 ) -> None:
     assert (
         d.forgets_pause(
@@ -85,7 +84,6 @@ def test_a_remembered_pause_is_forgotten_only_once_the_charger_charges_again(
             charging=charging,
             start_pending=pending,
             stop_settling=settling,
-            proposed=proposed,
         )
         is forgets
     )

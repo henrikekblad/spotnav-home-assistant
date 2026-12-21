@@ -191,16 +191,18 @@ def forgets_pause(
     charging: bool,
     start_pending: bool,
     stop_settling: bool,
-    proposed: float,
 ) -> bool:
     """Whether a remembered pause (`previous_setpoint` below the minimum) is forgotten because the charger charges
-    again (a start, a resume, a person): the next proposal is then a first write. Not while a stop of ours settles
-    and the proposal is a pause again (the charger has not answered that stop yet)."""
+    again (a start, a resume, a person): the next proposal is then a first write. Not while a stop of ours settles,
+    whatever the proposal: the charger still reporting the charge has not answered that stop yet (a start of ours, or
+    the charger seen off and charging again, ends the settle). A current written then would stand for one on a charger
+    about to be stopped, and the resume, which gives back only a charge held below the minimum, would never come (the
+    night of 2026-12-21)."""
     return (
         previous_setpoint is not None
         and previous_setpoint < min_current_a
         and (charging or start_pending)
-        and not (stop_settling and proposed < min_current_a)
+        and not stop_settling
     )
 
 

@@ -481,14 +481,14 @@ class Lowering(_Host):
         above all), never the pause again. Not while a stop of ours settles: the charger still reporting the charge
         has not answered that stop yet. Paused again it is sent nothing, but the site is told again and decides again
         at once (a pass, the pause, a recompute, a pass, as fast as the loop runs, until the charger reports off). The
-        pause stays remembered; once the stop has had its time, a charger still charging is paused again."""
+        pause stays remembered; once the stop has had its time, a charger still charging is paused again. A proposal
+        with room again does not forget it either (`forgets_pause`): `proposed` is no longer consulted."""
         if forgets_pause(
             previous_setpoint=previous_setpoint,
             min_current_a=min_current_a,
             charging=charger_controller.charging,
             start_pending=charger_controller.start_pending,
             stop_settling=charger_controller.stop_settling,
-            proposed=proposed,
         ):
             damper.forget_write(None)
             return None
