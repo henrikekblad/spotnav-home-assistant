@@ -19,8 +19,8 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.spotnav.planning.auto_settings import MANUAL_START
 from custom_components.spotnav.site.site_capacity_controller import SiteCapacityController
-from custom_components.spotnav.site.site_capacity_controller import apply as apply_module
 
+from . import site_patch
 from .pause_world import later_window, pause_world, SWITCH, World
 from .relay import FakeScheduler
 
@@ -125,7 +125,7 @@ async def test_load_balancing_leaves_a_discharging_charger_alone(monkeypatch: py
         _active_control_allowed=lambda: True,
         _charger_route=lambda *args: routes.append("route"),
     )
-    monkeypatch.setattr(apply_module, "controller_for", lambda _hass, _entry_id: SimpleNamespace(hands_off=True))
+    site_patch.patch(monkeypatch, "controller_for", lambda _hass, _entry_id: SimpleNamespace(hands_off=True))
 
     done = await SiteCapacityController._async_apply_to_charger(site, "entry_a", None, None, 120.0, {})  # type: ignore[arg-type]
 
