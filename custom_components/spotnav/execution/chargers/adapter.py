@@ -696,7 +696,8 @@ class ChargerAdapter:
     def discharging(self) -> bool:
         """Whether the charger discharges the car (its status reads one of its profile's `discharge_values`, a
         bidirectional DC charger's V2H): SpotNav keeps its hands off it meanwhile. Not while its measured current says
-        it draws (`DISCHARGE_DRAW_A`): a status that lags a charge is never taken for a discharge."""
+        it draws (`DISCHARGE_DRAW_A`), or while its current cannot be read: a status that lags a charge is never taken for a
+        discharge."""
         profile = profile_for(self.platform)
         if profile is None or not profile.discharge_values:
             return False
@@ -704,7 +705,8 @@ class ChargerAdapter:
         if status is None or status not in profile.discharge_values:
             return False
         drawn = self.measured_current_a()
-        return drawn is None or drawn < DISCHARGE_DRAW_A
+        # Only a current read as idle: a charger whose current cannot be read is never left alone on its status.
+        return drawn is not None and drawn < DISCHARGE_DRAW_A
 
     @property
     def reports_connection(self) -> bool:
