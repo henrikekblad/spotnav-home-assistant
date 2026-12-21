@@ -113,6 +113,7 @@
 "_finished_tried": null,
 "_finished_tried_soc": null,
 "_first_known_connected_at": "2026-10-10T01:31:00+00:00",
+"_hands_off_seen": false,
 "_hold.__type": "WindowHold",
 "_hold._on": true,
 "_hold_guard": "<fn>",
