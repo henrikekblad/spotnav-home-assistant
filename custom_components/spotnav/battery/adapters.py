@@ -163,7 +163,11 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   (`battery_power`, 40525: the control's own sign is +1 for charge, `powerocean/const.py` line 170; `batt_w`, 0x020C:
   "positive = charging", `stream_proto.py` line 28; `site_detection.BATTERY_ROWS`). The firmware is the device's
   `sw_version`. The inverter has a heartbeat dead-man of its own (60 s) and the EcoFlow app locks while Modbus control
-  is on (`commands.ECOFLOW_CONTROL`).
+  is on (`commands.ECOFLOW_CONTROL`). `ef_powerocean_tcpmodbus` derives `operating_mode` from bits 4-6 of 40530 and
+  names value 7 `battery_heating` by guess (no heating register was ever found, its issue #43): on PowerOcean firmware
+  5.2.38.81 the sensor read it while the inverter followed SpotNav's own Modbus command (hardware test 2026-12-22,
+  three holds in a row, back to `self_consumption` after the hand-back). It is SpotNav's own state while SpotNav holds
+  the control (`ECOFLOW_CONTROL.own_states`), and stops a start as before while it does not.
 
 * Kostal Plenticore (plus, G1 to G3, with a BYD battery), read 2026-11-23 (`plans/research_integrations/kostal_control_2026-11-23.md`),
   one adapter for two integrations (the control, on `kostal_modbus_control` only, is `commands.KOSTAL_CONTROL`). Core `kostal_plenticore` (home-assistant/core `42f4a32`, pykoplenti

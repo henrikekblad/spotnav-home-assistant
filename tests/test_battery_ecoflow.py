@@ -192,6 +192,11 @@ class PowerOcean(FakeBattery):
     #: What the inverter follows: the mode and its power (W), and the last heartbeat.
     command: tuple[str, float] = ("app", 0.0)
     beat_at: datetime | None = None
+    #: The inverter reports mode 7 (`battery_heating` to the integration) while it follows a Modbus command, as
+    #: firmware 5.2.38.81 did in a hardware test.
+    mode7: bool = False
+    #: The operating mode the sensor reads whatever the inverter follows (another client or the inverter itself).
+    operating: str | None = None
 
     def _shown(self) -> None:
         on = self.states["modbus_control"] == "on"
@@ -251,10 +256,14 @@ class PowerOcean(FakeBattery):
 
     def management(self) -> Management:
         switch = self.states["modbus_control"]
-        settings = {"operating mode": "self_consumption", "Modbus control": switch}
-        if switch == "off":
+        operating = self.operating or (
+            "battery_heating" if self.mode7 and self.following() not in ("app", "automatic") else "self_consumption"
+        )
+        settings = {"operating mode": operating, "Modbus control": switch}
+        managed = [f"{label}:{state}" for label, state in settings.items() if state not in ("self_consumption", "off")]
+        if not managed:
             return Management("free", "self_consumption", settings)
-        return Management("self_managed", "Modbus control:on", settings)
+        return Management("self_managed", ", ".join(managed), settings)
 
 
 def _ocean(**kwargs: Any) -> tuple[Executor, PowerOcean]:
@@ -360,6 +369,31 @@ def test_it_starts_only_with_modbus_control_off_and_the_app_in_self_consumption(
     _now, results = _run(executor, ocean, T0, 2, "hold")
     assert written(results) == [] and executor.state.phase == "idle"
     assert events(results, "not_started")[0]["reason"] == "self_managed:Modbus control:on"
+
+
+def test_mode_7_under_spotnavs_own_command_is_its_own_and_the_hold_runs_on() -> None:
+    # Firmware 5.2.38.81: the hold took effect and the operating mode read `battery_heating` at that moment; it read
+    # self-consumption again after the hand-back.
+    executor, ocean = _ocean(mode7=True)
+    now, results = _run(executor, ocean, T0, 8, "hold")
+    assert written(results) == [("modbus_control", True), ("battery_mode", "hold_battery")]
+    assert ocean.management().settings["operating mode"] == "battery_heating" and ocean.power_kw() == 0.0
+    now, results = _run(executor, ocean, now, 20, "hold")
+    assert written(results) == [] and executor.state.phase == "active"
+    assert not any(
+        str(event.get("reason", "")).startswith("management_changed") for result in results for event in result.events
+    )
+    now, results = _run(executor, ocean, now, 6, "self_consume")
+    assert written(results) == [("battery_mode", "automatic"), ("modbus_control", False)]
+    assert executor.state.phase == "idle"
+
+
+def test_mode_7_with_modbus_control_off_still_stops_a_start() -> None:
+    # With the switch off, mode 7 is another Modbus client's command or the inverter's own: never SpotNav's.
+    executor, ocean = _ocean(operating="battery_heating")
+    _now, results = _run(executor, ocean, T0, 2, "hold")
+    assert written(results) == [] and executor.state.phase == "idle"
+    assert events(results, "not_started")[0]["reason"] == "self_managed:operating mode:battery_heating"
 
 
 def test_turning_modbus_control_off_alone_leaves_the_command_until_the_inverters_window() -> None:
