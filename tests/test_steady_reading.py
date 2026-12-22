@@ -1,0 +1,253 @@
+"""A steady reading of an integration that writes only on change, kept current by a heartbeat of the same poll
+(`site/steady_reading.py`): the site's phases and the battery's power agree, a stale heartbeat, an unavailable
+reading and the hard cap each end it, other integrations are untouched, and a frozen meter is still caught."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.spotnav.site.measurement_source import PhaseMeasurementSource, read_phase_measurement
+from custom_components.spotnav.site.meter_cadence import ReportCadence
+from custom_components.spotnav.site.meter_freeze import MeterFreezeWatch, MeterLook
+from custom_components.spotnav.site.site_capacity import (
+    calculate_site_capacity,
+    classify_current,
+    CONFIRMED_UNCHANGED_MARGIN_A,
+    DirectPhaseMeasurement,
+    SiteCalculationConfig,
+)
+from custom_components.spotnav.site.site_capacity_controller.readings import Readings
+from custom_components.spotnav.site.steady_reading import (
+    report_age_s,
+    STEADY_CAP_S,
+    steady_readings,
+    WRITES_ON_CHANGE_ONLY,
+)
+
+EF = "ef_powerocean_tcpmodbus"
+MAX_AGE_S = 120.0
+
+
+def _plant(hass: HomeAssistant, platform: str = EF, *, loaded: bool = True) -> dict[str, str]:
+    """An inverter's config entry with its battery power, grid-side currents and both sets of AC voltages, registered
+    the way the integration registers them (unique id `<entry id>_<key>`); entity ids by key."""
+    entry = MockConfigEntry(
+        domain=platform, state=ConfigEntryState.LOADED if loaded else ConfigEntryState.NOT_LOADED
+    )
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    ids: dict[str, str] = {}
+    for key in (
+        "battery_power", "grid_current_l1", "grid_current_l2", "grid_current_l3",
+        "voltage_l1", "voltage_l2", "voltage_l3", "grid_voltage_l1", "grid_voltage_l2", "grid_voltage_l3",
+    ):
+        ids[key] = registry.async_get_or_create(
+            "sensor", platform, f"{entry.entry_id}_{key}", config_entry=entry, suggested_object_id=f"{platform}_{key}"
+        ).entity_id
+    return ids
+
+
+def _set(hass: HomeAssistant, entity_id: str, value: str, unit: str) -> None:
+    hass.states.async_set(entity_id, value, {"unit_of_measurement": unit})
+
+
+def _voltages(hass: HomeAssistant, ids: dict[str, str], volts: float, *, grid: bool = True, inverter: bool = True) -> None:
+    for phase in ("l1", "l2", "l3"):
+        if inverter:
+            _set(hass, ids[f"voltage_{phase}"], f"{volts:.2f}", "V")
+        if grid:
+            _set(hass, ids[f"grid_voltage_{phase}"], f"{volts + 0.3:.2f}", "V")
+
+
+def _poll(hass: HomeAssistant, freezer, ids: dict[str, str], seconds: float, **kwargs) -> None:
+    """The integration polls every 5 s for `seconds`: only the voltages, which jitter, are written."""
+    volts = 230.0
+    for _ in range(int(seconds // 5)):
+        freezer.tick(5.0)
+        volts += 0.01
+        _voltages(hass, ids, volts, **kwargs)
+
+
+def test_only_ecoflow_is_listed() -> None:
+    assert WRITES_ON_CHANGE_ONLY == frozenset({EF})
+
+
+async def test_a_steady_zero_battery_power_is_current_on_its_heartbeat(hass: HomeAssistant, freezer) -> None:
+    ids = _plant(hass)
+    _set(hass, ids["battery_power"], "0", "W")
+    _poll(hass, freezer, ids, 180.0)
+    state = hass.states.get(ids["battery_power"])
+    assert (dt_util.utcnow() - state.last_reported).total_seconds() >= 175.0
+    assert report_age_s(hass, state) == 0.0
+    detail = steady_readings(hass, [ids["battery_power"]])[ids["battery_power"]]
+    # The battery beats with the inverter's own voltages.
+    assert detail["heartbeat"] in {ids["voltage_l1"], ids["voltage_l2"], ids["voltage_l3"]}
+    assert detail["heartbeat_age_s"] == 0.0 and detail["value_age_s"] >= 175.0
+
+
+async def test_the_battery_reading_age_agrees(hass: HomeAssistant, freezer) -> None:
+    """The site controller's reading of the battery (what the battery control's age is taken from) uses the same
+    report age."""
+    ids = _plant(hass)
+    _set(hass, ids["battery_power"], "0", "W")
+    _poll(hass, freezer, ids, 180.0)
+    readings = Readings()
+    readings.hass = hass  # type: ignore[attr-defined]
+    value = readings._power_phase_value(ids["battery_power"])
+    assert value.value == 0.0 and value.age_s is not None and value.age_s >= 175.0
+    assert value.report_age_s == 0.0
+
+
+async def test_a_heartbeat_that_stopped_leaves_the_reading_stale(hass: HomeAssistant, freezer) -> None:
+    ids = _plant(hass)
+    _set(hass, ids["battery_power"], "0", "W")
+    _poll(hass, freezer, ids, 30.0)
+    freezer.tick(150.0)  # nothing polled since
+    state = hass.states.get(ids["battery_power"])
+    age = report_age_s(hass, state)
+    assert age is not None and age > MAX_AGE_S
+    # The heartbeat's own last move, 150 s ago, is the best it can say: still past the limit.
+    assert age == 150.0
+
+
+async def test_an_unavailable_reading_is_never_kept_current(hass: HomeAssistant, freezer) -> None:
+    ids = _plant(hass)
+    hass.states.async_set(ids["battery_power"], "unavailable")
+    _poll(hass, freezer, ids, 180.0)
+    state = hass.states.get(ids["battery_power"])
+    assert report_age_s(hass, state) >= 175.0
+    assert steady_readings(hass, [ids["battery_power"]]) == {}
+
+
+async def test_an_unavailable_heartbeat_keeps_nothing_current(hass: HomeAssistant, freezer) -> None:
+    ids = _plant(hass)
+    _set(hass, ids["battery_power"], "0", "W")
+    freezer.tick(180.0)
+    # The integration distrusts its voltages (written as unavailable, a write all the same).
+    for phase in ("l1", "l2", "l3"):
+        hass.states.async_set(ids[f"voltage_{phase}"], "unavailable")
+    assert report_age_s(hass, hass.states.get(ids["battery_power"])) == 180.0
+
+
+async def test_past_the_hard_cap_a_steady_reading_is_stale(hass: HomeAssistant, freezer) -> None:
+    ids = _plant(hass)
+    _set(hass, ids["battery_power"], "0", "W")
+    _poll(hass, freezer, ids, STEADY_CAP_S - 5.0)
+    assert report_age_s(hass, hass.states.get(ids["battery_power"])) == 0.0
+    _poll(hass, freezer, ids, 10.0)
+    age = report_age_s(hass, hass.states.get(ids["battery_power"]))
+    assert age is not None and age > STEADY_CAP_S
+
+
+async def test_an_unloaded_entry_keeps_nothing_current(hass: HomeAssistant, freezer) -> None:
+    ids = _plant(hass, loaded=False)
+    _set(hass, ids["battery_power"], "0", "W")
+    _poll(hass, freezer, ids, 180.0)
+    assert report_age_s(hass, hass.states.get(ids["battery_power"])) >= 175.0
+
+
+async def test_other_integrations_are_unchanged(hass: HomeAssistant, freezer) -> None:
+    ids = _plant(hass, platform="sigen")
+    _set(hass, ids["battery_power"], "0", "W")
+    _poll(hass, freezer, ids, 180.0)
+    assert report_age_s(hass, hass.states.get(ids["battery_power"])) >= 175.0
+    # An entity in no registry at all.
+    _set(hass, "sensor.loose_power", "0", "W")
+    freezer.tick(10.0)
+    assert report_age_s(hass, hass.states.get("sensor.loose_power")) == 10.0
+
+
+async def test_the_grid_currents_beat_only_with_the_meters_own_voltages(hass: HomeAssistant, freezer) -> None:
+    """The external meter's currents and voltages come from the same meter: the inverter's own voltages moving say
+    nothing of it."""
+    ids = _plant(hass)
+    _set(hass, ids["grid_current_l1"], "1.58", "A")
+    _poll(hass, freezer, ids, 180.0, grid=False)
+    assert report_age_s(hass, hass.states.get(ids["grid_current_l1"])) >= 175.0
+    _poll(hass, freezer, ids, 5.0, inverter=False)
+    assert report_age_s(hass, hass.states.get(ids["grid_current_l1"])) == 0.0
+
+
+def _site_result(hass: HomeAssistant, ids: dict[str, str]):
+    source = PhaseMeasurementSource(
+        kind="separate_entities",
+        entity_ids={phase: ids[f"grid_current_{phase.lower()}"] for phase in ("L1", "L2", "L3")},
+    )
+    values = read_phase_measurement(hass, source, classify_current)
+    return calculate_site_capacity(
+        SiteCalculationConfig(
+            main_fuse_a=20.0,
+            safety_margin_a=0.0,
+            measurement_mode="direct_phase_current",
+            max_age_s=MAX_AGE_S,
+            direct=DirectPhaseMeasurement(l1=values["L1"], l2=values["L2"], l3=values["L3"]),
+        ),
+        [],
+    )
+
+
+async def test_the_site_meter_pattern_of_the_report(hass: HomeAssistant, freezer) -> None:
+    """The hardware test's site: the grid-side currents unchanged for 45, 90 and 135 s while the integration polled
+    every 5 s. They are kept as `confirmed_unchanged`, with its headroom discount, never as fresh; without a
+    heartbeat the site's measurement was stale."""
+    ids = _plant(hass)
+    _set(hass, ids["grid_current_l3"], "2.06", "A")
+    _poll(hass, freezer, ids, 45.0, grid=False)
+    _set(hass, ids["grid_current_l2"], "1.72", "A")
+    _poll(hass, freezer, ids, 45.0, grid=False)
+    _set(hass, ids["grid_current_l1"], "1.58", "A")
+    _poll(hass, freezer, ids, 135.0, grid=False)
+    stale = _site_result(hass, ids)
+    assert stale.state == "stale_measurements"
+
+    _poll(hass, freezer, ids, 5.0)
+    result = _site_result(hass, ids)
+    assert result.state == "observing"
+    assert set(result.phase_liveness.values()) == {"confirmed_unchanged"}
+    assert result.phase_headroom_a["L1"] == 20.0 - 1.58 - CONFIRMED_UNCHANGED_MARGIN_A
+    assert result.confidence == "guarded"
+
+
+async def test_a_frozen_meter_is_still_caught_on_its_heartbeat(hass: HomeAssistant, freezer) -> None:
+    """SpotNav's own loads move by 3 kW while the meter's current holds still and the integration polls on: the
+    frozen-meter rule counts the heartbeat's reports as the meter's and takes it for frozen. On the meter's own
+    reports alone (it writes none while it holds still) it never could."""
+    ids = _plant(hass)
+    meter = ids["grid_current_l1"]
+    _set(hass, meter, "12.00", "A")
+    _poll(hass, freezer, ids, 5.0)
+    readings = Readings()
+    readings.hass = hass  # type: ignore[attr-defined]
+    readings._cadence = ReportCadence()  # type: ignore[attr-defined]
+    heartbeats = [ids["grid_voltage_l1"], ids["grid_voltage_l2"], ids["grid_voltage_l3"]]
+
+    def observe() -> None:
+        for entity_id in (meter, *heartbeats):
+            state = hass.states.get(entity_id)
+            readings._cadence.observe(entity_id, state.last_reported)
+
+    def look(own_w: float, *, with_heartbeat: bool) -> MeterLook:
+        changed, reports = readings.reading_instants([meter])
+        if not with_heartbeat:
+            reports = {meter: readings._cadence.reports(meter)}
+        return MeterLook(changed_at=changed, reports=reports, own_w=own_w, own_shape="car")
+
+    for with_heartbeat in (False, True):
+        watch = MeterFreezeWatch()
+        observe()
+        watch.observe(dt_util.utcnow(), look(0.0, with_heartbeat=with_heartbeat))
+        frozen = False
+        for _ in range(12):
+            _poll(hass, freezer, ids, 5.0)
+            observe()
+            frozen = watch.observe(dt_util.utcnow(), look(3000.0, with_heartbeat=with_heartbeat))
+        assert frozen is with_heartbeat
+        # Still kept current by the heartbeat: only the frozen rule takes it away.
+        assert report_age_s(hass, hass.states.get(meter)) == 0.0
+    assert dt_util.utcnow() - hass.states.get(meter).last_updated >= timedelta(seconds=60)
