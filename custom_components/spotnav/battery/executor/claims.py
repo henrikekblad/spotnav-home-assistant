@@ -47,6 +47,9 @@ class Claims:
             taken = any(name not in inputs.failed for name in renewed)
             self.state = replace(self.state, press_out=(), press_tries=0 if taken else self.state.press_tries)
         for role_name in inputs.failed:
+            if self._sent_by(role_name) is not None:
+                events += self._kept_call_failed(inputs, role_name)
+                continue
             pressed = self._pressed(role_name)
             if pressed and role_name in renewed and self.state.phase == "active":
                 tries = self.state.press_tries + 1
@@ -71,6 +74,43 @@ class Claims:
                     events += self._silent_not_taken(now, role_name, why)
                 else:
                     events += self._not_taken(now, role_name, why)
+        return events
+
+    def _sent_by(self, name: str) -> str | None:
+        """The role whose write sends `name`'s value (`Role.sent_by`), or `None`."""
+        try:
+            return self.control.role(name).sent_by
+        except KeyError:
+            return None
+
+    def _kept_call_failed(self, inputs: ExecInputs, name: str) -> list[dict[str, Any]]:
+        """A failed call to a role the integration keeps before its own direct write (`Role.sent_by`): no finding.
+        The write is still claimed and judged by its read-back (the ledger's `unconfirmed` is the write not taken).
+        Where the role that sends it is not running, the integration shows the value kept, so it reads back as any
+        write and the sending role is written only after it has: never a send of a value that did not read back.
+        Where the sending role already runs for the action (written and read back), the role reads the running
+        command's value until that is sent again: it is no longer awaited before the rest, and the sending role is
+        sent again at once, as a renewal, carrying the value kept; it reads back from the device then, or not at all
+        (and is not taken)."""
+        now = inputs.now
+        why = "call_timeout" if name in inputs.timed_out else "service_failed"
+        events = [_event(now, "call_failed_kept", name, why=why)]
+        state = self.state
+        sender = self._sent_by(name)
+        entity_id = None if sender is None else state.entities.get(sender)
+        claim = None if entity_id is None else self.ledger.claim(entity_id)
+        if (
+            sender is None or state.phase != "active" or state.pending != name or claim is None
+            or claim.owned is None or claim.intended != state.target.get(sender) or sender in state.given_up
+            or sender in state.renew or sender in state.in_flight
+            or (self.control.renewal_cap is not None and state.renewals_today >= self.control.renewal_cap)
+        ):
+            return events
+        self.state = replace(
+            state, pending=None, in_flight=(*state.in_flight, name), renew=(*state.renew, sender),
+            renewals_today=state.renewals_today + 1,
+        )
+        events.append(_event(now, "renew", sender))
         return events
 
     def _pressed(self, name: str) -> bool:

@@ -928,10 +928,19 @@ class Role:
     #: The role is read from a mirror of MQTT topics the entity does not show (`emaldo_table.mirrored`, keyed by the
     #: entity and this name), never from the entity's own state: an Emaldo box's published table, role and clock.
     mirror: str | None = None
+    #: The role whose write sends this role's value to the device (Alpha ESS's Dispatch switch, whose block carries the
+    #: Dispatch Mode), where the integration keeps the value asked for before its own direct write of it: a call to
+    #: this role that fails (the device did not answer the direct write) is no finding, and the write is judged by its
+    #: read-back as any other (not taken when it never reads back). Where the sending role already runs for the
+    #: action, it is sent again at once (a renewal) so the value reaches the device, and the write is no longer
+    #: awaited before it (`Claims._kept_call_failed`). `None`: a failed call is a write not taken.
+    sent_by: str | None = None
 
     def __post_init__(self) -> None:
         if (self.readback == "answer") != (self.answer is not None):
             raise ValueError(f"{self.name}: read back by the device's answer exactly where the role has one")
+        if self.sent_by == self.name:
+            raise ValueError(f"{self.name}: sent by another role, never by itself")
 
 
 @dataclass(frozen=True, slots=True)
