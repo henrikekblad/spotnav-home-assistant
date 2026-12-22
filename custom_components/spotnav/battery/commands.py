@@ -1440,6 +1440,13 @@ class BrandControl:
     #: commands that stand until changed and that SpotNav never leaves standing (Sungrow's Forced mode, an
     #: aggregator's VPP mode). Empty: only the `command_role` rule.
     foreign_states: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    #: Mode-rule labels and the states the plant enters by itself for its own upkeep, never another controller nor a
+    #: strategy of the person's (EcoFlow's battery heating): read while SpotNav acts on nothing, such a state is no
+    #: change of the battery's settings to the outside-control watch (`outside_control.Observation.internal`), no step
+    #: for the person (`control.status._needs`), and a start waits for it quietly with the state as its reason
+    #: (`executor.management.internal_wait`), then starts by itself once the plant is back in a free mode. While
+    #: SpotNav acts, `own_states` decides as before. Writes nothing: left out of the recipe fingerprint.
+    internal_states: Mapping[str, frozenset[str]] = field(default_factory=dict)
     #: The battery's voltage per battery input, as sensor roles (read, never written): for a value in amps worked out
     #: from a power (`amps_of`). Each inner tuple is one input's roles; the highest voltage any of them reads counts,
     #: and the number of inputs that read one divides the current (a limit that may act per input, FoxESS H3-Pro's
@@ -2907,9 +2914,12 @@ ECOFLOW_CONTROL: Final = BrandControl(
     enter_order=("modbus_control", "charge_power", "discharge_power", "battery_mode"),
     restore_order=("battery_mode", "modbus_control"),
     # Under SpotNav's own command the switch reads on and the inverter reports mode 7, which the integration names
-    # `battery_heating` by guess (firmware 5.2.38.81): both SpotNav's own while it acts, never before it takes (a start
-    # needs the modes free, `executor.management_problem` with `active` off).
+    # `battery_heating` by guess (firmware 5.2.38.81): both SpotNav's own while it acts. With SpotNav idle the same
+    # mode shows for hours on winter nights with no Modbus control at all (the battery heating itself, 2026-12-22):
+    # the plant's own upkeep, not another controller (`internal_states`): a start waits for it quietly and nothing is
+    # marked as outside control. Any other mode still blocks a start and counts as a change of settings.
     own_states={"Modbus control": frozenset({"on"}), "operating mode": frozenset({"battery_heating"})},
+    internal_states={"operating mode": frozenset({"battery_heating"})},
     requires=(("modbus_control", frozenset({"off"}), "modbus_control_already_on"),),
     peak_first={ACTION_HOLD: ECOFLOW_HOLDS[0].peak_first, ACTION_GRID_CHARGE: ("battery_mode",)},
     # The inverter's own heartbeat dead-man, renewed by the integration (not by SpotNav): it ends the command when Home

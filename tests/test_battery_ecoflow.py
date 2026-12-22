@@ -18,7 +18,7 @@ from custom_components.spotnav.battery.adapters import ECOFLOW, adapter_for
 from custom_components.spotnav.battery.coexist import coexistence_for
 from custom_components.spotnav.battery.commands import ECOFLOW_CONTROL
 from custom_components.spotnav.battery.executor import Executor, StepResult
-from custom_components.spotnav.battery.facts import EntityFact, Management, battery_facts
+from custom_components.spotnav.battery.facts import BatteryFacts, EntityFact, Management, battery_facts
 
 from tests.test_battery_facts import _facts
 from tests.battery_control_fakes import T0, TICK, FakeBattery, events, inputs, written
@@ -395,12 +395,76 @@ def test_mode_7_under_spotnavs_own_command_is_its_own_and_the_hold_runs_on() -> 
     assert executor.state.phase == "idle"
 
 
-def test_mode_7_with_modbus_control_off_still_stops_a_start() -> None:
-    # With the switch off, mode 7 is another Modbus client's command or the inverter's own: never SpotNav's.
+def test_mode_7_with_modbus_control_off_is_the_batterys_own_heating_and_a_start_waits_for_it() -> None:
+    # Winter nights with SpotNav idle (firmware 5.2.38.81): mode 7 for hours with Modbus Control off, the battery
+    # heating itself. Never SpotNav's to take then, and no one else's either: the start waits, named as that, and
+    # starts by itself once the inverter is back in self-consumption.
     executor, ocean = _ocean(operating="battery_heating")
+    now, results = _run(executor, ocean, T0, 6, "hold")
+    assert written(results) == [] and executor.state.phase == "idle"
+    assert {event["reason"] for event in events(results, "not_started")} == {"battery_heating"}
+    ocean.operating = None
+    _now, results = _run(executor, ocean, now, 8, "hold")
+    assert written(results) == [("modbus_control", True), ("battery_mode", "hold_battery")]
+    assert executor.state.phase == "active"
+
+
+@pytest.mark.parametrize(("operating", "switch", "reason"), [
+    # Another mode than the heating, or the heating beside Modbus Control left on, still blocks as before.
+    ("ai_schedule", "off", "self_managed:operating mode:ai_schedule"),
+    ("battery_heating", "on", "self_managed:operating mode:battery_heating, Modbus control:on"),
+])
+def test_any_other_mode_still_stops_a_start_as_the_plants_own_management(
+    operating: str, switch: str, reason: str
+) -> None:
+    executor, ocean = _ocean(operating=operating)
+    ocean.states["modbus_control"] = switch
+    ocean._shown()
     _now, results = _run(executor, ocean, T0, 2, "hold")
     assert written(results) == [] and executor.state.phase == "idle"
-    assert events(results, "not_started")[0]["reason"] == "self_managed:operating mode:battery_heating"
+    assert events(results, "not_started")[0]["reason"] == reason
+
+
+def test_only_the_heating_alone_is_the_plants_own_upkeep() -> None:
+    from custom_components.spotnav.battery.executor import internal_wait  # noqa: PLC0415
+
+    def facts(operating: str | None, switch: str | None = "off", state: str = "self_managed") -> Any:
+        settings = {"operating mode": operating, "Modbus control": switch}
+        return replace(BatteryFacts(), management=Management(state, "x", settings))  # type: ignore[arg-type]
+
+    assert internal_wait(facts("battery_heating"), ECOFLOW_CONTROL) == "battery_heating"
+    assert internal_wait(facts("battery_heating", "on"), ECOFLOW_CONTROL) is None
+    assert internal_wait(facts("battery_heating", None), ECOFLOW_CONTROL) is None
+    assert internal_wait(facts("ai_schedule"), ECOFLOW_CONTROL) is None
+    assert internal_wait(facts("self_consumption", state="free"), ECOFLOW_CONTROL) is None
+    assert internal_wait(facts("battery_heating", state="externally_controlled"), ECOFLOW_CONTROL) is None
+    # Declared for EcoFlow only: every other recipe reads such a state as before.
+    assert all(not control.internal_states for control in (*commands.CONTROLS, *commands.EXPORT_CONTROLS)
+               if control.brand != "ecoflow")
+
+
+def test_a_running_control_keeps_going_through_mode_7() -> None:
+    # Under SpotNav's own command mode 7 is its own (`own_states`), as in 3.3.3: no wait, no hand-back.
+    executor, ocean = _ocean(mode7=True)
+    now, _results = _run(executor, ocean, T0, 8, "hold")
+    assert executor.state.phase == "active"
+    _now, results = _run(executor, ocean, now, 30, "hold")
+    assert written(results) == [] and executor.state.phase == "active"
+    assert not events(results, "not_started") and not events(results, "hand_back")
+
+
+def test_the_hardware_tests_moment_waits_while_the_battery_heats() -> None:
+    from custom_components.spotnav.battery.executor import preview  # noqa: PLC0415
+
+    executor, ocean = _ocean(operating="battery_heating")
+    blocker = preview(ECOFLOW_CONTROL, inputs(ocean.at(T0), T0, "hold", 0.0, power_kw=-2.0)).blocker
+    assert blocker == "battery_heating"
+    moment = gate.Moment(soc_pct=50.0, power_kw=-2.0, fresh=True, measurement_ok=True, headroom_a=20.0,
+                         car_charging=False, blocker=blocker, executor_idle=True)
+    assert gate.suitable(moment) == "battery_heating"
+    ocean.operating = None
+    assert preview(ECOFLOW_CONTROL, inputs(ocean.at(T0), T0, "hold", 0.0, power_kw=-2.0)).blocker is None
+    assert executor.state.phase == "idle"
 
 
 def test_turning_modbus_control_off_alone_leaves_the_command_until_the_inverters_window() -> None:
@@ -684,6 +748,10 @@ def test_only_spotnavs_own_states_are_its_leftover() -> None:
     assert not own_leftover(ECOFLOW_CONTROL, "self_managed:operating mode:ai")
     assert not own_leftover(ECOFLOW_CONTROL, "self_managed:operating mode:ai, Modbus control:on")
     assert not own_leftover(ECOFLOW_CONTROL, "externally_controlled:Modbus control:on")
+    # Mode 7 alone after the hand-back (the switch already off) is the heating's quiet wait: still SpotNav's own
+    # leftover to the test's step, waited out within the same bound.
+    assert own_leftover(ECOFLOW_CONTROL, "battery_heating")
+    assert not own_leftover(ECOFLOW_CONTROL, "ai_schedule")
 
 
 def test_a_firmware_without_the_dead_man_fails_the_step_and_is_still_taken_back() -> None:
