@@ -583,6 +583,12 @@ const NEED_KINDS: Record<string, TranslationKey> = {
   hold: "battery.need.kind.hold",
 };
 
+/** The integration settings that keep control waiting (`integration_setting:<domain>:<setting>`), by domain and key. */
+const INTEGRATION_SETTINGS: Record<string, TranslationKey> = {
+  "ef_powerocean_tcpmodbus:battery_hold": "battery.need.ecoflowBatteryHold",
+  "ef_powerocean_tcpmodbus:scan_interval": "battery.need.ecoflowPollInterval",
+};
+
 /** Only the kinds of command a recipe revision added wait for a person's hardware test; the rest of the control
  * runs on. The whole plant waiting keeps `battery.need.hardwareTestAgain`. */
 function hardwareTestAgainKinds(language: Language, param: string): string {
@@ -638,6 +644,12 @@ export function batteryNeed(language: Language, need: string): string {
       const [, domain, version] = need.split(":");
       const key = kind === "integration_update" ? "battery.need.integrationUpdate" : "battery.need.integrationTooOld";
       return translate(language, key, { integration: domain ?? "", version: version ?? "" });
+    }
+    case "integration_setting": {
+      // `<domain>:<setting>` after the code: a setting in the integration's own options that keeps control waiting
+      // (`battery/integration_versions.py` `SETTING_CHECKS`), said as what to set.
+      const key = INTEGRATION_SETTINGS[need.slice(kind.length + 1)];
+      return key === undefined ? need : translate(language, key);
     }
     case "emaldo_firmware_update":
       // `<release>` after the code: the box's own firmware, never "the integration".
