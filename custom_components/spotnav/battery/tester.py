@@ -87,6 +87,8 @@ def battery_block(hass: HomeAssistant, control: BatteryControl) -> dict[str, Any
         "recipe_rev": None if recipe is None else recipe.recipe_rev,
         # The integration's version where it is in a known bad range (`integration_versions`), `None` otherwise.
         "integration_flag": None if (flag := control.integration_flag()) is None else flag.as_dict(),
+        # The integration's own settings that break the control (`integration_versions.setting_flags`).
+        "integration_settings": [setting.as_dict() for setting in control.integration_setting_flags()],
         "phases": None if phases is None else len(phases),
         "plant_phases": facts.plant_phase_entities is not None,
         "main_fuse_a": fuse,

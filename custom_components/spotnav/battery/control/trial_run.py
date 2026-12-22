@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
@@ -16,11 +16,18 @@ from ..verify import TEST_CHARGE_KW
 from .const import NEED_RECIPE_BLOCKED, TRIAL_MAX_MIN
 from .trial import Trial, TrialRefused
 
+if TYPE_CHECKING:
+    from ..integration_versions import SettingFlag
+
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
 
 class TrialRun:
     """The owner's test action. A mixin of `BatteryControl`, on its state."""
+
+    if TYPE_CHECKING:
+        # `report.Report`'s, on the same `BatteryControl` (seen by the type checker only).
+        def integration_setting_flags(self) -> tuple[SettingFlag, ...]: ...
 
     # ---- the owner's test action
 
@@ -54,6 +61,9 @@ class TrialRun:
         if flag is not None and flag.blocks:
             # The integration's release breaks the control's own entities: not even a forced test action.
             raise TrialRefused(flag.need)
+        for setting in self.integration_setting_flags():
+            # A setting of the integration's own that breaks the control (EcoFlow's native Battery Hold): the same.
+            raise TrialRefused(setting.need)
         due = self.hardware_test_due()
         if due is not None:
             # A recipe that writes only after a person's hardware test: not even a forced test action before one.

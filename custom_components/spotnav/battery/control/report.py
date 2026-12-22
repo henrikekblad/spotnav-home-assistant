@@ -8,13 +8,20 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 
 from ...beta import learning_gate_open
 from .. import gate
 from ..commands import BrandControl, control_for, blocked, field_tested as recipe_field_tested
-from ..integration_versions import unverifiable_flag, VersionFlag, version_flag
+from ..integration_versions import (
+    SettingFlag, VersionFlag, setting_check, setting_flags, unverifiable_flag, version_flag,
+)
+from ..runtime import read_role_reads
+from ..executor import Executor
+from ..facts import BatteryFacts
 from ..verify import MAX_REPORTS, supported_modes
 from .trial import ControlNotReachable
 
@@ -26,6 +33,10 @@ class Report:
 
     # `BatteryControl`'s own, which this mixin works on.
     _hw_run: bool
+    hass: HomeAssistant
+    site: Any
+    facts: BatteryFacts
+    executor: Executor | None
     # `gate_record.GateRecord`'s, on the same `BatteryControl`.
     closed_actions: Callable[[], frozenset[str]]
 
@@ -130,11 +141,36 @@ class Report:
             flag = unverifiable_flag(facts.integration, version)
         return flag
 
+    def integration_setting_flags(self) -> tuple[SettingFlag, ...]:
+        """Each setting in the options of the integration the plant's controls belong to that breaks the control
+        (`integration_versions.setting_flags`), for the checklist, the diagnostics and the tester's report. Only a
+        brand with a check is read: the config entry of its control entities (one the executor holds first), so of
+        two plants of the brand the one SpotNav controls. None while no control entity is found."""
+        control = control_for(self.facts.control_brand)
+        if control is None or setting_check(control.brand) is None:
+            return ()
+        executor = self.executor
+        held = dict(executor.state.entities) if executor is not None and executor.control.brand == control.brand else {}
+        reads = read_role_reads(self.hass, self.site.config, control)
+        registry = er.async_get(self.hass)
+        for role in control.roles:
+            read = reads.get(role.name)
+            entity_id = held.get(role.name) or (None if read is None else read.entity_id)
+            entry = None if entity_id is None else registry.async_get(entity_id)
+            if entry is None or entry.config_entry_id is None or setting_check(control.brand, entry.platform) is None:
+                continue
+            config_entry = self.hass.config_entries.async_get_entry(entry.config_entry_id)
+            if config_entry is None or config_entry.domain != entry.platform:
+                continue
+            return setting_flags(control.brand, config_entry.domain, config_entry.data, config_entry.options)
+        return ()
+
     def integration_blocks(self) -> bool:
-        """Whether the integration's version breaks the control's own entities (`VersionFloor.blocks`): shadow only
-        until it is updated. Reading the battery goes on."""
+        """Whether the integration's version breaks the control's own entities (`VersionFloor.blocks`), or one of its
+        settings does (`integration_setting_flags`): shadow only until it is updated or changed. Reading the battery
+        goes on."""
         flag = self.integration_flag()
-        return flag is not None and flag.blocks
+        return (flag is not None and flag.blocks) or any(item.blocks for item in self.integration_setting_flags())
 
     def firmware_key(self) -> str:
         """The plant's firmware and integration version as a report key; the last one read while the firmware reads
