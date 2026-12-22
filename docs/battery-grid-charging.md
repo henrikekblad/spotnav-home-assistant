@@ -80,6 +80,12 @@ That room is already the fuse less the site's safety margin (the one load balanc
 The charge is sized to leave **2 A** of it free, plus the battery's **reaction margin** (below). Under 1.5 A a hold
 is let go so the battery covers the peak, and under 1 A the battery is handed back at once.
 
+SpotNav never commands a grid charge under **0.5 kW**. When the plan asks for less (a quarter-hour that tops the
+battery up by a few hundred watt-hours), the charge runs at 0.5 kW as long as the room under the fuse allows it, so the
+battery does not go back to its own mode and cover the house in a cheap hour; a charge per phase goes up to the next
+whole amp that reaches 0.5 kW. Only when the fuse leaves less than 0.5 kW, or the battery's own rating is below it, is
+the battery handed back.
+
 The guard does not only look every 10 seconds. It also checks each new reading of the site's meter, at most once a
 second. When a reading shows that the charge must come down by a whole step (0.5 kW, or 0.75 A on the phase it is
 on), a hold must be let go or the battery handed back, the look runs at once instead of at the next 10-second mark.

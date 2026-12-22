@@ -1397,3 +1397,62 @@ async def test_the_get_plan_answer_has_the_battery_lane_and_what_the_cap_held_ba
     assert lane.grid_held_kwh is None
     controller.battery_shadow.plan.grid_cap = {"cap_kw": 0.0, "rule": "conservative", "held_kwh": 1.5, "held_from": None}
     assert _battery(controller).grid_held_kwh == 1.5
+
+
+# --- the cars' windows: a car known to be unplugged plans nothing ---------------------------------------------------
+
+
+def _charger(connected: bool | None, start: datetime) -> SimpleNamespace:
+    """A charger whose installed plan has one 5 kW window from `start`, and whose adapter says `connected`."""
+    plan = SimpleNamespace(power_kw=5.0, amps=16, phases=3, windows=[(start, start + timedelta(hours=5))])
+    return SimpleNamespace(plan=plan, adapter=SimpleNamespace(vehicle_connected=lambda: connected))
+
+
+@pytest.mark.parametrize(
+    ("connected", "counted"),
+    [(False, False), (None, True), (True, True)],
+    ids=["unplugged_leaves_its_windows_out", "unknown_keeps_them", "plugged_keeps_them"],
+)
+def test_a_charger_whose_car_is_known_unplugged_adds_no_windows(
+    monkeypatch: pytest.MonkeyPatch, connected: bool | None, counted: bool
+) -> None:
+    from custom_components.spotnav import runtime
+    from custom_components.spotnav.const import CONF_CHARGER_ENTRY_IDS
+
+    start = datetime(2026, 12, 22, 0, tzinfo=dt_util.UTC)
+    chargers = {"zappi": _charger(connected, start), "other": _charger(True, start + timedelta(hours=1))}
+    monkeypatch.setattr(runtime, "controller_for", lambda _hass, entry_id: chargers.get(entry_id))
+    site = SimpleNamespace(config={CONF_CHARGER_ENTRY_IDS: ["zappi", "other", "gone"]})
+    found = plan_runtime.site_car_windows(None, site)  # type: ignore[arg-type]
+    other = (start + timedelta(hours=1), start + timedelta(hours=6), 5.0)
+    assert found == ([(start, start + timedelta(hours=5), 5.0)] if counted else []) + [other]
+    # `exclude` still leaves a named charger out, whatever its plug.
+    assert plan_runtime.site_car_windows(None, site, exclude="other") == found[:-1]  # type: ignore[arg-type]
+    # A charger without a readable adapter (or none at all) keeps its windows: the safe side.
+    assert plan_runtime.car_known_unplugged(SimpleNamespace(plan=None)) is False
+    assert plan_runtime.car_known_unplugged(SimpleNamespace(adapter=SimpleNamespace())) is False
+
+
+async def test_a_car_plugged_in_or_out_changes_the_battery_plan_s_inputs(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The plug changes the windows, and so the plan's `inputs_key`: the next check (within `CHECK_S`) plans again."""
+    from custom_components.spotnav import runtime
+    from custom_components.spotnav.const import CONF_CHARGER_ENTRY_IDS
+
+    _site_entry, controller, now = await _planned(hass, monkeypatch)
+    shadow = controller.battery_shadow.plan
+    plug: list[bool | None] = [False]
+    charger = _charger(None, now + timedelta(hours=2))
+    charger.adapter.vehicle_connected = lambda: plug[0]
+    monkeypatch.setattr(runtime, "controller_for", lambda _hass, entry_id: charger if entry_id == "car" else None)
+    monkeypatch.setitem(controller.config, CONF_CHARGER_ENTRY_IDS, ["car"])
+    assert shadow._car_windows() == []
+    assert shadow._keys(now, shadow._facts)["inputs_key"] == shadow.memory.inputs_key, "unplugged: nothing new"
+    runs = shadow.runs
+    plug[0] = True
+    assert len(shadow._car_windows()) == 1
+    assert shadow._keys(now, shadow._facts)["inputs_key"] != shadow.memory.inputs_key
+    controller.battery_shadow.tick(now + timedelta(seconds=CHECK_S + 1))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert shadow.runs == runs + 1 and shadow.trigger == TRIGGER_INPUTS

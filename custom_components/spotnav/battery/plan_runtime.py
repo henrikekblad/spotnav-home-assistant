@@ -374,7 +374,10 @@ def provisional_span(documents: list[Any]) -> tuple[date, dict[str, str]] | None
 def site_car_windows(
     hass: HomeAssistant, site: SiteCapacityController, exclude: str | None = None
 ) -> list[tuple[datetime, datetime, float]]:
-    """The site's chargers' installed plans: `(start, end, kW)` per window; all but `exclude`'s when one is named."""
+    """The site's chargers' installed plans: `(start, end, kW)` per window; all but `exclude`'s when one is named.
+    A charger whose car is known to be unplugged (`car_known_unplugged`) adds none: its plan draws nothing until a car
+    is plugged in, and the plug-in changes these windows, which every reader takes as a reason to plan again (the
+    battery plan within `CHECK_S`, its `inputs_key`)."""
     from ..runtime import controller_for  # noqa: PLC0415 - the charger side imports the site
 
     windows: list[tuple[datetime, datetime, float]] = []
@@ -383,8 +386,18 @@ def site_car_windows(
         if charger_entry_id == exclude:
             continue
         charger = controller_for(hass, charger_entry_id)
-        windows.extend(plan_windows(None if charger is None else getattr(charger, "plan", None), volts))
+        if charger is None or car_known_unplugged(charger):
+            continue
+        windows.extend(plan_windows(getattr(charger, "plan", None), volts))
     return windows
+
+
+def car_known_unplugged(charger: Any) -> bool:
+    """Whether the charger's car is known to be unplugged: its adapter's `vehicle_connected` (the charger's own
+    reading, or the car's plug sensor where it stands in) says `False`. A charger that cannot say (`None`: a plain
+    switch, an unreadable or unsure status) counts as plugged in, the safe side for the fuse and the plans."""
+    reader = getattr(getattr(charger, "adapter", None), "vehicle_connected", None)
+    return callable(reader) and reader() is False
 
 
 def plan_windows(plan: Any, volts: float | None) -> list[tuple[datetime, datetime, float]]:

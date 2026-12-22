@@ -132,6 +132,9 @@ class Rate:
             cap = grid_charge_cap_kw(inputs, commanded_kw, yield_now=yield_now, covered_a=covered_a)
             if cap is None:
                 return 0.0, "headroom_unknown"
+            # A rate under the least one is refused here, never raised: the HA-down cap, the soft level and the
+            # charge power entity bound the rate given and are not known here. The shell raises a small plan's
+            # charge to the least rate where those allow it (`gate.restricted`).
             rate = min(rate, cap)
             if rate < MIN_RATE_KW:
                 return 0.0, "fuse_headroom"

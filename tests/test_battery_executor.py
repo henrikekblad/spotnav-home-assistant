@@ -551,6 +551,48 @@ def test_a_grid_charge_that_the_headroom_cannot_carry_is_not_started_or_is_hande
     assert events(results, "hand_back")[0]["reason"] == "fuse_headroom"
 
 
+def _headroom_for_cap(cap_kw: float) -> float:
+    """The headroom (A) at which a balanced charge on three phases has a live cap of `cap_kw`."""
+    return cap_kw * 1000 / (3 ** 0.5 * 400.0) + HEADROOM_MARGIN_A
+
+
+def test_a_small_planned_grid_charge_raised_to_the_least_rate_runs_where_the_live_room_has_it() -> None:
+    """A plan's small charge (0.289 kW) is raised to the least rate by the shell (`gate.restricted`, where the HA-down
+    cap is known): the executor runs it at that rate under a live cap with room, also once a running charge's plan
+    drops that low, and the plant cannot discharge into the house in the cheap hour. A live cap under the least rate
+    still hands the battery back for the fuse, and so does a battery rated under it. The executor never raises a rate
+    itself: the caps that bounded the rate it is given are not known to it."""
+    raised = gate.restricted(("grid_charge", 0.289, None), {"grid_charge"}, None)[0]
+    assert raised is not None and raised[1] == pytest.approx(gate.MIN_RATE_KW)
+    roomy = {"headroom_a": _headroom_for_cap(3.0), "grid_import_kw": 0.0, "power_kw": 0.0}
+    executor, battery = _sigenergy()
+    assert grid_charge_cap_kw(inputs(battery, T0, "grid_charge", raised[1], **roomy), 0.0) == pytest.approx(3.0)
+    _now, results = run(executor, battery, T0, 6, "grid_charge", raised[1], **roomy)
+    assert not events(results, "not_started") and not events(results, "hand_back")
+    assert executor.state.phase == "active" and executor.state.rate_kw == pytest.approx(gate.MIN_RATE_KW)
+    assert ("charge_limit", gate.MIN_RATE_KW) in written(results)
+    # A running charge whose plan drops under the least rate keeps running at the least rate.
+    executor, battery = _sigenergy()
+    now, _ = run(executor, battery, T0, 6, "grid_charge", 2.0, **roomy)
+    assert executor.state.rate_kw == pytest.approx(2.0)
+    _now, results = run(executor, battery, now, 3, "grid_charge", raised[1], **roomy)
+    assert not events(results, "hand_back")
+    assert executor.state.phase == "active" and executor.state.rate_kw == pytest.approx(gate.MIN_RATE_KW)
+    # The fuse has no room for the least rate: not started (or handed back) for the fuse, as before.
+    tight = {"headroom_a": _headroom_for_cap(0.3), "grid_import_kw": 0.0, "power_kw": 0.0}
+    executor, battery = _sigenergy()
+    assert grid_charge_cap_kw(inputs(battery, T0, "grid_charge", raised[1], **tight), 0.0) == pytest.approx(0.3)
+    assert executor._rate(inputs(battery, T0, "grid_charge", raised[1], **tight), 0.0) == (0.0, "fuse_headroom")
+    _now, results = run(executor, battery, T0, 2, "grid_charge", raised[1], **tight)
+    assert events(results, "not_started")[0]["reason"] in ("headroom_too_small", "fuse_headroom")
+    # A battery rated under the least rate is refused, as before; a rate under it given to the executor is refused.
+    executor, battery = _sigenergy()
+    look = inputs(battery, T0, "grid_charge", raised[1], **roomy)
+    assert executor._rate(look, 0.0) == (gate.MIN_RATE_KW, None)
+    assert executor._rate(replace(look, facts=replace(look.facts, rated_charge_kw=0.4)), 0.0) == (0.0, "fuse_headroom")
+    assert executor._rate(replace(look, rate_kw=0.289), 0.0) == (0.0, "fuse_headroom")
+
+
 # --- the peak cover under a hold -------------------------------------------------------------------------------------
 
 
