@@ -307,7 +307,7 @@ from .fuse import (
     uncovered_a,
 )
 from .helpers import _blocking, _event, _without, _writes_today
-from .management import management_problem, taken_over
+from .management import internal_wait, management_problem, taken_over
 from .preview import Preview, preview, start_rate
 from .reads import role_reads
 from .state import ExecInputs, ExecState, Op, RoleRead, StepResult
@@ -400,6 +400,7 @@ __all__ = [
     "grid_charge_cap_kw",
     "hold_headroom_ok",
     "house_net_kw",
+    "internal_wait",
     "management_problem",
     "phase_charge_kw",
     "preview",

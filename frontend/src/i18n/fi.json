@@ -1946,6 +1946,7 @@
   "battery.waiting.staleData": "Se odottaa tuoreita lukemia.",
   "battery.waiting.busy": "Se odottaa, kun akun ohjaus on varattu.",
   "battery.waiting.startWait": "Odottaa käynnistyksen jälkeen muutaman minuutin ennen kuin SpotNav ohjaa akkua.",
+  "battery.waiting.batteryHeating": "Se odottaa, kun akku lämmittää itseään; ohjaus alkaa, kun se on valmis.",
   "battery.need.noBatteryControl": "SpotNav ei vielä osaa ohjata tämän merkin akkuja.",
   "battery.need.mirroredReadOnly": "Luetaan Remote Home-Assistantin kautta: vain luku. SpotNav suunnittelee akun kanssa mutta ei koskaan ohjaa sitä.",
   "battery.need.firmwareUnknown": "Ota akun laiteohjelmistoanturi käyttöön Home Assistantissa.",

@@ -12,7 +12,7 @@ from homeassistant.util import dt as dt_util
 
 from .. import gate, optin
 from ..commands import control_for
-from ..executor import Executor, taken_over
+from ..executor import Executor, internal_wait, taken_over
 from ..integration_versions import SettingFlag
 from ..mirrored import NEED_MIRRORED_READ_ONLY, READ_ONLY_MIRRORED
 from ..power_freeze import BatteryFreezeWatch
@@ -177,7 +177,9 @@ class Status:
                 needs.append("planner_takeover_ack" if control.takeover_keeps_mode else "ai_takeover_ack")
         elif control.strategy_unread and not self.options().ai_takeover_ack:
             needs.append("strategy_ack")
-        elif management.state == "self_managed" and not (self.acting()):
+        elif management.state == "self_managed" and not (self.acting()) and internal_wait(facts, control) is None:
+            # The plant's own upkeep (`BrandControl.internal_states`, EcoFlow's battery heating) is nothing for the
+            # person to do: a start waits for it quietly (`executor.management_problem`).
             needs.append(f"self_managed:{management.reason}")
         flag = self.integration_flag()
         if flag is not None:
