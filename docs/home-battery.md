@@ -19,8 +19,8 @@ section: House and battery
   do it), and no other system may run the battery.
 - **What to do.** For the signal only, point your planner at `binary_sensor.<site>_charging_from_the_grid` (see
   [The signal](#the-signal)). For SpotNav's own control, turn on **Battery control** in the settings' **Home battery**
-  section and follow its checklist. Sigenergy and Solis (solis_modbus 4.6.0 or newer) are field-tested and need
-  nothing more; on every other brand you first [become a tester](#becoming-a-tester): a hardware test on your plant and
+  section and follow its checklist. Sigenergy, Solis (solis_modbus 4.6.0 or newer) and Alpha ESS (alphaess_modbus
+  1.17.1 or newer) are field-tested and need nothing more; on every other brand you first [become a tester](#becoming-a-tester): a hardware test on your plant and
   a control code by e-mail.
 - **Safe by default.** [SpotNav's own battery control](#spotnavs-own-battery-control-off-by-default-in-testing) is
   **off by default and still in testing**. Switching it on starts a check, not control. Every write is read back, a
@@ -53,7 +53,7 @@ in the table is also read for the battery plan in shadow. Brand by brand in deta
 | Fronius Gen24 (BYD, Reserva) | Fronius (core, Home Assistant 2026.11 or later) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | Sale only after its own hardware-test step passed. With a grid operator's export cap, dynamic power reduction must outrank Modbus. |
 | Sungrow (SH-RS, SH-RT, SH-T) | mkaiser's Sungrow Modbus YAML package (not the `sungrow` integration) | Hold, grid charge, cover the house, sell | No: mapped, waiting for a first tester | No dead-man: a grid charge is capped. Sale only after its own hardware-test step passed. Not with several inverters, nor while an aggregator or another system runs the battery. |
 | Emaldo Power Core | Local control for Emaldo (community firmware, driver role 0.5.5 to 0.6.x or 0.9.x) over MQTT | Hold, grid charge, cover the house (no sale yet) | No: mapped, waiting for a first tester | One-shot tables that end by themselves within 30 minutes. Needs the box to cover the house by itself in auto (your own daily table, or the setting `override_default` of 101), or from 0.9.0 the box's own planner once you accept the takeover. No sale yet: the box would discharge at its own limit, which SpotNav cannot bound by an export cap. Emaldo's cloud integration stays read only. |
-| Alpha ESS (SMILE) | Alpha ESS Modbus (HACS, 1.17 or later) | Hold, grid charge, cover the house | No: mapped, waiting for a first tester | The integration's Dispatch, which ends by itself after 5 minutes. The grid charge is capped by the Inverter AC Limit. |
+| Alpha ESS (SMILE) | Alpha ESS Modbus (HACS, 1.17.1 or later) | Hold, grid charge, cover the house | Yes: a tester's plant in December 2026, field-tested | The integration's Dispatch, which ends by itself after 5 minutes. The grid charge is capped by the Inverter AC Limit. Needs Alpha ESS Modbus 1.17.1 or later: an older release, or one whose version cannot be read, keeps control in test mode. |
 | Sofar, Growatt, Enphase, SMA, E3/DC, SENEC, GivEnergy, SAJ, sonnen, Emaldo, Sessy, RCT Power, VARTA, LuxPower, Zonneplan, Homevolt, Zendure, Anker Solix, Omnibattery | See [Supported hardware](supported.md#hybrid-inverters-and-home-batteries-overview) | Read only: plan in shadow and the signal, no control | Not yet confirmed on a battery | Tell us how yours reads. |
 
 "Mapped" means SpotNav has the commands, read from the integration's source, behind the same switch and the same
@@ -79,8 +79,8 @@ start).
 
 SpotNav can run the battery itself: hold it while the car charges from the grid, charge it in cheap hours, and
 stop export when selling costs money. **It is off by default.** What happens when you switch it on depends on
-whether the brand's recipe has been tested on a real plant: for a tested recipe (Sigenergy, and Solis on
-solis_modbus 4.6.0 or newer) the check below runs and control starts once it passed. For every other brand it only
+whether the brand's recipe has been tested on a real plant: for a tested recipe (Sigenergy, Solis on
+solis_modbus 4.6.0 or newer, and Alpha ESS on alphaess_modbus 1.17.1 or newer) the check below runs and control starts once it passed. For every other brand it only
 logs what it would do (the line under the switch says "Test: SpotNav controls nothing yet and only logs what it would
 do"), unless the installation is a [beta tester](beta-testing.md), when the check runs for them too, and it also waits
 for a passed hardware test and a control code ([Becoming a tester](#becoming-a-tester)). Either way control runs only once

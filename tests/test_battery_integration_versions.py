@@ -116,6 +116,19 @@ def test_solis_modbus_before_4_6_0_blocks_control_for_the_battery_power_nets_sig
     assert version_flag("solis_modbus", "4.6.0") is None
 
 
+def test_alphaess_modbus_before_1_17_1_blocks_control_as_the_field_tested_recipe_was_read_there() -> None:
+    # Alpha ESS is field-tested without a hardware test on each plant (owner, 2026-12-22) on 1.17.1, whose Generic
+    # Dispatch (duration, auto-off timer, the mode select's cache) the recipe relies on: an older release holds
+    # control back (shadow only) until it is updated, and an unreadable version holds it too.
+    from custom_components.spotnav.battery.integration_versions import unverifiable_flag
+
+    for version in ("1.15.0", "1.17.0", "1.17.1b1"):
+        flag = version_flag("alphaess_modbus", version)
+        assert flag is not None and flag.blocks and flag.need == f"{NEED_TOO_OLD}:alphaess_modbus:1.17.1", version
+    assert version_flag("alphaess_modbus", "1.17.1") is None and version_flag("alphaess_modbus", "1.18.0") is None
+    assert unverifiable_flag("alphaess_modbus", None) is not None
+
+
 def test_sigen_before_2_0_4_is_flagged_for_its_lost_writes_and_control_goes_on() -> None:
     # 2.0.4: a write timeout recycles a dead link and queued commands expire after 10 s; before it, writes after a
     # router restart timed out silently for about ten minutes (TypQxQ/Sigenergy-Local-Modbus#526). Every write is

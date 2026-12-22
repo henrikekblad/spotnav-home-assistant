@@ -60,6 +60,12 @@ FLOORS: Final[tuple[VersionFloor, ...]] = (
         "readable, so every older release blocks control (shadow only): the recipe is field-tested, with no hardware "
         "test on each plant, so the direction must be right. A second battery's Combined Power (4.6.0) is read first.",
     ),
+    VersionFloor(
+        "alphaess_modbus", "1.17.1", blocks=True,
+        note="The recipe relies on Generic Dispatch with its duration and auto-off timer and on the Dispatch Mode "
+        "select keeping the option before its register write, as read in 1.17.1. The recipe is field-tested on "
+        "1.17.1, with no hardware test on each plant, so every older release blocks control (shadow only).",
+    ),
 )
 
 

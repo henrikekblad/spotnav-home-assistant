@@ -62,7 +62,7 @@ to enable them (see [Turning on the control entities](home-battery.md#turning-on
   Mode, and the Charge Battery and Discharge Battery power.
 * Sungrow (mkaiser's Sungrow Modbus YAML package; nothing is disabled there): EMS mode, Battery forced charge
   discharge, Battery forced charge discharge power and Battery max discharge power.
-* Alpha ESS (the HACS Alpha ESS Modbus integration, 1.17 or later; all enabled by default): Dispatch, Dispatch Power,
+* Alpha ESS (the HACS Alpha ESS Modbus integration, 1.17.1 or later; all enabled by default): Dispatch, Dispatch Power,
   Dispatch Mode, Dispatch Stop at SoC, Dispatch Duration, and Dispatch PV Enabled (read only).
 
 ## Sigenergy
@@ -1058,11 +1058,16 @@ It aborts and hands back near the fuse, if a write does not read back, or when a
 (default)", then *EMS mode* to "Self-consumption mode (default)", and *Battery max discharge power* to your value (often
 the battery's full power). Then turn SpotNav's switch off.
 
-## Alpha ESS (mapped, not yet tested on a plant)
+## Alpha ESS (field-tested)
 
-For an Alpha ESS SMILE through the HACS integration **Alpha ESS Modbus** (`alphaess_modbus`,
-senalse/ha-alphaess-modbus), release 1.17 or later, which talks Modbus TCP to the inverter on your network. The cloud
-integration (`alphaess`) is not read.
+**Alpha ESS (SMILE): control field-tested on a tester's Storion SMILE B3 (EMS V1.3.78, Alpha ESS Modbus 1.17.1).**
+Control is turned on under the battery's settings; no sign-up or code is needed. For an Alpha ESS SMILE through the
+HACS integration **Alpha ESS Modbus** (`alphaess_modbus`, senalse/ha-alphaess-modbus), which talks Modbus TCP to the
+inverter on your network. The cloud integration (`alphaess`) is not read.
+
+**Use Alpha ESS Modbus 1.17.1 or newer.** SpotNav's control relies on the integration's Generic Dispatch as it is in
+1.17.1 (its duration, its own off timer and how Dispatch Mode is sent); the checklist asks for the update, and control
+stays in test mode until it is done (also while the integration's version cannot be read).
 
 SpotNav takes the battery only while no dispatch is running (the integration's **Dispatch** switch off and the
 inverter's dispatch register at 0) and **Dispatch PV Enabled** is on. It then uses the integration's Generic Dispatch:
@@ -1083,12 +1088,9 @@ charge as all on one phase, since nothing says how a three-phase unit spreads it
 registers. A dispatch SpotNav did not start means the battery is not SpotNav's: nothing is started, and a change
 under SpotNav's own dispatch hands the battery back.
 
-**The hardware test first.** Nobody has run this on a plant yet, so on an Alpha ESS SpotNav only shows what it would
-do until **the site's own hardware test** (Settings → Support → Run hardware test) has passed once on the battery and
-its result was approved with a control code ([Becoming a tester](home-battery.md#becoming-a-tester)). Besides the
-usual steps (hold, a small grid charge, a discharge for the house, the hand-back) it times how long a renewed hold
-lasts once SpotNav stops renewing it (about five minutes are expected). The charge step shows which way the battery
-power counts: the battery must charge when told to.
+**What was tested.** A tester's hardware test passed the hold (about 0 kW), the five-minute end of a dispatch that
+is no longer renewed, a 2 kW grid charge (1.98 kW read), every hand-back, and the battery power's direction (a
+discharge counts as positive). Other models and EMS firmware have not run it yet.
 
 **If something goes wrong, restore by hand:** in Home Assistant turn Dispatch off (or press Dispatch Reset). Then
 turn SpotNav's switch off.
