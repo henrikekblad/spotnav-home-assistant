@@ -12,7 +12,10 @@ action, one whose write landed late too, and a restart or a person turning contr
 * `battery_contact`: the hand-back is running and `RESTORE_TOLD_TRIES` of a role's writes were not taken (the battery
   or the meter went silent, which the executor hands back for after its own `SILENCE_GRACE_S`, or no longer answers);
   or the hand-back ended without every role read back (a command left alone because its role does not read, a role
-  given up to someone else) and the battery has not read as not charging for `SILENCE_GRACE_S` since.
+  given up to someone else) and the battery has not read as not charging for `SILENCE_GRACE_S` since. Never for a
+  grid charge that did not take (`_took`: only a part of its writes went out, never all it wants, and the battery
+  never read as charging) while the battery reads as not charging on a fresh reading: no charge ran to lose contact
+  over. Without a fresh reading it is told as any other.
 * `battery_stop`: the executor is blocked with a restore given up (`restore_failed`) or one the plant did not keep
   (`restore_not_held`).
 
@@ -66,6 +69,8 @@ def read_watch(raw: Any) -> dict[str, Any] | None:
         "clean": raw.get("clean") is True,
         "quiet": raw.get("quiet") is True,
         "gave_up": raw.get("gave_up") is True,
+        # Whether the grid charge took (`_took`); a watch kept before this was recorded counts as one that did.
+        "took": raw.get("took") is not False,
         # The battery entity watched (entity id, domain, platform, unique id) and the plant's config entries.
         "battery": battery if (battery := _texts(raw.get("battery"))) is not None and len(battery) == 4 else None,
         "plant": _texts(raw.get("plant")) or [],
@@ -121,6 +126,27 @@ def _accepted(control: Any, executor: Any, now: datetime) -> bool:
     return control._cap_rule(options, cap, False, None) == "accepted"  # noqa: SLF001
 
 
+def _took(executor: Any, inputs: Any) -> bool:
+    """Whether the grid charge may have started at this step: the battery reads as charging on a fresh reading, or
+    every write the charge wants has been sent or reads as wanted (nothing it owes is still to be sent). Until then
+    only a part of it was written, and nothing that starts it went out."""
+    power, age = inputs.facts.power_kw, inputs.battery_age_s
+    if power is not None and age is not None and age < SILENCE_GRACE_S and power >= MIN_RATE_KW:
+        return True
+    state = executor.state
+    reads = getattr(inputs, "reads", None) or {}
+    for name, wanted in state.target.items():
+        if name in state.sent or name == state.pending or name in state.in_flight:
+            continue
+        try:
+            role = executor.control.role(name)
+        except KeyError:
+            return True  # a role this version cannot judge: taken as sent
+        if not executor._satisfied(role, wanted, reads.get(name), restoring=False):  # noqa: SLF001
+            return False
+    return True
+
+
 def watch(control: Any, executor: Any, inputs: Any, events: Any) -> None:
     """One step of the battery's executor: set, follow or end the watch (see the module)."""
     state, now = executor.state, inputs.now
@@ -131,6 +157,7 @@ def watch(control: Any, executor: Any, inputs: Any, events: Any) -> None:
             control.uncapped_charge = {
                 "since": now.isoformat() if kept is None else kept["since"], "stage": None if kept is None else kept["stage"],
                 "ended": None, "clean": False, "quiet": False, "gave_up": False,
+                "took": (kept is not None and kept.get("took") is not False) or _took(executor, inputs),
                 "battery": battery or (None if kept is None else kept.get("battery")),
                 "plant": plant or ([] if kept is None else kept.get("plant") or []),
             }
@@ -194,6 +221,11 @@ def cases(control: Any, now: datetime) -> list[SafetyCase] | None:
         found = None  # running and watched again
     elif state.phase == "blocked" and blocked.startswith(_STANDING):
         found = CASE_BATTERY_STOP
+    elif not kept.get("took", True) and kept["quiet"]:
+        # The grid charge never took (only a part of it was written, nothing that starts it went out) and the battery
+        # reads as not charging on a fresh reading: no contact was lost over a running charge. Without a fresh
+        # reading it is told as any other.
+        found = None
     elif state.phase == "restoring":
         tried = any(attempts >= RESTORE_TOLD_TRIES for attempts, _at in state.retries.values())
         found = CASE_BATTERY_CONTACT if tried else None

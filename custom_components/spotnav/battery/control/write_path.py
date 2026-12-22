@@ -234,7 +234,12 @@ class WritePath:
             if role.method == "publish":
                 # The Emaldo box's mirror does not wait for this publish's answer.
                 publish_failed(self.hass, op.entity_id, data)
-            _LOGGER.warning("Battery control: %s.%s for %s failed: %s", domain, service, op.role, _error_text(err))
+            # A role the integration keeps before its own direct write is judged by its read-back (`Role.sent_by`):
+            # its failed call is no finding of its own.
+            _LOGGER.log(
+                logging.INFO if role.sent_by is not None else logging.WARNING,
+                "Battery control: %s.%s for %s failed: %s", domain, service, op.role, _error_text(err),
+            )
             self._log([{"at": dt_util.now().isoformat(), "kind": "service_failed", "reason": op.role,
                         "error": _error_text(err)}])
             return _failure(err)
