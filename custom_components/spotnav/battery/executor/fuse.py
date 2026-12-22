@@ -198,17 +198,28 @@ def phase_charge_kw(
             else max(value, -PHASE_PROBE_MAX_KW)
             for index, value in enumerate(probe)
         ]), None
-    room = (*(math.floor(value / amp_kw + _AMP_SLACK) * amp_kw for value in room),)  # type: ignore[assignment]
-    total = min(abs(inputs.rate_kw), sum(room))
+    floored = [math.floor(value / amp_kw + _AMP_SLACK) * amp_kw for value in room]
+    rooms: Phases = (floored[0], floored[1], floored[2])
+    planned = abs(inputs.rate_kw)
     limit = inputs.facts.max_charge_kw
     if limit is not None:
-        total = min(total, limit)
-    if live and inputs.car_first and inputs.car_held:
+        planned = min(planned, limit)
+    total = min(planned, sum(rooms))
+    yields = live and inputs.car_first and inputs.car_held
+    if yields:
         battery, grid = inputs.facts.power_kw, inputs.grid_import_kw
         measured = max(min(battery, grid), 0.0) if battery is not None and grid is not None else 0.0
         held = 0.0 if commanded is None else sum(max(value, 0.0) for value in commanded)
         total = min(total, measured - YIELD_STEP_KW if yield_now else held)
-    rates = _floored(list(phase_split_kw(total, room)), amp_kw)
+    rates = _floored(list(phase_split_kw(total, rooms)), amp_kw)
+    while (
+        planned >= MIN_RATE_KW - 1e-9 and not yields and sum(rates) < MIN_RATE_KW and total < sum(rooms) - 1e-9
+    ):
+        # Whole amps on each phase may floor a plan of at least the least rate (a small one raised to it,
+        # `gate.restricted`) under it: up an amp at a time, never above the rooms, whose HA-down caps bound it
+        # (a yield to a held car is never undone here, and a rate given under the least rate is never raised).
+        total = min(total + amp_kw, sum(rooms))
+        rates = _floored(list(phase_split_kw(total, rooms)), amp_kw)
     if sum(rates) < MIN_RATE_KW:
         return None, "fuse_headroom"
     return rates, None
