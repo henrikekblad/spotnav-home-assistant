@@ -132,6 +132,10 @@ class Rate:
             cap = grid_charge_cap_kw(inputs, commanded_kw, yield_now=yield_now, covered_a=covered_a)
             if cap is None:
                 return 0.0, "headroom_unknown"
+            if 0.0 < rate < MIN_RATE_KW and cap >= MIN_RATE_KW and (limit is None or limit >= MIN_RATE_KW):
+                # A charge planned under the least rate runs at the least rate: the cap has room for it, so the fuse
+                # is no worse off, while a hand-back would let the plant discharge the battery in the cheap hour.
+                rate = MIN_RATE_KW
             rate = min(rate, cap)
             if rate < MIN_RATE_KW:
                 return 0.0, "fuse_headroom"
