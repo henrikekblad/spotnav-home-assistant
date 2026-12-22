@@ -71,7 +71,12 @@ async def _async_call(hass: HomeAssistant, op: Op, executor: Executor) -> str | 
         if role.method == "publish":
             # The Emaldo box's mirror does not wait for this publish's answer.
             publish_failed(hass, op.entity_id, data)
-        _LOGGER.warning("Battery control: %s.%s for %s failed: %s", domain, service, op.role, _error_text(err))
+        # A role the integration keeps before its own direct write is judged by its read-back (`Role.sent_by`):
+        # its failed call is no finding of its own.
+        _LOGGER.log(
+            logging.INFO if role.sent_by is not None else logging.WARNING,
+            "Battery control: %s.%s for %s failed: %s", domain, service, op.role, _error_text(err),
+        )
         return _failure(err)
     return None
 

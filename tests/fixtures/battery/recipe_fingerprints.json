@@ -1,6 +1,6 @@
 {
  "alphaess": {
-  "fingerprint": "ce9810e054744cb7",
+  "fingerprint": "ac73f14df5f08f80",
   "parts": {
    "expiry/alphaess/pv_only_zero/balanced": "97f12ffc8a2460dd",
    "golden/alphaess/day_cap": "c7f093e3b54694fe",
@@ -18,9 +18,9 @@
    "golden/alphaess/start_grid_charge": "c7f093e3b54694fe",
    "golden/alphaess/start_hold": "1c5701ae922a4d52",
    "golden/alphaess/write_drops": "cd904ab832dcc3c0",
-   "recipe": "58b4d6e3c1a3ca9e"
+   "recipe": "b74eb72990b63f78"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "deye": {
   "fingerprint": "366922af76395ab5",
@@ -45,7 +45,7 @@
   "recipe_rev": 3
  },
  "ecoflow": {
-  "fingerprint": "b86213786b805fd8",
+  "fingerprint": "881f6c8126b09c73",
   "parts": {
    "control_trace_brands/ecoflow/enter_and_stop": "80829da88fa84d71",
    "control_trace_brands/ecoflow/hardware_test": "d055ef689e8b79a4",
@@ -74,9 +74,9 @@
    "golden/ecoflow/start_grid_charge": "b3ac7ab8a0a5c0f4",
    "golden/ecoflow/start_hold": "2f37b65df91f9043",
    "golden/ecoflow/write_drops": "abc446be0d5f3275",
-   "recipe": "a871b1712e6bfaea"
+   "recipe": "f12b03883a3ad03a"
   },
-  "recipe_rev": 1
+  "recipe_rev": 2
  },
  "emaldo_local": {
   "fingerprint": "fa803fe3d7f84be4",

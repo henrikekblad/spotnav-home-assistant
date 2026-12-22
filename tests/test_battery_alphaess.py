@@ -190,6 +190,9 @@ class Inverter(FakeBattery):
     single: list[tuple[str, int]] = field(default_factory=list)
     #: Every call dropped without an error (a link that stalls).
     lose_all: bool = False
+    #: The inverter does not answer a lone write of 0x0885 (EMS V1.3.78): the select keeps the option (the cache the
+    #: block carries) and its call raises; nothing re-fires a running dispatch.
+    mode_unanswered: bool = False
     charged: list[float] = field(default_factory=list)
 
     def _fire(self, *, restart_timer: bool) -> None:
@@ -271,6 +274,8 @@ class Inverter(FakeBattery):
             if op.value not in OPTIONS:
                 return False
             self.option = str(op.value)
+            if self.mode_unanswered:
+                return False
             self.reg["mode"] = OPTIONS[self.option]
             self.single.append(("mode", OPTIONS[self.option]))
             if self.switch:
@@ -319,11 +324,14 @@ def _run(executor: Executor, plant: Inverter, start: datetime, looks: int, actio
          **overrides: Any) -> tuple[datetime, list[StepResult]]:
     now = start
     results: list[StepResult] = []
+    failed: tuple[str, ...] = ()
     for _ in range(looks):
-        result = executor.step(inputs(plant.at(now), now, action, rate_kw, power_kw=plant.power_kw(), **overrides))
+        result = executor.step(
+            inputs(plant.at(now), now, action, rate_kw, power_kw=plant.power_kw(), failed=failed, **overrides)
+        )
         results.append(result)
-        for op in result.ops:
-            plant.apply(op)
+        # A call that raised is known at the next look, as the shell tells it (`ExecInputs.failed`).
+        failed = tuple(op.role for op in result.ops if not plant.apply(op))
         now += TICK
     return now, results
 
@@ -336,7 +344,9 @@ def test_the_recipe_is_the_integrations_generic_dispatch_untested_and_gated_by_a
     assert control in CONTROLS and control_for("alphaess") is control
     assert [role.name for role in control.roles] == ["dispatch", "power", "soc", "duration", "mode", "pv_enabled"]
     assert set(control.states) == {"hold", "grid_charge", "discharge_house"}, "no sale in the first recipe"
-    assert hardware_test_first("alphaess") and not field_tested("alphaess") and control.recipe_rev == 1
+    # 2: a failed call to the Dispatch Mode is no finding (`Role.sent_by`).
+    assert hardware_test_first("alphaess") and not field_tested("alphaess") and control.recipe_rev == 2
+    assert [role.name for role in control.roles if role.sent_by == "dispatch"] == ["mode"]
     assert control.deadman_must_pass and control.command_role is None and control.stop_leads
     assert control.enter_order == ("duration", "soc", "power", "mode", "dispatch")
     assert control.restore_order == ("dispatch", "power", "mode", "soc", "duration")
@@ -501,6 +511,73 @@ def test_a_change_of_action_passes_only_through_states_that_take_nothing_from_th
     assert written(results) == [("power", 0.0), ("mode", "Battery only Charges from PV (1)")]
     assert [(block["mode"], block["power"]) for block in plant.blocks] == [(2, 0), (1, 0)]
     assert plant.power_kw() == 0.0
+
+
+# --- a lone 0x0885 write the inverter does not answer (EMS V1.3.78) ---------------------------------------------------
+
+
+def test_a_grid_charge_whose_mode_call_raises_still_sends_the_dispatch_in_mode_2_and_is_not_handed_back() -> None:
+    """The plant's own case (22 Dec 2026): the select's call raised after the Modbus retries, yet the integration had
+    kept the option, which the block carries. No finding: the mode reads back as kept, the switch follows."""
+    executor, plant = _plant(mode_unanswered=True)
+    _now, results = _run(executor, plant, T0, 12, "grid_charge", 3.0)
+    assert written(results) == [
+        ("duration", 5.0), ("soc", 100.0), ("power", -3.0), ("mode", "State of Charge Control (2)"),
+        ("dispatch", "on"),
+    ]
+    assert plant.single == [], "the lone register write never took"
+    assert plant.blocks == [{"start": 1, "power": -3000, "mode": 2, "soc": 255, "time": 300}]
+    assert [event["reason"] for event in events(results, "call_failed_kept")] == ["mode"]
+    assert not events(results, "not_taken") and not events(results, "hand_back")
+    assert executor.state.phase == "active" and executor.state.action == "grid_charge"
+    assert plant.power_kw() == 3.0
+
+
+def test_the_hand_back_is_not_held_up_when_the_modes_restore_call_raises() -> None:
+    executor, plant = _plant(mode_unanswered=True)
+    now, _results = _run(executor, plant, T0, 12, "grid_charge", 3.0)
+    _now, results = _run(executor, plant, now, 12, "self_consume")
+    assert written(results) == [
+        ("dispatch", "off"), ("power", -2.0), ("mode", FOUND_MODE), ("soc", 90.0), ("duration", 120.0),
+    ]
+    assert [event["reason"] for event in events(results, "call_failed_kept")] == ["mode"]
+    assert not events(results, "not_taken") and not events(results, "restore_failed")
+    assert events(results, "handed_back")
+    state = executor.state
+    assert state.phase == "idle" and state.blocked is None and not state.late and not state.retries
+    assert plant.option == FOUND_MODE and plant.numbers == FOUND and plant.reg["start"] == 0
+
+
+def test_a_mode_call_that_raises_under_a_running_dispatch_sends_the_block_again_with_the_mode_kept() -> None:
+    """From a hold to a charge the dispatch runs: the select's own re-fire never comes after its write raised, so
+    the switch is sent again at once (a renewal) and the block carries mode 2."""
+    executor, plant = _plant(mode_unanswered=True)
+    now, _results = _run(executor, plant, T0, 10, "hold")
+    plant.blocks.clear()
+    _now, results = _run(executor, plant, now, 8, "grid_charge", 3.0)
+    assert written(results) == [("power", -3.0), ("mode", "State of Charge Control (2)"), ("dispatch", "on")]
+    assert [(block["mode"], block["power"]) for block in plant.blocks] == [(1, -3000), (2, -3000)]
+    assert not events(results, "not_taken") and not events(results, "hand_back")
+    assert executor.state.phase == "active" and plant.power_kw() == 3.0
+
+
+def test_a_mode_call_that_raises_and_keeps_nothing_is_still_not_taken_and_starts_nothing() -> None:
+    """Where the option was not kept either, the mode never reads back: the write is not taken, the dispatch is never
+    turned on, and the values found go back."""
+    executor, plant = _plant(mode_unanswered=True)
+    real_apply = plant.apply
+
+    def lost(op: Any) -> bool:
+        if op.role == "mode" and not op.restore:
+            plant.writes.append(op)
+            return False
+        return real_apply(op)
+
+    plant.apply = lost  # type: ignore[method-assign]
+    _now, results = _run(executor, plant, T0, 20, "grid_charge", 3.0)
+    assert ("dispatch", "on") not in written(results) and plant.blocks == [] and max(plant.charged) == 0.0
+    assert [event.get("why") for event in events(results, "not_taken")] == ["no_read_back"]
+    assert events(results, "hand_back")
 
 
 def test_a_discharge_to_the_house_stops_the_dispatch_before_the_values_found_go_back_and_renews_nothing() -> None:

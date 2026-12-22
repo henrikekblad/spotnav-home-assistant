@@ -406,3 +406,58 @@ async def test_a_watch_that_raises_anything_never_drops_the_steps_writes(
     # Said once per control (the site's own and this one), never at each step.
     assert sum("the safety_watch failed" in r.getMessage() for r in caplog.records if r.levelname == "WARNING") <= 2
     await control.async_stop()
+
+
+def _alphaess_watched(*, fresh: bool, looks: int = 200) -> tuple[_Shell, Any, list[list[str]]]:
+    """An Alpha ESS grid charge whose power is refused (above the dispatch power's range): the values before it are
+    written, the dispatch is never turned on, the charge is handed back and blocked. The watch follows every step;
+    `fresh`: the battery's power is read at every look, else it goes stale once the hand-back is over (contact
+    lost)."""
+    from tests.test_battery_alphaess import _plant
+
+    executor, plant = _plant(ac_limit_kw=3.0)
+    shell = _Shell(executor)
+    now, failed = T0, ()
+    told: list[list[str]] = []
+    for look in range(looks):
+        action, rate = ("grid_charge", 4.0) if look < 20 else ("self_consume", 0.0)
+        power = plant.at(now).power_kw()
+        look_in = replace(
+            fake_inputs(plant, now, action, rate, power_kw=power, failed=failed),
+            battery_age_s=5.0 if fresh or look < 25 else 900.0,
+        )
+        result = executor.step(look_in)
+        safety_module.watch(shell, executor, look_in, result.events)
+        failed = tuple(op.role for op in result.ops if not plant.apply(op))
+        told.append([case.code for case in safety_module.cases(shell, now) or []])
+        now += timedelta(seconds=10)
+    assert plant.blocks == [] and max(plant.charged) == 0.0, "nothing ever started"
+    return shell, executor, told
+
+
+def test_a_grid_charge_that_never_took_tells_no_lost_contact_while_the_battery_reads_not_charging() -> None:
+    """A hardware test's charge step aborted on a write not taken before the dispatch was turned on: the hand-back
+    ends blocked with a write still watched, and the battery reads as not charging. No lost contact to tell."""
+    shell, executor, told = _alphaess_watched(fresh=True)
+    assert (executor.state.blocked or "").startswith("write_not_taken")
+    assert shell.uncapped_charge is None or shell.uncapped_charge["took"] is False
+    assert all(codes == [] for codes in told), "a false contact lost"
+
+
+def test_a_grid_charge_that_never_took_is_still_told_when_the_battery_no_longer_reads() -> None:
+    _shell, executor, told = _alphaess_watched(fresh=False)
+    assert (executor.state.blocked or "").startswith("write_not_taken")
+    assert [CASE_BATTERY_CONTACT] in told, "no fresh reading: whether a charge runs cannot be told"
+
+
+def test_a_grid_charge_that_took_is_told_as_before_and_a_kept_watch_without_the_record_counts_as_taken() -> None:
+    control = next(c for c in commands.CONTROLS if c.supports("grid_charge"))
+    executor = Executor(control)
+    shell = _Shell(executor)
+    executor.state = replace(executor.state, phase="active", action="grid_charge")
+    safety_module.watch(shell, executor, _look_at(T0, 3.0), [])
+    assert shell.uncapped_charge["took"] is True, "the battery read as charging"
+    executor.state = replace(executor.state, phase="blocked", blocked="write_not_taken:x:service_failed", action=None)
+    safety_module.watch(shell, executor, _look_at(T0 + timedelta(minutes=1), 3.0), [{"kind": "handed_back", "clean": False}])
+    assert [case.code for case in safety_module.cases(shell, T0 + timedelta(minutes=10))] == [CASE_BATTERY_CONTACT]
+    assert safety_module.read_watch({"since": T0.isoformat()})["took"] is True
