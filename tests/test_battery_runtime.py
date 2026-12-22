@@ -361,3 +361,37 @@ async def test_a_solax_battery_takes_its_firmware_from_the_inverter_device(
     facts = read_battery_facts(hass, {CONF_BATTERY_AGGREGATE_POWER_ENTITY: entry.entity_id}, -1.2)
 
     assert facts.brand == "solax" and facts.firmware == expected
+
+
+async def test_the_batterys_own_upkeep_is_never_outside_control_and_is_counted_in_the_diagnostics(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A recipe that declares a mode state of the plant's own upkeep (`BrandControl.internal_states`, as EcoFlow's
+    # battery heating): in and out of it all night is no change of settings, nothing is marked, and each period is
+    # counted and logged once at its end.
+    from dataclasses import replace  # noqa: PLC0415
+
+    from custom_components.spotnav.battery import commands, runtime as runtime_module  # noqa: PLC0415
+
+    upkeep = replace(commands.SIGENERGY_CONTROL, internal_states={"EMS work mode": frozenset({"upkeep"})})
+    monkeypatch.setattr(runtime_module, "control_for", lambda brand, variant=None: upkeep)
+    work_mode = "sensor.sigen_plant_ems_work_mode"
+    site, controller = await _site(hass, **{work_mode: "max_self_consumption"})
+    shadow = controller.battery_shadow
+    now = dt_util.now()
+    caplog.set_level(logging.INFO, logger="custom_components.spotnav.battery.runtime")
+
+    for minute, mode in enumerate(("max_self_consumption", "upkeep", "upkeep", "max_self_consumption") * 3):
+        hass.states.async_set(work_mode, mode, force_update=True)
+        shadow.tick(now + timedelta(minutes=10 * minute))
+    await hass.async_block_till_done()
+
+    assert shadow.facts.management.state == "free"
+    battery = (await async_get_config_entry_diagnostics(hass, site))["battery"]
+    assert battery["outside_control"]["counts"] == {} and not battery["outside_control"]["verdict"]["active"]
+    row = battery["internal_states"]["upkeep"]
+    assert row["now_since"] is None and row["since_start"] == {"periods": 3, "minutes": 60.0}
+    assert row["last_24h"]["periods"] == 3
+    ended = [r for r in caplog.records if "own upkeep" in r.getMessage() or "its upkeep" in r.getMessage()]
+    assert len(ended) == 3 and all(r.levelno == logging.INFO for r in ended)
+    assert not [r for r in caplog.records if "outside SpotNav" in r.getMessage()]
