@@ -448,13 +448,9 @@ class Status:
         flag = self.integration_flag()
         return None if flag is None else flag.as_dict()
 
-    def _integration_settings_block(self) -> list[dict[str, Any]] | None:
-        try:
-            return [flag.as_dict() for flag in self.integration_setting_flags()]
-        except Exception:  # noqa: BLE001 - diagnostics must never fail on one block
-            _LOGGER.debug("integration_settings_block: ignored failure (diagnostics must never fail on one block)",
-                          exc_info=True)
-            return None
+    def _integration_settings_block(self) -> list[dict[str, Any]]:
+        # The same read that holds control back each look (`integration_blocks`): a failure here would already stop it.
+        return [flag.as_dict() for flag in self.integration_setting_flags()]
 
     def _carried_block(self) -> dict[str, str] | None:
         try:
