@@ -902,7 +902,7 @@ BATTERY_ROWS: Final[tuple[BatteryRow, ...]] = (
     # Alpha ESS (`alphaess_modbus`, senalse `b256f55`): `<entry id>_power_battery`, register 0x0126. The vendor's register
     # list says "-: Charge, +: Discharge", the integration's house-load formula `pv + battery + grid` needs the same, and
     # a common community template reads it as the battery's power as it is; the integration's own description string says the opposite. Read as
-    # discharge-positive: sign unverified on hardware.
+    # discharge-positive, verified on hardware (a 2 kW grid charge read negative, EMS V1.3.78, 2026-12-22).
     BatteryRow(("alphaess_modbus",), _re(r"_power_battery$"), inverted=True, label="Alpha ESS (Modbus)"),
     # E3/DC (`e3dc_rscp`, torbennehmer `3fd5ab0`): two unsigned sensors, `<serial>_battery-charge` and
     # `<serial>_battery-discharge`, split from the signed `battery-netchange` (`coordinator.py` L572-L576, positive =

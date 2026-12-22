@@ -1039,12 +1039,13 @@ OVERVIEW: tuple[Overview, ...] = (
         "their English display names), and an AlphaESS plugin of `solax_modbus`",
         keys=("alphaess_modbus",),
         adapter="alphaess",
-        note="Control is the integration's Generic Dispatch (1.17 or later: a dispatch in \"Battery only Charges "
-        "from PV\" at 0 kW to hold, in \"State of Charge Control\" at the rate to charge from the grid, each with a "
-        "5-minute Dispatch Duration, renewed every 2 minutes; stopped to cover the house; no sale) and runs only "
-        "after the site's own hardware test passed on its firmware. The grid charge is capped by the Inverter AC "
-        "Limit (3 kW until it is set) and counted on one phase. Which way the battery power counts is read from the "
-        "vendor's register list and not yet confirmed on a unit. The size is read only when its disabled sensor is "
+        note="Control is the integration's Generic Dispatch (1.17.1 or later; an older release keeps control off: "
+        "a dispatch in \"Battery only Charges from PV\" at 0 kW to hold, in \"State of Charge Control\" at the rate "
+        "to charge from the grid, each with a 5-minute Dispatch Duration, renewed every 2 minutes; stopped to cover "
+        "the house; no sale). Hold, dead-man, grid charge and hand-back passed a hardware test on a Storion SMILE B3 "
+        "(EMS V1.3.78); other models and firmware are untested. The grid charge is capped by the Inverter AC "
+        "Limit (3 kW until it is set) and counted on one phase. The battery power counts discharge as positive, as "
+        "the vendor's register list says, confirmed on that unit. The size is read only when its disabled sensor is "
         "enabled, and the ratings are learnt. A dispatch SpotNav did not start (an automation, a supplier's virtual "
         "power plant) means the battery is not SpotNav's.",
     ),

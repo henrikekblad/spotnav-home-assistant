@@ -364,8 +364,8 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   battery's power is `power_battery` (register 0x0126), whose sign is DISPUTED: the vendor's register list says
   "-: Charge, +: Discharge", the integration's own house-load formula `pv + battery + grid` and a common community template
   (which feeds the raw register as the battery's power) need discharge-positive, but its own description string and
-  its "remaining time" sensor read positive as charging. Read as discharge-positive (the vendor's list); sign
-  unverified on hardware. Not read: the cloud integration `alphaess` (CharlesGillanders), whose unique id is
+  its "remaining time" sensor read positive as charging. Read as discharge-positive (the vendor's list), verified on
+  hardware (a grid charge read negative, EMS V1.3.78, `alphaess_modbus` 1.17.1, 2026-12-22). Not read: the cloud integration `alphaess` (CharlesGillanders), whose unique id is
   `<entry id>_<serial> - <English display name>`, a name a rename or a translation moves.
 
 * E3/DC, `e3dc_rscp` (torbennehmer/hacs-e3dc `3fd5ab0`, 4.0.0, local RSCP, read 2026-11-23,
