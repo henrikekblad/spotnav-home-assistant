@@ -378,7 +378,10 @@ The entity keys, options and services below were checked against each integratio
   (a battery setpoint: sun on the DC side counts towards it); discharge to the house: `automatic` with the switch on;
   discharge to the grid: the discharge power, then `discharge_battery`. A plant is taken only in the app's
   self-consumption with Modbus Control off (`adapters.ECOFLOW`'s mode rules); the app is locked while the switch is
-  on and for about a minute after. The inverter serves one Modbus client: `ecoflow_energy`'s local mode, evcc or an
+  on and for about a minute after. While the inverter follows SpotNav's Modbus command, `operating_mode` reads mode 7,
+  which the integration names `battery_heating` (PowerOcean firmware 5.2.38.81, hardware test 2026-12-22): SpotNav's
+  own state while it acts (`own_states`), never a takeover then; before SpotNav takes the plant it blocks as any mode
+  but self-consumption does. The inverter serves one Modbus client: `ecoflow_energy`'s local mode, evcc or an
   installer tool on the same inverter lock the integration out. Not mapped: `ecoflow_energy` (its local controls
   write the same registers with a client cap of 600 W by default) and every cloud route (no power setpoint on a
   PowerOcean). How a three-phase unit spreads a grid charge over its phases is not stated: `grid_charge_phases` 1.
@@ -2875,7 +2878,10 @@ ECOFLOW_CONTROL: Final = BrandControl(
     # only stops the heartbeat: the inverter returns to the app's settings within its window.
     enter_order=("modbus_control", "charge_power", "discharge_power", "battery_mode"),
     restore_order=("battery_mode", "modbus_control"),
-    own_states={"Modbus control": frozenset({"on"})},
+    # Under SpotNav's own command the switch reads on and the inverter reports mode 7, which the integration names
+    # `battery_heating` by guess (firmware 5.2.38.81): both SpotNav's own while it acts, never before it takes (a start
+    # needs the modes free, `executor.management_problem` with `active` off).
+    own_states={"Modbus control": frozenset({"on"}), "operating mode": frozenset({"battery_heating"})},
     requires=(("modbus_control", frozenset({"off"}), "modbus_control_already_on"),),
     peak_first={ACTION_HOLD: ECOFLOW_HOLDS[0].peak_first, ACTION_GRID_CHARGE: ("battery_mode",)},
     # The inverter's own heartbeat dead-man, renewed by the integration (not by SpotNav): it ends the command when Home
@@ -2898,6 +2904,8 @@ ECOFLOW_CONTROL: Final = BrandControl(
     # The protocol (EcoFlow Open Modbus V1.0, a trial version) says nothing of how often the setpoint may be written.
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
     hardware_test_first=True,
+    # 2: mode 7 (`battery_heating`) under SpotNav's own command is its own (`own_states`), 2026-12-22.
+    recipe_rev=2,
     note="Modbus Control through ef_powerocean_tcpmodbus: the EcoFlow app is locked while it is on and for about a"
     " minute after. Untested on a plant: runs only after the site's hardware test passed on its firmware.",
 )
