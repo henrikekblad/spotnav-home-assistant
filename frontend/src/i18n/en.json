@@ -1969,6 +1969,8 @@
   "battery.need.recipeBlocked": "SpotNav has paused control of this battery on its present firmware because of a known problem, and only shows what it would do. A SpotNav update that fixes it resumes control.",
   "battery.need.integrationUpdate": "Update the {integration} integration to {version} or newer: earlier releases have a known problem with this battery's control.",
   "battery.need.integrationTooOld": "Control of this battery waits for the {integration} integration {version} or newer: earlier releases break the settings SpotNav writes. SpotNav still reads the battery and shows what it would do.",
+  "battery.need.ecoflowBatteryHold": "In EF-PowerOcean-TcpModbus → Configure, set Battery Hold to Emulated. With Native this PowerOcean may ignore the hold, and the inverter keeps it if Home Assistant stops. SpotNav still reads the battery and shows what it would do.",
+  "battery.need.ecoflowPollInterval": "In EF-PowerOcean-TcpModbus → Configure, set Poll Interval to 10 s or less (5 is its default). At a longer interval the inverter drops the connection between polls and SpotNav's commands never arrive. SpotNav still reads the battery and shows what it would do.",
   "battery.need.emaldoFirmwareUpdate": "Update the box's firmware, Local control for Emaldo, to {version} or newer: SpotNav does not control earlier releases from 0.7 on. It still reads the battery and shows what it would do.",
   "battery.need.testerSignup": "Control of this battery brand is still being tested together with users. Become a tester (above) to run the hardware test.",
   "battery.need.controlCode": "The hardware test passed. Control starts once you enter the control code you get by e-mail after the developer has read the result (Support → Hardware test).",

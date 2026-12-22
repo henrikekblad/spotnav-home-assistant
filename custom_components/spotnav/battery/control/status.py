@@ -13,6 +13,7 @@ from homeassistant.util import dt as dt_util
 from .. import gate, optin
 from ..commands import control_for
 from ..executor import Executor, taken_over
+from ..integration_versions import SettingFlag
 from ..mirrored import NEED_MIRRORED_READ_ONLY, READ_ONLY_MIRRORED
 from ..power_freeze import BatteryFreezeWatch
 from ...notifications.safety import SafetyCase
@@ -35,6 +36,8 @@ class Status:
         def tou_release_external(self, now: datetime, why: str) -> bool: ...
         # `gate_record.GateRecord`'s.
         def unshown_modes(self) -> frozenset[str]: ...
+        # `report.Report`'s.
+        def integration_setting_flags(self) -> tuple[SettingFlag, ...]: ...
 
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
@@ -180,6 +183,9 @@ class Status:
         if flag is not None:
             # A release of the integration known to misbehave: the one to update to (control waits where it blocks).
             needs.append(flag.need)
+        # A setting in the integration's own options that breaks the control (EcoFlow's Battery Hold): the one to
+        # change, and control waits for it.
+        needs.extend(setting.need for setting in self.integration_setting_flags())
         restore = self._restore_by_hand()
         if restore is not None:
             needs.append(restore)
@@ -427,6 +433,8 @@ class Status:
             "import_limit_refusal": self._import_limit_refusals(),
             # The battery integration's version where it is in a known bad range (`integration_versions`).
             "integration_flag": self._integration_flag_block(),
+            # The integration's own settings that break the control (`integration_versions.setting_flags`).
+            "integration_settings": self._integration_settings_block(),
             # Snapshots kept because this version has no recipe for their brand (`_set_aside`).
             "orphaned": [
                 {"key": orphan["key"], **{name: (orphan.get("state") or {}).get(name)
@@ -439,6 +447,14 @@ class Status:
         """The flag as the diagnostics show it. Never raises: the version's read catches its own failure."""
         flag = self.integration_flag()
         return None if flag is None else flag.as_dict()
+
+    def _integration_settings_block(self) -> list[dict[str, Any]] | None:
+        try:
+            return [flag.as_dict() for flag in self.integration_setting_flags()]
+        except Exception:  # noqa: BLE001 - diagnostics must never fail on one block
+            _LOGGER.debug("integration_settings_block: ignored failure (diagnostics must never fail on one block)",
+                          exc_info=True)
+            return None
 
     def _carried_block(self) -> dict[str, str] | None:
         try:

@@ -1215,7 +1215,11 @@ OVERVIEW: tuple[Overview, ...] = (
         "Modbus is first enabled by EcoFlow's support or the installer; the EcoFlow app is locked while SpotNav "
         "controls the battery. The inverter drops a command about a minute after the integration's heartbeat stops "
         "(when Home Assistant stops, not when SpotNav alone stalls); the hardware test times it. The ratings are "
-        "learnt. The size is read over Modbus only.",
+        "learnt. The size is read over Modbus only. Two of the integration's own settings must be set first "
+        "(Configure): Battery Hold to Emulated (its Native hold is ignored by a plain PowerOcean and kept by the "
+        "inverter when Home Assistant stops) and Poll Interval to 10 s or less (5 is its default; at 30 s the "
+        "inverter drops the link between polls and the commands never arrive). Until then control waits, and the "
+        "card says which to change.",
     ),
     Overview(
         "Kostal (Plenticore plus)",
