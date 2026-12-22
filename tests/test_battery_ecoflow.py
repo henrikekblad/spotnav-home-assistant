@@ -197,6 +197,9 @@ class PowerOcean(FakeBattery):
     mode7: bool = False
     #: The operating mode the sensor reads whatever the inverter follows (another client or the inverter itself).
     operating: str | None = None
+    #: The integration's binary sensor `modbus_control` (what the adapter's mode rule reads when it is there): on while
+    #: the heartbeat still holds control, so for this long (s) after the switch went off. `None`: the switch is read.
+    sensor_window_s: float | None = None
 
     def _shown(self) -> None:
         on = self.states["modbus_control"] == "on"
@@ -256,6 +259,10 @@ class PowerOcean(FakeBattery):
 
     def management(self) -> Management:
         switch = self.states["modbus_control"]
+        if self.sensor_window_s is not None and self.beat_at is not None and (
+            (self.now - self.beat_at).total_seconds() <= self.sensor_window_s
+        ):
+            switch = "on"
         operating = self.operating or (
             "battery_heating" if self.mode7 and self.following() not in ("app", "automatic") else "self_consumption"
         )
@@ -490,7 +497,8 @@ async def test_control_waits_as_shadow_only_until_the_sites_hardware_test_passed
 
 
 def _test_run(ocean: PowerOcean, executor: Executor, *, looks: int = 150, house_kw: float = 2.0,
-              headroom_a: float = 20.0, until_silenced: bool = False) -> tuple[Any, list[StepResult], datetime]:
+              headroom_a: float = 20.0, until_silenced: bool = False,
+              before_look: Any = None) -> tuple[Any, list[StepResult], datetime]:
     """The hardware test's battery part (`Timing.quick`, `stop_on_fail`) with the dead-man step, as
     `BatteryControl.async_hardware_test_start` builds it, on the fake's own clock."""
     from custom_components.spotnav.battery.monitor import Capability  # noqa: PLC0415
@@ -508,6 +516,8 @@ def _test_run(ocean: PowerOcean, executor: Executor, *, looks: int = 150, house_
     now = T0
     results: list[StepResult] = []
     for _ in range(looks):
+        if before_look is not None:
+            before_look(verification, ocean)
         power = ocean.at(now).power_kw()
         grid = house_kw + power
         sample = Sample(power, 5.0, ocean.soc_pct, house_kw, grid_kw=grid, headroom_a=headroom_a)
@@ -611,6 +621,69 @@ def test_the_dead_man_step_turns_modbus_control_off_alone_and_times_the_inverter
     assert executor.state.phase == "idle" and not executor.state.holds_snapshot
     assert ocean.states["modbus_control"] == "off" and ocean.command[0] == "automatic"
     assert end - T0 <= timedelta(minutes=15)
+
+
+def _not_started(results: list[StepResult]) -> list[tuple[datetime, str]]:
+    return [
+        (datetime.fromisoformat(event["at"]), event["reason"])
+        for result in results for event in result.events if event["kind"] == "not_started"
+    ]
+
+
+def test_the_dead_man_step_waits_while_modbus_control_still_reads_spotnavs_own_heartbeat() -> None:
+    # Firmware 5.2.38.81: the binary sensor stays on until the inverter's 60 s heartbeat window runs out after the
+    # hold's hand-back turned the switch off. That is SpotNav's own state lingering: the next step waits it out.
+    executor, ocean = _ocean(sensor_window_s=60.0)
+    verification, results, end = _test_run(ocean, executor, looks=200)
+
+    refused = _not_started(results)
+    assert refused and {reason for _at, reason in refused} == {"self_managed:Modbus control:on"}
+    outcomes = {mode: row["outcome"] for mode, row in verification.report()["modes"].items()}
+    assert outcomes == {
+        "hold": "obeyed", "expiry": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "normal": "restored"
+    }
+    assert end - T0 <= timedelta(minutes=15)
+
+
+def test_spotnavs_own_state_that_does_not_clear_within_the_bound_still_ends_the_step() -> None:
+    from custom_components.spotnav.battery.verify import own_leftover_wait_s  # noqa: PLC0415
+
+    assert own_leftover_wait_s(ECOFLOW_CONTROL) == 90.0
+    executor, ocean = _ocean(sensor_window_s=400.0)
+    verification, results, _end = _test_run(ocean, executor, looks=200)
+
+    outcomes = {mode: row["outcome"] for mode, row in verification.report()["modes"].items()}
+    assert outcomes["hold"] == "obeyed" and outcomes["expiry"] == "aborted:self_managed:Modbus control:on"
+    assert outcomes["charge"] == "skipped" and outcomes["discharge_house"] == "skipped"
+    refused = _not_started(results)
+    waited = (refused[-1][0] - refused[0][0]).total_seconds()
+    assert 80.0 <= waited <= 100.0
+
+
+def test_a_mode_rule_reading_someone_elses_state_after_the_hand_back_ends_the_step_at_once() -> None:
+    def foreign(verification: Any, ocean: PowerOcean) -> None:
+        current = verification.current
+        if current is not None and current.mode == gate.MODE_EXPIRY:
+            ocean.operating = "ai"
+
+    executor, ocean = _ocean(sensor_window_s=60.0)
+    verification, results, _end = _test_run(ocean, executor, before_look=foreign)
+
+    outcomes = {mode: row["outcome"] for mode, row in verification.report()["modes"].items()}
+    # The plant's whole list: SpotNav's own state lingering beside someone else's is no reason to wait.
+    reason = "self_managed:operating mode:ai, Modbus control:on"
+    assert outcomes["hold"] == "obeyed" and outcomes["expiry"] == f"aborted:{reason}"
+    assert [why for _at, why in _not_started(results)] == [reason]
+
+
+def test_only_spotnavs_own_states_are_its_leftover() -> None:
+    from custom_components.spotnav.battery.verify import own_leftover  # noqa: PLC0415
+
+    assert own_leftover(ECOFLOW_CONTROL, "self_managed:Modbus control:on")
+    assert own_leftover(ECOFLOW_CONTROL, "self_managed:operating mode:battery_heating, Modbus control:on")
+    assert not own_leftover(ECOFLOW_CONTROL, "self_managed:operating mode:ai")
+    assert not own_leftover(ECOFLOW_CONTROL, "self_managed:operating mode:ai, Modbus control:on")
+    assert not own_leftover(ECOFLOW_CONTROL, "externally_controlled:Modbus control:on")
 
 
 def test_a_firmware_without_the_dead_man_fails_the_step_and_is_still_taken_back() -> None:

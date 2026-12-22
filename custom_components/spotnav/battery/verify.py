@@ -272,6 +272,37 @@ VARIANT_WAIT_S: Final = 300.0
 #: executor takes no new command before its own re-arm, so the wait costs the test nothing.
 EXPIRY_DISCHARGE_WAIT_S: Final = REARM_S
 
+#: A step after this run's own hand-back that the executor does not start only because a mode rule still reads a
+#: state of SpotNav's own (`BrandControl.own_states`: EcoFlow's Modbus control sensor stays on until the inverter's
+#: heartbeat window runs out after the switch went off) waits for it to clear, at most the recipe's own dead-man or
+#: lease window plus `OWN_LEFTOVER_MARGIN_S` (never under `OWN_LEFTOVER_MIN_S`, never over `OWN_LEFTOVER_MAX_S`), then
+#: ends as before. Any other state of a mode rule ends the step at once.
+OWN_LEFTOVER_MARGIN_S: Final = 30.0
+OWN_LEFTOVER_MIN_S: Final = 60.0
+OWN_LEFTOVER_MAX_S: Final = 600.0
+
+
+def own_leftover_wait_s(control: BrandControl) -> float:
+    """How long a step waits for SpotNav's own state to clear after the run's hand-back (s; see
+    `OWN_LEFTOVER_MARGIN_S`): EcoFlow's 60 s heartbeat window gives 90 s."""
+    expiry = control.expiry
+    window = expiry.window_s if expiry.kind in ("device_deadman", "device_lease") else None
+    if window is None:
+        return OWN_LEFTOVER_MIN_S
+    return min(max(window + OWN_LEFTOVER_MARGIN_S, OWN_LEFTOVER_MIN_S), OWN_LEFTOVER_MAX_S)
+
+
+def own_leftover(control: BrandControl, reason: str) -> bool:
+    """Whether a start refusal is only mode rules reading SpotNav's own states: `self_managed:<label>:<state>`, one
+    rule's (`executor.management_problem`) or the plant's whole list (`<label>:<state>, ...`), every state in
+    `BrandControl.own_states[label]`."""
+    prefix = "self_managed:"
+    if not reason.startswith(prefix):
+        return False
+    own = {f"{label}:{state}" for label, states in control.own_states.items() for state in states}
+    items = reason[len(prefix):].split(", ")
+    return bool(own) and all(item in own for item in items)
+
 #: The per-phase probe: the discharge commanded on one phase (kW), how long it settles (s), how far apart its
 #: readings are (s), how far the plant's power on the probed phase may be from the target and on the others from 0
 #: (kW), and how far the house on the probed phase may seem to move (kW) before the mapping is in doubt.
@@ -614,6 +645,9 @@ class Verification:
         self.retry_variant = False
         #: Since when the next variant waits for the battery to discharge again (`VARIANT_WAIT_S`).
         self.variant_wait_since: datetime | None = None
+        #: Since when the current step waits for SpotNav's own state to clear after this run's hand-back
+        #: (`own_leftover_wait_s`), `None` while it does not.
+        self.own_wait_since: datetime | None = None
 
     @property
     def done(self) -> bool:
@@ -881,6 +915,10 @@ class Verification:
                 self._variant_failed(now, result)
                 self._enter(now, "hand_back")
                 return
+            if hand_back is None and not_started is not None and state.phase != "active" and self._own_leftover_wait(
+                now, result, str(not_started.get("reason"))
+            ):
+                return
             if hand_back is not None or (not_started is not None and state.phase != "active"):
                 why = (hand_back or not_started or {}).get("reason", "unknown")
                 self._abort(now, f"aborted:{why}")
@@ -952,6 +990,20 @@ class Verification:
                 self._enter(now, "command")
                 return
             self._next(now)
+
+    def _own_leftover_wait(self, now: datetime, result: ModeResult, reason: str) -> bool:
+        """Whether the step waits for a refusal of its start to clear (see `OWN_LEFTOVER_MARGIN_S`): only after this
+        run wrote and handed back, only for a mode rule reading SpotNav's own state, and only within
+        `own_leftover_wait_s`. The step is commanded afresh once it clears (its command's wait counts from then)."""
+        control = self.executor.control
+        if not self.wrote or result.taken_at is not None or not own_leftover(control, reason):
+            return False
+        if self.own_wait_since is None:
+            self.own_wait_since = now
+        if (now - self.own_wait_since).total_seconds() >= own_leftover_wait_s(control):
+            return False
+        result.commanded_at = None
+        return True
 
     def _charge_over(self, step: StepResult, sample: Sample, action: str, phased: bool) -> bool:
         """Whether a balanced charge of a `CHARGE_OVER_CHECKED` brand has taken more than the rate commanded now (the
@@ -1541,6 +1593,7 @@ class Verification:
         return True
 
     def _enter(self, now: datetime, stage: Stage) -> None:
+        self.own_wait_since = None
         self.stage = stage
         self.stage_at = now
         self.last_reading_at = None
