@@ -313,6 +313,24 @@ def test_the_import_limit_lifts_the_cap_only_while_it_keeps_the_worst_phase_unde
     assert restricted(slot, {"grid_charge"}, None) == (slot, None)
 
 
+def test_a_grid_charge_planned_under_the_least_rate_runs_at_the_least_rate_where_the_cap_has_room() -> None:
+    """A plan's small charge (0.289 kW) is raised to the least rate the executor runs instead of being handed back,
+    which would let the plant discharge into the house in the cheap hour; a cap under the least rate still hands it
+    back."""
+    small = ("grid_charge", 0.289, None)
+    assert restricted(small, {"grid_charge"}, 3.0) == (("grid_charge", MIN_RATE_KW, None), None)
+    assert restricted(small, {"grid_charge"}, None) == (("grid_charge", MIN_RATE_KW, None), None)
+    assert restricted(small, {"grid_charge"}, MIN_RATE_KW) == (("grid_charge", MIN_RATE_KW, None), None)
+    assert restricted(small, {"grid_charge"}, 0.3) == (small, None), "under the least rate: the executor refuses it"
+    assert restricted(small, {"grid_charge"}, 0.2) == (("self_consume", 0.0, None), "grid_charge_cap")
+    # A charge at or above the least rate, and every other action, is as planned; so is a plant's fixed rate.
+    assert restricted(("grid_charge", 0.8, None), {"grid_charge"}, 3.0) == (("grid_charge", 0.8, None), None)
+    assert restricted(("export_discharge", 0.2, None), {"export_discharge"}, 3.0, 3.0) == (
+        ("export_discharge", 0.2, None), None)
+    assert restricted(small, {"grid_charge"}, 6.0, None, 5.0) == (small, None)
+    assert restricted(("grid_charge", 0.0, None), {"grid_charge"}, 3.0) == (("grid_charge", 0.0, None), None)
+
+
 #: The owner's house (2026-11-18): the learned peaks on a 20 A fuse, L2 at 18 A.
 UNBALANCED = {"L1": 13.6, "L2": 18.0, "L3": 17.4}
 

@@ -1571,7 +1571,7 @@ def restricted(
 ) -> tuple[Slot | None, str | None]:
     """The slot control may run (an action the report does not allow becomes plain self-consumption; a grid charge
     is capped by `cap_kw`, a discharge to the grid by `export_cap_kw`; `restricted`'s second value says why it
-    changed). `fixed_charge_kw`: the plant charges at its own rate (Tesla): the charge runs as planned or, when that
+    changed). A grid charge planned under `MIN_RATE_KW` is raised to it where `cap_kw` allows it. `fixed_charge_kw`: the plant charges at its own rate (Tesla): the charge runs as planned or, when that
     rate is over the cap, not at all (`grid_charge_cap_fixed`): it is never lowered. An infinite rate (the battery's
     size, so its number of units, is not read) is never run (`grid_charge_size_unknown`). `hold_charges`: a hold on
     this plant may itself charge from the grid at that rate (Tesla without the grid-charging switch,
@@ -1596,6 +1596,11 @@ def restricted(
             if cap < MIN_RATE_KW:
                 return (ACTION_SELF_CONSUME, 0.0, end), why
             return (action, cap, end), why
+    if action == ACTION_GRID_CHARGE and 0.0 < abs(rate) < MIN_RATE_KW and (cap_kw is None or cap_kw >= MIN_RATE_KW):
+        # A charge planned under the least rate runs at the least rate where the cap has room for it: the executor
+        # refuses a rate under it, and handing the battery back would let the plant discharge it in a cheap hour.
+        # The live room is still the executor's to judge (`fuse_headroom` under it), and so is the battery's rating.
+        return (action, math.copysign(MIN_RATE_KW, rate), end), None
     return slot, None
 
 
