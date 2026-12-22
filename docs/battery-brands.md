@@ -819,9 +819,10 @@ default powers are kept by the integration; SpotNav leaves the last rate it used
 Battery, which matters only if you select those modes yourself.
 
 **Steady readings.** The integration writes a reading only when its value changes, so a battery held at 0 W or a
-grid current that holds still would look as old as a lost link; SpotNav counts such a reading as current, for up to
-15 minutes, while the integration's AC voltages of the same inverter (the grid currents: the meter's own voltages)
-keep moving, so leave those voltage sensors enabled.
+grid current that holds still would look as old as a lost link; SpotNav counts such a reading as current while the
+integration's AC voltages of the same inverter (the grid currents: the meter's own voltages) keep moving, so leave
+those voltage sensors enabled. The grid currents count so for up to 15 minutes, the battery's power (still at 0 W
+through a long hold) for as long as the voltages move.
 
 **The hardware test first.** Nobody has run this on a plant yet, so on a PowerOcean SpotNav only shows what it would
 do (as under shadow only, whatever the switch says) until **the site's own hardware test** (Settings → Support → Run

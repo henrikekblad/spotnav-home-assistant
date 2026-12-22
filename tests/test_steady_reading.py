@@ -135,14 +135,28 @@ async def test_an_unavailable_heartbeat_keeps_nothing_current(hass: HomeAssistan
     assert report_age_s(hass, hass.states.get(ids["battery_power"])) == 180.0
 
 
-async def test_past_the_hard_cap_a_steady_reading_is_stale(hass: HomeAssistant, freezer) -> None:
+async def test_past_the_hard_cap_a_steady_grid_current_is_stale(hass: HomeAssistant, freezer) -> None:
+    """The site meter keeps the cap: a grid current that holds still past it goes stale though its heartbeat moves."""
+    ids = _plant(hass)
+    _set(hass, ids["grid_current_l1"], "1.58", "A")
+    _poll(hass, freezer, ids, STEADY_CAP_S - 5.0)
+    assert report_age_s(hass, hass.states.get(ids["grid_current_l1"])) == 0.0
+    _poll(hass, freezer, ids, 10.0)
+    age = report_age_s(hass, hass.states.get(ids["grid_current_l1"]))
+    assert age is not None and age > STEADY_CAP_S
+
+
+async def test_a_battery_held_at_zero_for_three_hours_stays_current(hass: HomeAssistant, freezer) -> None:
+    """The battery's own power has no cap: a hold keeps it at exactly 0 W for hours."""
     ids = _plant(hass)
     _set(hass, ids["battery_power"], "0", "W")
-    _poll(hass, freezer, ids, STEADY_CAP_S - 5.0)
-    assert report_age_s(hass, hass.states.get(ids["battery_power"])) == 0.0
-    _poll(hass, freezer, ids, 10.0)
-    age = report_age_s(hass, hass.states.get(ids["battery_power"]))
-    assert age is not None and age > STEADY_CAP_S
+    _poll(hass, freezer, ids, 3 * 3600.0)
+    state = hass.states.get(ids["battery_power"])
+    assert (dt_util.utcnow() - state.last_updated).total_seconds() >= 3 * 3600.0 - 5.0
+    assert report_age_s(hass, state) == 0.0
+    # Its heartbeat stopping still ends it.
+    freezer.tick(150.0)
+    assert report_age_s(hass, hass.states.get(ids["battery_power"])) == 150.0
 
 
 async def test_an_unloaded_entry_keeps_nothing_current(hass: HomeAssistant, freezer) -> None:

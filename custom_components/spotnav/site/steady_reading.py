@@ -13,7 +13,10 @@ battery's readings both take their report age from (`site/measurement_source.py`
 
 * the integration's config entry is loaded, and the reading itself is available (not `unavailable` or `unknown`: the
   integration writes `unavailable` on a failed poll and on a reading its own checks distrust);
-* its value is no older than `STEADY_CAP_S`, so a register stuck on one value still ends as stale;
+* its value is no older than `STEADY_CAP_S`, so a register stuck on one value still ends as stale; except the
+  battery's own power (`_UNCAPPED_KEYS`), which a hold keeps at exactly 0 W for hours. Fuse safety rests on the site
+  meter, which keeps the cap and the frozen-meter rule; the battery's power feeds no fuse reading, and a battery that
+  does not follow a charge or a sale is still taken for frozen (`battery/power_freeze.py`);
 * a heartbeat of it is available: an entity of the same config entry read in the same poll from the same source whose
   value moves on nearly every poll (`_HEARTBEAT_KEYS`), found by its unique id. Its newest report, if newer than the
   reading's own, is the reading's report age.
@@ -46,6 +49,12 @@ WRITES_ON_CHANGE_ONLY: Final[frozenset[str]] = frozenset({"ef_powerocean_tcpmodb
 
 #: The longest a value may sit still and still count as current on its heartbeat (s): a stuck register ends as stale.
 STEADY_CAP_S: Final = 900.0
+
+#: Per domain: the keys of the battery's own power, kept current on a heartbeat however long they hold still (see the
+#: module). Only these: every reading the site's measurement is made of keeps `STEADY_CAP_S`.
+_UNCAPPED_KEYS: Final[dict[str, frozenset[str]]] = {
+    "ef_powerocean_tcpmodbus": frozenset({"battery_power"}),
+}
 
 #: Per domain: for a reading's key (its unique id after `<config entry id>_`), the keys of its heartbeats. A key in
 #: the first part of a row takes that row's heartbeats; any other key takes the `None` row's. EcoFlow: the AC
@@ -82,6 +91,23 @@ def _heartbeat_keys(platform: str, key: str) -> tuple[str, ...]:
     return ()
 
 
+def _key(entry: er.RegistryEntry) -> str | None:
+    """The integration's key of a registry entry: its unique id after `<config entry id>_`, else `None`."""
+    prefix = f"{entry.config_entry_id}_"
+    if not entry.config_entry_id or not entry.unique_id.startswith(prefix):
+        return None
+    return entry.unique_id[len(prefix):]
+
+
+def _capped(hass: HomeAssistant, entity_id: str) -> bool:
+    """Whether a steady reading of `entity_id` counts as current only up to `STEADY_CAP_S`: all but the keys in
+    `_UNCAPPED_KEYS` (and anything unknown)."""
+    entry = er.async_get(hass).async_get(entity_id)
+    if entry is None:
+        return True
+    return _key(entry) not in _UNCAPPED_KEYS.get(entry.platform, frozenset())
+
+
 def heartbeat_entity_ids(hass: HomeAssistant, entity_id: str) -> tuple[str, ...]:
     """The heartbeat entities of `entity_id` (see the module): none unless its integration is in
     `WRITES_ON_CHANGE_ONLY` and a heartbeat of it is registered."""
@@ -106,7 +132,7 @@ def steady_heartbeat(hass: HomeAssistant, state: Any, now: datetime | None = Non
     if _unusable(state):
         return None
     now = now or dt_util.utcnow()
-    if (now - state.last_updated).total_seconds() > STEADY_CAP_S:
+    if (now - state.last_updated).total_seconds() > STEADY_CAP_S and _capped(hass, state.entity_id):
         return None
     heartbeats = heartbeat_entity_ids(hass, state.entity_id)
     if not heartbeats:
