@@ -1946,7 +1946,6 @@
   "battery.waiting.staleData": "Het wacht op verse metingen.",
   "battery.waiting.busy": "Het wacht zolang de batterijsturing bezig is.",
   "battery.waiting.startWait": "Wacht na een start enkele minuten voordat SpotNav de batterij aanstuurt.",
-  "battery.waiting.batteryHeating": "Het wacht zolang de batterij zichzelf verwarmt; de sturing begint als dat klaar is.",
   "battery.need.noBatteryControl": "SpotNav kan batterijen van dit merk nog niet aansturen.",
   "battery.need.mirroredReadOnly": "Gelezen via Remote Home-Assistant: alleen lezen. SpotNav plant met deze batterij maar stuurt haar nooit aan.",
   "battery.need.firmwareUnknown": "Schakel de firmwaresensor van de batterij in Home Assistant in.",

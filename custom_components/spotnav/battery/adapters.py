@@ -167,9 +167,7 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   names value 7 `battery_heating` by guess (no heating register was ever found, its issue #43): on PowerOcean firmware
   5.2.38.81 the sensor read it while the inverter followed SpotNav's own Modbus command (hardware test 2026-12-22,
   three holds in a row, back to `self_consumption` after the hand-back). It is SpotNav's own state while SpotNav holds
-  the control (`ECOFLOW_CONTROL.own_states`). It also reads it for hours on winter nights with no Modbus control at
-  all (2026-12-22, 20:00-22:20 and 04:10-08:15 local): the battery heating itself, the plant's own upkeep
-  (`ECOFLOW_CONTROL.internal_states`): a start waits for it quietly and it is never outside control.
+  the control (`ECOFLOW_CONTROL.own_states`), and stops a start as before while it does not.
 
 * Kostal Plenticore (plus, G1 to G3, with a BYD battery), read 2026-11-23 (`plans/research_integrations/kostal_control_2026-11-23.md`),
   one adapter for two integrations (the control, on `kostal_modbus_control` only, is `commands.KOSTAL_CONTROL`). Core `kostal_plenticore` (home-assistant/core `42f4a32`, pykoplenti

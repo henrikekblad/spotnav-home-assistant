@@ -57,7 +57,6 @@ from .emaldo_mqtt import mirror as emaldo_mirror
 from .executor import ExecInputs, RoleRead, preview, role_reads
 from .export_curtail import CurtailLook, CurtailShadow, curtails
 from .adapters import Adapter, Match, PackageScope, package_of
-from .internal_state import InternalStateLog
 from .facts import BatteryFacts, EntityFact, battery_facts, device_firmware, find_entity, with_outside_control
 from .mirrored import MIRROR_PLATFORM, MirrorMatch, match_adapter, mirrored_facts, remote_of
 from .hold import HoldDecision, HoldInputs, HoldMemory, requested_action, restart, step
@@ -527,8 +526,6 @@ class BatteryShadow:
         self.facts: BatteryFacts = BatteryFacts()
         self.dry_run = HoldDryRun(Ledger(), Monitor())
         self.outside = OutsideControlWatch()
-        #: The battery's own upkeep periods (`internal_state.py`: EcoFlow's battery heating), for the diagnostics.
-        self.internal = InternalStateLog()
         #: The battery's last good level and power (`plausibility.py`): a reading no battery can have is never fed to
         #: the plan, the hold or the write path, which all read the facts through `plausible`.
         self.sanity = BatterySanity()
@@ -718,28 +715,6 @@ class BatteryShadow:
                  *control.foreign_states.items()]
         return any(settings.get(label) in states for label, states in marks)
 
-    def _internal_states(self, facts: BatteryFacts) -> Mapping[str, frozenset[str]]:
-        """The mode states the plant enters by itself for its own upkeep (`BrandControl.internal_states`), by the
-        battery's brand (a mirrored battery's too: it is the plant's, not the control's)."""
-        control = control_for(facts.brand)
-        return {} if control is None else control.internal_states
-
-    def _note_internal(self, now: datetime, facts: BatteryFacts, internal: Mapping[str, frozenset[str]]) -> None:
-        """Count the plant's own upkeep periods (`InternalStateLog`), only while SpotNav acts on nothing: under its
-        command the same state may be SpotNav's own. Each period's end is logged once."""
-        settings = facts.management.settings
-        states = () if self.spotnav_acting() else tuple(
-            str(settings.get(label)) for label, wanted in internal.items() if settings.get(label) in wanted
-        )
-        for event in self.internal.observe(now, states):
-            if event["kind"] == "ended":
-                _LOGGER.info(
-                    "SpotNav battery: the battery's own %s ended after %s minutes (its upkeep, not outside control)",
-                    event["state"], event["minutes"],
-                )
-            else:
-                _LOGGER.debug("SpotNav battery: the battery's own %s began", event["state"])
-
     def _top_up_reserve_pct(self, facts: BatteryFacts) -> float | None:
         """The reserve (%) the plant tops itself up to from the grid, where its recipe declares such a top-up
         (`commands.AutonomousImport`, trigger `below_reserve`): read where the plant shows it, else the facts' own
@@ -772,8 +747,6 @@ class BatteryShadow:
             for control in (facts.hold, facts.grid_charge)
             if control is not None and control.entity_id is not None
         }
-        internal = self._internal_states(facts)
-        self._note_internal(inputs.now, facts, internal)
         if planner_present(self.hass):
             self.outside.note_planner(inputs.now)
         planner = watched_planner(self.hass)
@@ -805,7 +778,6 @@ class BatteryShadow:
                 spotnav_acting=self.spotnav_acting(),
                 starting=self.start_wait(),
                 foreign_command=self._foreign_command(facts),
-                internal=internal,
             )
         )
         for event in events:
@@ -1064,9 +1036,6 @@ class BatteryShadow:
             # Predbat with its read-only switch on: watched; once on for `PREDBAT_READ_ONLY_HOLD` not outside control,
             # so the shadow plan can be compared with it.
             "outside_control": self.outside.as_dict() | {"watched_planner": watched_planner(self.hass)},
-            # The battery's own upkeep (`internal_state.py`, EcoFlow's battery heating), never outside control: per
-            # state the period now and the periods and minutes within the last 24 h and since this start.
-            "internal_states": self.internal.as_dict(dt_util.now()),
             "log": [entry.as_dict() for entry in self.book.entries],
             "plan": self.plan.snapshot(),
             # No export while the sell price is below zero (`export_curtail.py`), in shadow: the slot now, the export

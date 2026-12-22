@@ -206,7 +206,6 @@ const WAITING_KEYS: Record<string, TranslationKey> = {
   stale_data: "battery.waiting.staleData",
   executor_busy: "battery.waiting.busy",
   start_wait: "battery.waiting.startWait",
-  battery_heating: "battery.waiting.batteryHeating",
 };
 
 const MODE_KEYS: Record<string, TranslationKey> = {

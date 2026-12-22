@@ -1946,7 +1946,6 @@
   "battery.waiting.staleData": "Espera lecturas recientes.",
   "battery.waiting.busy": "Espera mientras el control de la batería está ocupado.",
   "battery.waiting.startWait": "Espera unos minutos tras un arranque antes de que SpotNav controle la batería.",
-  "battery.waiting.batteryHeating": "Espera mientras la batería se calienta a sí misma; el control empieza cuando termine.",
   "battery.need.noBatteryControl": "SpotNav aún no puede controlar baterías de esta marca.",
   "battery.need.mirroredReadOnly": "Leída a través de Remote Home-Assistant: solo lectura. SpotNav planifica con esta batería pero nunca la controla.",
   "battery.need.firmwareUnknown": "Activa el sensor de firmware de la batería en Home Assistant.",

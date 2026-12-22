@@ -291,35 +291,3 @@ async def test_the_plant_under_spotnavs_own_command_is_not_read_as_someone_elses
     assert idle.state.phase == "idle" and not idle.state.holds_snapshot
     blocker = control._moment(now, idle).blocker
     assert blocker is not None and control.hardware_test_moment(now) == blocker
-
-
-async def test_the_plants_own_upkeep_is_waited_for_quietly_and_never_a_step_for_the_person(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
-) -> None:
-    # A recipe that declares a state of the plant's own upkeep (`BrandControl.internal_states`, as EcoFlow's battery
-    # heating): read with SpotNav idle, it is no checklist step and no refusal of the test; the test's moment and the
-    # routine wait for it by its name, and both go on once the plant is back in its free mode.
-    upkeep = replace(commands_module.SIGENERGY_CONTROL, internal_states={"EMS work mode": frozenset({"upkeep"})})
-    battery_patch.patch(monkeypatch, "control_for", lambda brand, variant=None: upkeep.with_hold(variant))
-    _site_entry, control, _plant = await _control(hass, monkeypatch, hass_storage)
-    hass.states.async_set(shell.WORK_MODE, "upkeep")
-    await hass.async_block_till_done()
-    control.facts = control._read_facts()
-    now = dt_util.now()
-    assert control.facts.management.state == "self_managed"
-    assert not [need for need in control._needs() if need.startswith("self_managed")]
-    assert control.hardware_test_refusal() is None
-    assert control.hardware_test_moment(now) == "upkeep"
-    assert gate.suitable(control._moment(now, control._executor())) == "upkeep"
-    # Any other mode of the plant's own is still the person's to change, and refuses the test as before.
-    hass.states.async_set(shell.WORK_MODE, "peak_shaving")
-    await hass.async_block_till_done()
-    control.facts = control._read_facts()
-    assert "self_managed:EMS work mode:peak_shaving" in control._needs()
-    assert control.hardware_test_refusal() == "needs:self_managed:EMS work mode:peak_shaving"
-    # Back in its free mode: the upkeep's wait is over.
-    hass.states.async_set(shell.WORK_MODE, "max_self_consumption")
-    await hass.async_block_till_done()
-    control.facts = control._read_facts()
-    assert control.hardware_test_moment(now) != "upkeep"
-    await control.async_shutdown()

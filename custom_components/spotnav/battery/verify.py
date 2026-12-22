@@ -295,13 +295,7 @@ def own_leftover_wait_s(control: BrandControl) -> float:
 def own_leftover(control: BrandControl, reason: str) -> bool:
     """Whether a start refusal is only mode rules reading SpotNav's own states: `self_managed:<label>:<state>`, one
     rule's (`executor.management_problem`) or the plant's whole list (`<label>:<state>, ...`), every state in
-    `BrandControl.own_states[label]`; or the quiet wait for the plant's own upkeep state (`executor.internal_wait`)
-    where that state is also one of SpotNav's own (EcoFlow's mode 7 after the hand-back, Modbus control already off)."""
-    if any(
-        reason in states and reason in control.own_states.get(label, frozenset())
-        for label, states in control.internal_states.items()
-    ):
-        return True
+    `BrandControl.own_states[label]`."""
     prefix = "self_managed:"
     if not reason.startswith(prefix):
         return False

@@ -19,9 +19,7 @@ The signals, each judged on what the shell hands over (`Observation`):
 * **Settings** (`settings_changed`): the battery's own mode settings or its control entities (the discharge limit,
   the remote-control mode) changed `SETTING_CHANGES` times within `SETTING_WINDOW` while SpotNav wrote none of them
   (one or two changes are a person trying a mode). A reading that is `unavailable` or `unknown` is no change: the
-  next readable value is compared with the last readable one. Nor is a mode the plant enters by itself for its own
-  upkeep, as its recipe declares it (`Observation.internal`, EcoFlow's battery heating): into it and out of it to the
-  mode it left is nothing; out of it to another mode is a change. Under the battery's own optimiser (`self_managed`)
+  next readable value is compared with the last readable one. Under the battery's own optimiser (`self_managed`)
   only mode changes count, since the optimiser may move its own limits.
 * **A foreign command** (`foreign_command`): a recipe that holds its whole command in one place
   (`commands.BrandControl.command_role`, Solis's RC force) reads one of its own command states while SpotNav acts on
@@ -124,10 +122,6 @@ class Observation:
     #: A command SpotNav did not write stands on the plant now (`commands.BrandControl.command_role`: one of the
     #: recipe's own command states read while SpotNav acts on nothing; SpotNav never leaves one standing).
     foreign_command: bool = False
-    #: Mode labels and the states the plant enters by itself for its own upkeep (`commands.BrandControl.
-    #: internal_states`: EcoFlow's battery heating): a reading in one is no change of settings, as an unreadable
-    #: one is not; the next reading outside it is compared with the last one before it.
-    internal: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,14 +278,10 @@ class OutsideControlWatch:
         if obs.management != "self_managed":
             current |= {f"control:{entity_id}": state for entity_id, state in obs.controls.items()}
         changed = False
-        internal = {f"mode:{label}": states for label, states in obs.internal.items()}
         for key, state in current.items():
             if not _readable(state):
                 continue
             assert state is not None
-            if state in internal.get(key, frozenset()):
-                # The plant's own upkeep (its battery heating): neither a change nor a new baseline.
-                continue
             before = self._last.get(key)
             self._last[key] = state
             if before is not None and before != state:

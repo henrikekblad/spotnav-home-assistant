@@ -1946,7 +1946,6 @@
   "battery.waiting.staleData": "It waits for fresh readings.",
   "battery.waiting.busy": "It waits while the battery control is busy.",
   "battery.waiting.startWait": "Waits a few minutes after a start before SpotNav controls the battery.",
-  "battery.waiting.batteryHeating": "It waits while the battery heats itself; control starts when it is done.",
   "battery.need.noBatteryControl": "SpotNav cannot run this brand of battery yet.",
   "battery.need.mirroredReadOnly": "Read through Remote Home-Assistant: read only. SpotNav plans with this battery but never controls it.",
   "battery.need.firmwareUnknown": "Enable the battery's firmware sensor in Home Assistant.",
