@@ -824,6 +824,11 @@ integration's AC voltages of the same inverter (the grid currents: the meter's o
 those voltage sensors enabled. The grid currents count so for up to 15 minutes, the battery's power (still at 0 W
 through a long hold) for as long as the voltages move.
 
+**Battery heating.** On cold nights the integration's operating mode can read *battery_heating* for hours while
+nothing controls the battery: that is the battery's own upkeep, not another system, so SpotNav marks nothing and
+asks nothing of you. It waits, as do its check and the hardware test, and starts by itself once the mode is back
+in self-consumption.
+
 **The hardware test first.** Nobody has run this on a plant yet, so on a PowerOcean SpotNav only shows what it would
 do (as under shadow only, whatever the switch says) until **the site's own hardware test** (Settings → Support → Run
 hardware test) has passed once on the battery and its result was approved with a control code

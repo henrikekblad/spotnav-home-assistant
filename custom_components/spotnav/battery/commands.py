@@ -380,8 +380,10 @@ The entity keys, options and services below were checked against each integratio
   self-consumption with Modbus Control off (`adapters.ECOFLOW`'s mode rules); the app is locked while the switch is
   on and for about a minute after. While the inverter follows SpotNav's Modbus command, `operating_mode` reads mode 7,
   which the integration names `battery_heating` (PowerOcean firmware 5.2.38.81, hardware test 2026-12-22): SpotNav's
-  own state while it acts (`own_states`), never a takeover then; before SpotNav takes the plant it blocks as any mode
-  but self-consumption does. The inverter serves one Modbus client: `ecoflow_energy`'s local mode, evcc or an
+  own state while it acts (`own_states`), never a takeover then. With SpotNav idle the same mode reads for hours on
+  winter nights with Modbus Control off (the battery heating itself, 2026-12-22): the plant's own upkeep
+  (`internal_states`), never outside control, and a start waits for it quietly; any other mode blocks a start. The
+  inverter serves one Modbus client: `ecoflow_energy`'s local mode, evcc or an
   installer tool on the same inverter lock the integration out. Not mapped: `ecoflow_energy` (its local controls
   write the same registers with a client cap of 600 W by default) and every cloud route (no power setpoint on a
   PowerOcean). How a three-phase unit spreads a grid charge over its phases is not stated: `grid_charge_phases` 1.
