@@ -1,7 +1,8 @@
 """The battery integrations' known bad releases (`battery/integration_versions.py`): a version in a bad range is
 named in the checklist with the release to update to, carried in the diagnostics and the tester's report, and where
 it breaks the control's own entities control waits as shadow only; reading goes on, and a version that cannot be
-read flags nothing."""
+read flags nothing. A setting in the integration's own options that breaks the control (EcoFlow's Battery Hold and
+Poll Interval) holds it back the same way, named with the value to set."""
 
 from __future__ import annotations
 
@@ -13,11 +14,14 @@ from homeassistant.core import HomeAssistant
 from custom_components.spotnav.battery import integration_versions as versions
 from custom_components.spotnav.battery.control import BatteryControl, TrialRefused
 from custom_components.spotnav.battery.integration_versions import (
+    ECOFLOW_DOMAIN,
+    NEED_SETTING,
     NEED_TOO_OLD,
     NEED_UPDATE,
     VersionFloor,
     below,
     parse,
+    setting_flags,
     version_flag,
 )
 from custom_components.spotnav.battery.tester import battery_block
@@ -116,6 +120,19 @@ def test_solis_modbus_before_4_6_0_blocks_control_for_the_battery_power_nets_sig
     assert version_flag("solis_modbus", "4.6.0") is None
 
 
+def test_alphaess_modbus_before_1_17_1_blocks_control_as_the_field_tested_recipe_was_read_there() -> None:
+    # Alpha ESS is field-tested without a hardware test on each plant (owner, 2026-12-22) on 1.17.1, whose Generic
+    # Dispatch (duration, auto-off timer, the mode select's cache) the recipe relies on: an older release holds
+    # control back (shadow only) until it is updated, and an unreadable version holds it too.
+    from custom_components.spotnav.battery.integration_versions import unverifiable_flag
+
+    for version in ("1.15.0", "1.17.0", "1.17.1b1"):
+        flag = version_flag("alphaess_modbus", version)
+        assert flag is not None and flag.blocks and flag.need == f"{NEED_TOO_OLD}:alphaess_modbus:1.17.1", version
+    assert version_flag("alphaess_modbus", "1.17.1") is None and version_flag("alphaess_modbus", "1.18.0") is None
+    assert unverifiable_flag("alphaess_modbus", None) is not None
+
+
 def test_sigen_before_2_0_4_is_flagged_for_its_lost_writes_and_control_goes_on() -> None:
     # 2.0.4: a write timeout recycles a dead link and queued commands expire after 10 s; before it, writes after a
     # router restart timed out silently for about ten minutes (TypQxQ/Sigenergy-Local-Modbus#526). Every write is
@@ -152,4 +169,96 @@ async def test_a_field_tested_recipe_whose_blocking_floor_cannot_be_checked_stay
     # A release that parses and meets the floor: control is back.
     monkeypatch.setattr(BatteryControl, "_integration_version", lambda self, domain: "9.0.0" if domain else None)
     assert not control.options().shadow_only
+    await control.async_stop()
+
+
+# ---- the integration's own settings (`setting_flags`) ----------------------------------------------------------------
+
+
+def test_ecoflow_settings_block_unless_the_hold_is_emulated_and_the_poll_is_10_s_or_less() -> None:
+    def needs(options: dict[str, Any], data: dict[str, Any] | None = None) -> list[str]:
+        return [flag.need for flag in setting_flags("ecoflow", ECOFLOW_DOMAIN, data or {}, options)]
+
+    hold, scan = f"{NEED_SETTING}:{ECOFLOW_DOMAIN}:battery_hold", f"{NEED_SETTING}:{ECOFLOW_DOMAIN}:scan_interval"
+    assert needs({"battery_hold": "emulated", "scan_interval": 5}) == []
+    assert needs({"battery_hold": "emulated", "scan_interval": 10}) == []
+    # None stored: the integration's defaults, native (2.14.2) and 5 s.
+    assert needs({}) == [hold]
+    assert needs({"battery_hold": "native"}) == [hold]
+    assert needs({"battery_hold": "something new", "scan_interval": 5}) == [hold]
+    assert needs({"battery_hold": "emulated", "scan_interval": 30}) == [scan]
+    assert needs({"battery_hold": "emulated", "scan_interval": "fast"}) == [scan]
+    assert needs({"battery_hold": "native", "scan_interval": 11}) == [hold, scan]
+    # The options win over what the setup stored.
+    assert needs({"battery_hold": "emulated"}, {"battery_hold": "native", "scan_interval": 30}) == [scan]
+    flag = setting_flags("ecoflow", ECOFLOW_DOMAIN, {}, {})[0]
+    assert flag.blocks and flag.as_dict() == {
+        "domain": ECOFLOW_DOMAIN, "setting": "battery_hold", "value": "native", "blocks": True,
+    }
+    # Another brand, or the brand on another integration, is never read.
+    assert setting_flags("sigenergy", ECOFLOW_DOMAIN, {}, {}) == ()
+    assert setting_flags("ecoflow", "ecoflow_energy", {}, {}) == ()
+    assert setting_flags("sigenergy", "sigen", {}, {"battery_hold": "native", "scan_interval": 30}) == ()
+
+
+async def _ecoflow(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, freezer: Any, hass_storage: dict[str, Any]
+) -> tuple[Any, BatteryControl]:
+    """The EcoFlow plant of the golden traces, its control running (the settings it needs)."""
+    from tests.test_battery_control_golden_brands import World  # noqa: PLC0415 - its fixtures need a test
+
+    world = await World(hass, monkeypatch, freezer, "ecoflow").build(hass_storage)
+    return world, await world.running()
+
+
+def _configure(hass: HomeAssistant, world: Any, **options: Any) -> None:
+    """The person's choice in EF-PowerOcean-TcpModbus → Configure."""
+    hass.config_entries.async_update_entry(world.plant.owner, options=options)
+
+
+@pytest.mark.parametrize(
+    "options, setting",
+    [({"battery_hold": "native", "scan_interval": 5}, "battery_hold"), ({"scan_interval": 5}, "battery_hold"),
+     ({"battery_hold": "emulated", "scan_interval": 30}, "scan_interval")],
+)
+async def test_an_ecoflow_setting_that_breaks_the_control_keeps_it_shadow_only_and_refuses_the_test(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, freezer: Any, hass_storage: dict[str, Any],
+    options: dict[str, Any], setting: str,
+) -> None:
+    world, control = await _ecoflow(hass, monkeypatch, freezer, hass_storage)
+    assert control.integration_setting_flags() == ()
+    _configure(hass, world, **options)
+    need = f"{NEED_SETTING}:{ECOFLOW_DOMAIN}:{setting}"
+    assert need in control.status()["needs"]
+    assert control.options().shadow_only and control.state() == "shadow_only"
+    assert control.hardware_test_refusal() == f"needs:{need}"
+    assert await control.async_hardware_test_start() == f"needs:{need}"
+    with pytest.raises(TrialRefused) as refused:
+        await control.async_trial("hold", None, 5, force=True)
+    assert refused.value.code == need
+    flags = control.snapshot()["integration_settings"]
+    assert [flag["setting"] for flag in flags] == [setting] and flags[0]["blocks"] is True
+    assert battery_block(hass, control)["integration_settings"] == flags
+    # Reading goes on.
+    assert control.facts.soc_pct is not None
+    # Changed as asked: control is back.
+    _configure(hass, world, battery_hold="emulated", scan_interval=5)
+    assert not control.options().shadow_only and not any(n.startswith(NEED_SETTING) for n in control._needs())
+    assert control.state() == "on"
+    await control.async_stop()
+
+
+async def test_a_setting_check_never_reads_or_blocks_another_brand(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    site, controller, _plant = await _site(hass, monkeypatch, hass_storage)
+    # The owner's Sigenergy plant's entry with values that would block an EcoFlow plant.
+    owner = hass.config_entries.async_get_entry("ENTRY")
+    assert owner is not None
+    hass.config_entries.async_update_entry(owner, options={"battery_hold": "native", "scan_interval": 30})
+    control = await _started(hass, site, controller)
+    assert control.integration_setting_flags() == ()
+    assert not any(need.startswith(NEED_SETTING) for need in control.status()["needs"])
+    assert not control.options().shadow_only
+    assert battery_block(hass, control)["integration_settings"] == []
     await control.async_stop()

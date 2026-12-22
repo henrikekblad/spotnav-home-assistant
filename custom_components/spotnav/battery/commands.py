@@ -385,6 +385,14 @@ The entity keys, options and services below were checked against each integratio
   installer tool on the same inverter lock the integration out. Not mapped: `ecoflow_energy` (its local controls
   write the same registers with a client cap of 600 W by default) and every cloud route (no power setpoint on a
   PowerOcean). How a three-phase unit spreads a grid charge over its phases is not stated: `grid_charge_phases` 1.
+  **Two of the integration's own settings** (its options, Configure; `integration_versions.SETTING_CHECKS`) hold
+  control, the hardware test and a test action back until they are changed: Battery Hold must be Emulated (the +1 W
+  setpoint above, ended by the heartbeat's window). Native (2.14.2's default where none is stored) blocks the battery
+  with the inverter's battery power switch (40534 bits 8-9): a plain PowerOcean (firmware 5.2.38.81) ignored it and
+  kept discharging about 1.4 kW (hardware test 2026-12-21), and the inverter keeps a native hold when Home Assistant
+  stops, so there is no dead-man. Poll Interval (`scan_interval`) must be 10 s or less: at 30 s the inverter closed the
+  Modbus TCP link between polls, the entities went unavailable and Home Assistant dropped every write to them with no
+  more than a warning (2026-12-22; 5 s, its default, kept the link up).
 * **Marstek** (Venus E v1/v2/v3, C, D, A), `marstek_modbus`, ViperRNMC/marstek_venus_modbus 2026.10.1 (`cb5a241`,
   `registers/e_v12.yaml`, `e_v3.yaml`, `a.yaml`, `d.yaml`, same keys in each) and 2026.11.1 (`f1db53b`, the rewrite:
   same keys, same `<config entry id>_<key>` unique ids, `entity.py` line 77, `venus/components.py` `Control`); read
@@ -606,7 +614,8 @@ The entity keys, options and services below were checked against each integratio
   hold's limit in self-consumption, and that the plant keeps Forced mode and the command while they run (a revert
   ends the step as `plant_reverted`, `verify.PLANT_REVERTS`). The modes and the power are setpoints the maker states
   nothing about (500 a day); 33047 is a kept setting (96).
-* **Alpha ESS** SMILE (`ALPHAESS_CONTROL`; hold and dead-man run on one plant), `alphaess_modbus`,
+* **Alpha ESS** SMILE (`ALPHAESS_CONTROL`; field-tested on one plant, on `alphaess_modbus` 1.17.1 or later only,
+  `integration_versions.FLOORS`), `alphaess_modbus`,
   senalse/ha-alphaess-modbus v1.17.1 (`769257a`, read 2026-12-19; the reads in `adapters.ALPHAESS` from v1.15.0). The
   integration's Generic Dispatch: the switch `dispatch` (`switch.py` `_start_dispatch`: one FC16 block at 0x0880 with
   start 1, the power, the mode, the SoC target (mode 2 only), the time `dispatch_duration` x 60 s and the PV switch
@@ -637,7 +646,10 @@ The entity keys, options and services below were checked against each integratio
   dispatch that ends by itself is handed back as an outside change. **Another system's dispatch** (an automation, a
   supplier's VPP, AlphaCloud): a plant is taken only with no dispatch running (`dispatch_start` 0) and the switch off
   (`requires`). The switch `dispatch_pv` must be on (off sends the block with PV off) and is never written.
-  **Unverified, for the hardware test**: the battery power's sign under a charge, mode 2 as a grid charge at the rate,
+  **Field-tested** (a tester's hardware test through SpotNav on a Storion SMILE B3, EMS V1.3.78, `alphaess_modbus`
+  1.17.1, 22 Dec 2026, every step the pass needs): the hold, the dead-man, a 2 kW grid charge in mode 2 (1.98 kW
+  read), every hand-back, and the battery power's sign (discharge positive, read negated). **Unverified**:
+  other models and EMS firmware, the discharge to the house judged (without a rating it only stops the dispatch),
   what 0x0885 reads once a dispatch has stopped, and that 0x0880 reads 0 by the inverter's own time alone (on the
   plant the integration's timer stopped it at the same time).
 * Enphase and brands without an adapter: **none**. (Enphase's controls in core are whole-mode switches or a reserve
@@ -3773,6 +3785,12 @@ ALPHAESS_HOLDS: Final = (
 
 ALPHAESS_CONTROL: Final = BrandControl(
     brand="alphaess",
+    # A tester's hardware test passed every step the pass needs on a Storion SMILE B3 (EMS V1.3.78) with
+    # alphaess_modbus 1.17.1 (2026-12-22, SN-RKSQ): the hold (mode 1 at 0 W), the 5-minute dispatch dead-man, a 2 kW
+    # grid charge (1.98 kW read) and every hand-back; the discharge to the house is unjudged without a rating (it only
+    # stops the dispatch). Marked field-tested by the owner: control opens without a tester sign-up or code, on
+    # alphaess_modbus 1.17.1 or later only (`integration_versions.FLOORS`).
+    field_tested=True,
     adapter=ALPHAESS,
     roles=(_AE_DISPATCH, _AE_POWER, _AE_SOC, _AE_DURATION, _AE_MODE, _AE_PV),
     states={
@@ -3827,14 +3845,13 @@ ALPHAESS_CONTROL: Final = BrandControl(
     # The dispatch block is the vendor's volatile interface (not kept in flash, by the community's account); nothing
     # states a write budget.
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
-    # Its hold and dead-man ran on one plant, its grid charge on none: writes only after a passed hardware test on the
-    # plant's firmware.
+    # Field-tested (above), so this no longer gates a plant (`hardware_test_first()` reads `field_tested` first).
     hardware_test_first=True,
     # 2: a failed call to the Dispatch Mode is no finding (`Role.sent_by`); the mode goes with the block.
     recipe_rev=2,
     note="The integration's generic Dispatch (alphaess_modbus): hold, mode 1 at 0 W; grid charge, mode 2 at the rate to"
-    " a 100 % target; each block carries a 5-minute duration the inverter ends it by, renewed every 2 minutes. Hold"
-    " and dead-man run on one plant (EMS V1.3.78), the grid charge on none; writes only after a passed hardware test.",
+    " a 100 % target; each block carries a 5-minute duration the inverter ends it by, renewed every 2 minutes."
+    " Field-tested on one plant (EMS V1.3.78, alphaess_modbus 1.17.1): hold, dead-man, grid charge and hand-back.",
 )
 
 #: What a brand's recipe writes outside its `BrandControl`, by brand and part, for its fingerprint

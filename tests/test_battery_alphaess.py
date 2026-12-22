@@ -339,13 +339,14 @@ def _run(executor: Executor, plant: Inverter, start: datetime, looks: int, actio
 # --- the recipe ------------------------------------------------------------------------------------------------------
 
 
-def test_the_recipe_is_the_integrations_generic_dispatch_untested_and_gated_by_a_hardware_test() -> None:
+def test_the_recipe_is_the_integrations_generic_dispatch_field_tested_without_a_hardware_test_gate() -> None:
     control = ALPHAESS_CONTROL
     assert control in CONTROLS and control_for("alphaess") is control
     assert [role.name for role in control.roles] == ["dispatch", "power", "soc", "duration", "mode", "pv_enabled"]
     assert set(control.states) == {"hold", "grid_charge", "discharge_house"}, "no sale in the first recipe"
     # 2: a failed call to the Dispatch Mode is no finding (`Role.sent_by`).
-    assert hardware_test_first("alphaess") and not field_tested("alphaess") and control.recipe_rev == 2
+    # Field-tested (owner, 2026-12-22): no tester sign-up or code, on alphaess_modbus 1.17.1 or later only.
+    assert field_tested("alphaess") and not hardware_test_first("alphaess") and control.recipe_rev == 2
     assert [role.name for role in control.roles if role.sent_by == "dispatch"] == ["mode"]
     assert control.deadman_must_pass and control.command_role is None and control.stop_leads
     assert control.enter_order == ("duration", "soc", "power", "mode", "dispatch")

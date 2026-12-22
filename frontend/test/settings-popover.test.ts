@@ -173,6 +173,21 @@ describe("the battery's words", () => {
       "Update the solax_modbus integration to 2026.11.04 or newer: earlier releases have a known problem with this battery's control.",
     );
     expect(batteryNeed("sv", "integration_too_old:huawei_solar:2.3.4")).toContain("huawei_solar 2.3.4 eller senare");
+    expect(batteryNeed("en", "integration_setting:ef_powerocean_tcpmodbus:battery_hold")).toContain(
+      "In EF-PowerOcean-TcpModbus → Configure, set Battery Hold to Emulated.",
+    );
+    expect(batteryNeed("en", "integration_setting:ef_powerocean_tcpmodbus:scan_interval")).toContain(
+      "set Poll Interval to 10 s or less (5 is its default)",
+    );
+    for (const language of ["da", "de", "es", "fi", "fr", "nb", "nl", "sv"] as const) {
+      for (const setting of ["battery_hold", "scan_interval"]) {
+        const text = batteryNeed(language, `integration_setting:ef_powerocean_tcpmodbus:${setting}`);
+        expect(text).toContain("EF-PowerOcean-TcpModbus");
+        expect(text).toContain(setting === "battery_hold" ? "Emulated" : "10 s");
+      }
+    }
+    // A setting this card has no words for is shown as its code, never as another setting's text.
+    expect(batteryNeed("en", "integration_setting:other:thing")).toBe("integration_setting:other:thing");
     const byHand = batteryNeed(
       "en", "restore_by_hand:select.sigen_mode=Maximum Self Consumption|number.sigen_charge_limit=20.6",
     );
