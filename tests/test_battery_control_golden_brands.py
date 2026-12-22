@@ -66,6 +66,8 @@ class _RegistryPlant:
     controls: tuple[tuple[str, str, str], ...] = ()
     #: The plant's device's software version, where the adapter reads the firmware from it.
     sw_version: str | None = None
+    #: The integration's own options (its Configure dialog) on the plant's config entry.
+    entry_options: dict[str, Any] = {}
 
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
@@ -74,8 +76,9 @@ class _RegistryPlant:
         self.now = START
         fixture = BRANDS[self.brand]
         platform = fixture["platform"]
-        owner = MockConfigEntry(domain=platform, entry_id="ENTRY")
+        owner = MockConfigEntry(domain=platform, entry_id="ENTRY", options=dict(self.entry_options))
         owner.add_to_hass(hass)
+        self.owner = owner
         device = dr.async_get(hass).async_get_or_create(
             config_entry_id=owner.entry_id, identifiers={(platform, "plant")}, name="Plant",
             manufacturer=fixture["manufacturer"], sw_version=self.sw_version,
@@ -206,6 +209,8 @@ class EcoflowPlant(_RegistryPlant):
 
     brand = "ecoflow"
     sw_version = "V5.1.37.13"
+    # The settings SpotNav's control needs (`integration_versions.SETTING_CHECKS`): the emulated hold, a 5 s poll.
+    entry_options = {"battery_hold": "emulated", "scan_interval": 5}
     controls = (
         ("switch", f"{_ECOFLOW}modbus_control", "ecoflow_modbus_control"),
         ("number", f"{_ECOFLOW}charge_battery_power", "ecoflow_charge_battery_power"),
