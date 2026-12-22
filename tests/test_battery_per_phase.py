@@ -156,17 +156,19 @@ def test_each_phase_gets_what_its_own_headroom_allows_within_the_plan_s_power_an
     assert phase_charge_kw(look, None) == ((0.92, 0.0, 0.0), None)
     # The plan's power bounds the sum, spread as evenly as the caps allow.
     assert phase_charge_kw(replace(look, rate_kw=0.8), None) == ((0.69, 0.0, 0.0), None)
-    # Whole amps: L1's 4.4 A of room is 4 A (0.92 kW), L3's 0.6 A is nothing. A plan whose power floors under the
-    # least rate runs at the next whole amp that reaches it, within the room; so does a plan under the least rate.
+    # Whole amps: L1's 4.4 A of room is 4 A (0.92 kW), L3's 0.6 A is nothing. A plan of at least the least rate whose
+    # power floors under it runs at the next whole amp that reaches it, within the room (a small plan comes raised to
+    # the least rate, `gate.restricted`); a rate given under the least rate is never raised here.
     assert phase_charge_kw(replace(look, rate_kw=0.6), None) == ((0.69, 0.0, 0.0), None)
-    assert phase_charge_kw(replace(look, rate_kw=0.289), None) == ((0.69, 0.0, 0.0), None)
-    # A room under the least rate still refuses a small plan (the fuse), and a rating under it keeps the refusal.
+    assert phase_charge_kw(replace(look, rate_kw=0.5), None) == ((0.69, 0.0, 0.0), None)
+    assert phase_charge_kw(replace(look, rate_kw=0.289), None) == (None, "fuse_headroom")
+    # A room under the least rate still refuses it (the fuse), and a rating under it keeps the refusal.
     tight = replace(look, phase_headroom_a=(2.0, 17.0, 17.4))
-    assert phase_charge_kw(replace(tight, rate_kw=0.289), None) == (None, "fuse_headroom")
-    small = replace(look, rate_kw=0.289, facts=replace(look.facts, rated_charge_kw=0.4))
+    assert phase_charge_kw(replace(tight, rate_kw=0.5), None) == (None, "fuse_headroom")
+    small = replace(look, rate_kw=0.5, facts=replace(look.facts, rated_charge_kw=0.4))
     assert phase_charge_kw(small, None) == (None, "fuse_headroom")
     # Three even rooms: a third of 0.5 kW is under an amp on each phase, so it goes up to an amp on each.
-    even_rooms = replace(look, phase_caps_kw=(3.0, 3.0, 3.0), phase_headroom_a=(15.0, 15.0, 15.0), rate_kw=0.289)
+    even_rooms = replace(look, phase_caps_kw=(3.0, 3.0, 3.0), phase_headroom_a=(15.0, 15.0, 15.0), rate_kw=0.5)
     assert phase_charge_kw(even_rooms, None) == ((0.23, 0.23, 0.23), None)
     # The battery's own limit bounds it too (the fake's rating is 10 kW; a balanced house on a larger fuse).
     even = grid_charge_phase_caps_kw(63.0, 400.0, margin_a=2.0, cars_a=0.0, house_peak_kw=None,
