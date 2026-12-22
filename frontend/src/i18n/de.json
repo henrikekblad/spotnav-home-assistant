@@ -1946,6 +1946,7 @@
   "battery.waiting.staleData": "Sie wartet auf frische Messwerte.",
   "battery.waiting.busy": "Sie wartet, solange die Speichersteuerung beschäftigt ist.",
   "battery.waiting.startWait": "Wartet nach einem Start einige Minuten, bevor SpotNav die Batterie steuert.",
+  "battery.waiting.batteryHeating": "Sie wartet, solange sich die Batterie selbst aufheizt; die Steuerung beginnt, wenn sie fertig ist.",
   "battery.need.noBatteryControl": "SpotNav kann Speicher dieser Marke noch nicht steuern.",
   "battery.need.mirroredReadOnly": "Über Remote Home-Assistant gelesen: nur lesend. SpotNav plant mit diesem Speicher, steuert ihn aber nie.",
   "battery.need.firmwareUnknown": "Aktiviere den Firmware-Sensor des Speichers in Home Assistant.",

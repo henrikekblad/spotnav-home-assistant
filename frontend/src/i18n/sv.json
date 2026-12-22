@@ -1946,6 +1946,7 @@
   "battery.waiting.staleData": "Den väntar på färska mätvärden.",
   "battery.waiting.busy": "Den väntar medan batteristyrningen är upptagen.",
   "battery.waiting.startWait": "Väntar några minuter efter start innan SpotNav styr batteriet.",
+  "battery.waiting.batteryHeating": "Den väntar medan batteriet värmer sig självt; styrningen börjar när det är klart.",
   "battery.need.noBatteryControl": "SpotNav kan inte styra batterier av det här märket ännu.",
   "battery.need.mirroredReadOnly": "Läses via Remote Home-Assistant: endast läsning. SpotNav planerar med batteriet men styr det aldrig.",
   "battery.need.firmwareUnknown": "Aktivera batteriets firmware-sensor i Home Assistant.",
