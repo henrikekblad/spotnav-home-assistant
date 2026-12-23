@@ -44,6 +44,7 @@ from ..measurement_problem import measurement_problem, MeasurementProblem, UNHEA
 from ..meter_cadence import solar_liveness
 from ..meter_freeze import MeterLook, NEAR_ZERO_A
 from ..site_detection import UPDATE_BEHAVIOUR
+from ..steady_reading import heartbeat_entity_ids, report_age_s
 from ..measurement_source import (
     combine_power_pair,
     grid_power_source_from_dict,
@@ -92,10 +93,28 @@ class Readings(_Host):
         # The chargers' own readings too, only for the frozen meter's episodes (`_meter_freeze_detail`): never judged
         # for load balancing's cadence.
         charger_ids = [entity_id for ids in self._charger_reading_entity_ids().values() for entity_id in ids]
-        for entity_id in {*self.cadence_entity_ids(), *charger_ids}:
+        for entity_id in {*self.cadence_entity_ids(), *charger_ids, *self.heartbeat_entity_ids()}:
             state = self.hass.states.get(entity_id)
             if state is not None:
                 self._cadence.observe(entity_id, getattr(state, "last_reported", None) or state.last_updated)
+
+    def heartbeat_entity_ids(self) -> list[str]:
+        """The heartbeats of the meter's and the battery's readings (`site/steady_reading.py`): their reports count as
+        the readings' for the frozen-reading rules (`_heard_reports`)."""
+        return sorted({
+            heartbeat
+            for entity_id in self.cadence_entity_ids()
+            for heartbeat in heartbeat_entity_ids(self.hass, entity_id)
+        })
+
+    def _heard_reports(self, entity_id: str) -> list[datetime]:
+        """The instants Home Assistant heard from `entity_id` (`last_reported`, from the cadence), with those of its
+        heartbeats where its integration writes only on change (`site/steady_reading.py`): a steady reading counts as
+        current on them, so a frozen one must be judged on them too (`meter_freeze.heard_after`)."""
+        reports = self._cadence.reports(entity_id)
+        for heartbeat in heartbeat_entity_ids(self.hass, entity_id):
+            reports.extend(self._cadence.reports(heartbeat))
+        return reports
 
     def _charger_reading_entity_ids(self) -> dict[str, list[str]]:
         """Per charger, the entities its measured current is read from (none configured: no row)."""
@@ -182,7 +201,7 @@ class Readings(_Host):
                 missing = True
                 continue
             changed.append(state.last_updated)
-            reports[entity_id] = self._cadence.reports(entity_id)
+            reports[entity_id] = self._heard_reports(entity_id)
         own_w, shape = self._own_power_look()
         currents = [
             value for phase, value in self.result.measured_phase_current_a.items() if phase in self.site_phases
@@ -269,7 +288,8 @@ class Readings(_Host):
 
     def reading_instants(self, entity_ids: list[str]) -> tuple[datetime | None, dict[str, list[datetime]]]:
         """For a frozen-reading rule: the newest `last_updated` of `entity_ids` (`None` when one has no state or
-        there are none) and the instants Home Assistant heard from them (`last_reported`, from the cadence)."""
+        there are none) and the instants Home Assistant heard from them (`last_reported`, from the cadence, with their
+        heartbeats', `_heard_reports`)."""
         changed: list[datetime] = []
         reports: dict[str, list[datetime]] = {}
         for entity_id in entity_ids:
@@ -277,7 +297,7 @@ class Readings(_Host):
             if state is None:
                 return None, {}
             changed.append(state.last_updated)
-            reports[entity_id] = self._cadence.reports(entity_id)
+            reports[entity_id] = self._heard_reports(entity_id)
         return (max(changed) if changed else None), reports
 
     def meter_freeze_snapshot(self) -> dict[str, Any]:
@@ -991,10 +1011,7 @@ class Readings(_Host):
         return (dt_util.utcnow() - state.last_updated).total_seconds()
 
     def _report_age_s(self, state: Any) -> float | None:
-        """Seconds since HA last heard from this entity, changed or not (`last_reported`); `None` if
-        unsupported. Feeds `site_capacity.classify_phase_liveness`.
-        """
-        last_reported = getattr(state, "last_reported", None)
-        if last_reported is None:
-            return None
-        return (dt_util.utcnow() - last_reported).total_seconds()
+        """Seconds since HA last heard from this entity, changed or not (`last_reported`), or from the heartbeat of a
+        steady reading of an integration that writes only on change (`site/steady_reading.py`); `None` if
+        unsupported. Feeds `site_capacity.classify_phase_liveness` and the battery's reading age."""
+        return report_age_s(self.hass, state)

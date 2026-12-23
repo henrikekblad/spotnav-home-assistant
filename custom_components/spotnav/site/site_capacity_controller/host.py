@@ -130,6 +130,7 @@ class SiteHost(Protocol):
     _grid_sign: GridSignCheck
     _grid_sign_store: Store[dict[str, Any]]
     _grid_sign_unsaved: bool
+    _heartbeat_listener_cancel: Callable[[], None] | None
     _history: SiteHistory
     _history_cancel: Callable[[], None] | None
     _hour_feed_failures: dict[str, int]
@@ -324,6 +325,9 @@ class SiteHost(Protocol):
         ...
 
     async def _async_hand_back(self, deadline: float | None) -> bool:
+        ...
+
+    def _async_heartbeat_seen(self, event: Event[EventStateChangedData]) -> None:
         ...
 
     async def _async_heat_hand_back(self) -> None:
@@ -596,6 +600,9 @@ class SiteHost(Protocol):
         ...
 
     def _halt(self) -> None:
+        ...
+
+    def _heard_reports(self, entity_id: str) -> list[datetime]:
         ...
 
     def _heat_meter_setting(self) -> str | None:
@@ -1215,6 +1222,9 @@ class SiteHost(Protocol):
         ...
 
     def has_battery_reading(self) -> bool:
+        ...
+
+    def heartbeat_entity_ids(self) -> list[str]:
         ...
 
     @property

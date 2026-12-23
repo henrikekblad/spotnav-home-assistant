@@ -23,6 +23,7 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.util import dt as dt_util
 
 from .site_capacity import normalized_ampere_unit, PhaseName, PhaseProblem, PHASES, PhaseValue
+from .steady_reading import report_age_s
 
 
 MeasurementSourceKind = Literal["separate_entities", "attributes", "power"]
@@ -78,8 +79,9 @@ def read_phase_measurement(
 
     Returns a `PhaseValue` per phase; `problem="missing"` for phases the source
     cannot provide (or when `source` is `None`). `age_s` comes from the entity's
-    `last_updated`, `report_age_s` from `last_reported`; the latter lets
-    `classify_phase_liveness` tell a flat reading from a silent link.
+    `last_updated`, `report_age_s` from `last_reported` (`steady_reading.report_age_s`: or a heartbeat's, for an
+    integration that writes only on change); the latter lets `classify_phase_liveness` tell a flat reading from a
+    silent link.
 
     For `attributes` sources all phases share the one entity's timestamps (HA
     has no per-attribute timestamps).
@@ -141,7 +143,7 @@ def _raw_phase_value(
         state = hass.states.get(source.entity_id) if source.entity_id else None
         if state is None:
             return None, None, None, None
-        return _power_as_amps(state, source.voltage_between_phases_v), "A", _age_s(state), _report_age_s(state)
+        return _power_as_amps(state, source.voltage_between_phases_v), "A", _age_s(state), report_age_s(hass, state)
     if source.kind == "separate_entities":
         entity_id = (source.entity_ids or {}).get(phase)
         state = hass.states.get(entity_id) if entity_id else None
@@ -151,7 +153,7 @@ def _raw_phase_value(
             state.state,
             state.attributes.get("unit_of_measurement"),
             _age_s(state),
-            _report_age_s(state),
+            report_age_s(hass, state),
         )
 
     state = hass.states.get(source.entity_id) if source.entity_id else None
@@ -167,7 +169,7 @@ def _raw_phase_value(
         unit = state.attributes.get("unit_of_measurement")
     else:
         unit = None
-    return raw, unit, _age_s(state), _report_age_s(state)
+    return raw, unit, _age_s(state), report_age_s(hass, state)
 
 
 def _power_as_amps(state: State, voltage_between_phases_v: float | None) -> Any:
@@ -185,16 +187,6 @@ def _power_as_amps(state: State, voltage_between_phases_v: float | None) -> Any:
 
 def _age_s(state: State) -> float:
     return (dt_util.utcnow() - state.last_updated).total_seconds()
-
-
-def _report_age_s(state: State) -> float | None:
-    """Seconds since HA last heard from the entity, changed or not
-    (`last_reported`); `None` if the HA core does not expose it.
-    """
-    last_reported = getattr(state, "last_reported", None)
-    if last_reported is None:
-        return None
-    return (dt_util.utcnow() - last_reported).total_seconds()
 
 
 def combine_power_pair(

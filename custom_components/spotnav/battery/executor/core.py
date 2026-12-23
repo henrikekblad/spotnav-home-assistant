@@ -489,4 +489,9 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
     # --- what it shows ---
 
     def as_dict(self) -> dict[str, Any]:
-        return {"state": self.state.as_dict(), "ledger": self.ledger.as_dict(), "monitor": self.monitor.as_dict()}
+        """For the diagnostics: the state as stored, with what is kept in memory only (`ExecState.unread_own_dict`)."""
+        return {
+            "state": self.state.as_dict() | self.state.unread_own_dict(),
+            "ledger": self.ledger.as_dict(),
+            "monitor": self.monitor.as_dict(),
+        }

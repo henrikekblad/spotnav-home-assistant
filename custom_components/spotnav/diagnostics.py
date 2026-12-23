@@ -44,6 +44,7 @@ from .site.flexible_loads import flexible_loads
 from .site.import_target import stored_import_target_kw
 from .site.regulator import rate_limit_margin_a, rate_limit_margin_active, RegulatorDecision
 from .site.site_capacity import ChargerAllocation, site_activity, SiteCapacityResult
+from .site.steady_reading import steady_readings
 from .vehicles.capability import SiteCapabilitySnapshot
 from .vehicles.vehicle_charge_start import charge_start_diagnostics
 from .vehicles.vehicle_limit_raise import limit_raise_diagnostics
@@ -474,6 +475,9 @@ def _site_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]
             },
             "too_slow_for_load_balancing": sorted(controller.slow_meters),
             "load_balancing_held": sorted(controller.load_balancing_slow_meters),
+            # The steady readings of an integration that writes only on change taken as current now on a heartbeat
+            # (`site/steady_reading.py`): per entity its heartbeat, the heartbeat's age and the value's age.
+            "steady_readings": steady_readings(hass, controller.cadence_entity_ids()),
         },
         # Every load the plan can move in one shape (`site/flexible_loads.py`): per load its goal, handles, hard
         # rules, give and choices. Descriptions only: nothing plans from them yet.

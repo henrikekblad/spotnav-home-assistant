@@ -437,6 +437,8 @@ class SiteCapacityController(
         self._meter_freeze = MeterFreezeWatch()
         self._meter_freeze_warned_at: datetime | None = None
         self._report_listener_cancel: Callable[[], None] | None = None
+        # The heartbeats of steady readings (`site/steady_reading.py`), noted in the cadence as they move.
+        self._heartbeat_listener_cancel: Callable[[], None] | None = None
         # Per charger load balancing governs, since when (`_yield_now`) the site's measurement has been lost on a
         # phase it may draw on (`_update_measurement_lost`); and how often, and when last (wall clock), a charger was
         # stepped to its minimum for it (`measurement_lost_snapshot`).

@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 from ...const import CONF_CHARGER_ENTRY_IDS, SITE_RECOMPUTE_INTERVAL_S
 from ..phase_peaks import SAMPLE_S as PHASE_PEAKS_SAMPLE_S
 from ..site_history import SAMPLE_INTERVAL_S as HISTORY_SAMPLE_INTERVAL_S
+from ..steady_reading import listen_heartbeats
 from ...runtime import controller_for
 from .const import RETIRE_TIMEOUT_S
 from .helpers import _shutdowns
@@ -62,6 +63,18 @@ class Life(_Host):
             self._report_listener_cancel = async_track_state_report_event(
                 self.hass, cadence_entity_ids, self._async_state_reported
             )
+        heartbeat_entity_ids = self.heartbeat_entity_ids()
+        if heartbeat_entity_ids:
+            # Noted for the frozen-reading rules only, never a recompute: a heartbeat moves on every poll.
+            # Only the heartbeats listened to here vouch for a steady reading (`steady_reading.listen_heartbeats`).
+            unsubscribe = async_track_state_change_event(self.hass, heartbeat_entity_ids, self._async_heartbeat_seen)
+            forget = listen_heartbeats(self.hass, self.entry_id, heartbeat_entity_ids)
+
+            def _cancel_heartbeats() -> None:
+                unsubscribe()
+                forget()
+
+            self._heartbeat_listener_cancel = _cancel_heartbeats
         self._register_controller_listeners()
         await self.demand.async_load()
         await self.demand_ceiling.async_load()
@@ -194,7 +207,7 @@ class Life(_Host):
             self._ride_through_timer_cancel = None
         self._clear_unread_issues()
         for name in ("_history_cancel", "_phase_peaks_cancel", "_timer_cancel", "_state_listener_cancel",
-                     "_report_listener_cancel"):
+                     "_report_listener_cancel", "_heartbeat_listener_cancel"):
             cancel = getattr(self, name)
             if cancel is not None:
                 cancel()
@@ -427,6 +440,14 @@ class Life(_Host):
         self._recompute_pending = False
         if not self._closed:
             self._recompute()
+
+    @callback
+    def _async_heartbeat_seen(self, event: Event[EventStateChangedData]) -> None:
+        """A heartbeat of a steady reading moved (`site/steady_reading.py`): its instant is noted, for the frozen-reading
+        rules."""
+        new_state = event.data.get("new_state")
+        if new_state is not None:
+            self._cadence.observe(event.data["entity_id"], getattr(new_state, "last_reported", None))
 
     @callback
     def _async_state_reported(self, event: Event[EventStateReportedData]) -> None:

@@ -45,7 +45,7 @@
   "recipe_rev": 3
  },
  "ecoflow": {
-  "fingerprint": "881f6c8126b09c73",
+  "fingerprint": "d1afeda4540b8a45",
   "parts": {
    "control_trace_brands/ecoflow/enter_and_stop": "80829da88fa84d71",
    "control_trace_brands/ecoflow/hardware_test": "d055ef689e8b79a4",
@@ -74,9 +74,9 @@
    "golden/ecoflow/start_grid_charge": "b3ac7ab8a0a5c0f4",
    "golden/ecoflow/start_hold": "2f37b65df91f9043",
    "golden/ecoflow/write_drops": "abc446be0d5f3275",
-   "recipe": "f12b03883a3ad03a"
+   "recipe": "f14b8a8047d57ddd"
   },
-  "recipe_rev": 2
+  "recipe_rev": 3
  },
  "emaldo_local": {
   "fingerprint": "fa803fe3d7f84be4",

@@ -31,7 +31,7 @@ from .const import (
 )
 from .fuse import _charge_margin_a, _fresh, _import_headroom_a, grid_charge_cap_kw, hold_headroom_ok
 from .helpers import _event, _writes_today
-from .management import management_problem
+from .management import management_problem, unread_own_labels
 from .state import ExecInputs, RoleRead
 from .values import _tolerance
 
@@ -43,6 +43,7 @@ class Rules:
     control: BrandControl
     _volts: float | None
     _inputs: int
+    silenced: bool
 
     @property
     def rearm_s(self) -> float:
@@ -147,8 +148,12 @@ class Rules:
             return f"not_obeyed:{ACTION_GRID_CHARGE}:over"
         # The battery's own instance runs the Remote EMS it turned on; the export instance only while the battery's
         # runs it (`sibling_active`): one taken by another controller (the app, a VPP) ends the curtail.
+        # SpotNav's own silence (the hardware test's `Expiry.silence`, not yet taken back): the plant still follows
+        # SpotNav's last command while the integration hands back (`unread_own`'s `own_release`).
+        own_release = self.silenced or self.state.retake
         management = management_problem(
-            facts, self.control, active=inputs.sibling_active if self._export else True, takeover=inputs.takeover
+            facts, self.control, active=inputs.sibling_active if self._export else True, takeover=inputs.takeover,
+            own_release=own_release,
         )
         if management == "unknown":
             since = self.state.management_unknown_since or inputs.now
@@ -161,6 +166,12 @@ class Rules:
             return f"management_changed:{management}"
         else:
             self.state = replace(self.state, management_unknown_since=None)
+            if unread_own_labels(facts.management, self.control, own_release=own_release):
+                # An `unknown` mode reading taken as SpotNav's own (`BrandControl.unread_own`): counted for the
+                # diagnostics, so a field report shows how often the integration's word carried a look.
+                self.state = replace(
+                    self.state, unread_own_looks=self.state.unread_own_looks + 1, unread_own_at=inputs.now
+                )
         if _writes_today(self.state, inputs) >= self._daily_cap:
             return "daily_write_cap"
         return self._charge_budget(inputs)
