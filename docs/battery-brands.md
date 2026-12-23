@@ -811,7 +811,8 @@ after: the inverter keeps obeying what it was last sent until its heartbeat runs
 
 **Operating mode 7.** While the inverter follows a setpoint (SpotNav's command, or a charge or raised reserve you
 force from the EcoFlow app) its operating mode is 7, "following a setpoint". The integration named it
-*battery_heating* up to 2.14.2 and shows it as *unknown* from 2.14.3. SpotNav counts it as its own state only while
+*battery_heating* up to 2.14.2. From 2.14.3 it shows any mode it has no name for as *unknown* (mode 7 under a
+setpoint). SpotNav counts it as its own state only while
 it runs the battery: *unknown* only while the integration's **Control Status** sensor says it is in control (its
 `in_control` attribute) and the status is not one where the inverter refuses or cannot follow the command (not
 accepted, inverter fault, off grid, battery disconnected, inconsistent readings), or, during the hardware test's

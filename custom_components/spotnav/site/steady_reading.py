@@ -21,6 +21,11 @@ battery's readings both take their report age from (`site/measurement_source.py`
   value moves on nearly every poll (`_HEARTBEAT_KEYS`), found by its unique id. Its newest report, if newer than the
   reading's own, is the reading's report age.
 
+A heartbeat counts only while the site controller listens to it (`listen_heartbeats`): the frozen-reading rules
+count its reports from that listener, so one resolved later (the integration re-added under a new config entry, a
+heartbeat enabled after SpotNav started) vouches for nothing until SpotNav is reloaded, and the reading ages as it
+would without one.
+
 Only the report age changes, never the value age: a site phase accepted this way is `confirmed_unchanged` with its
 headroom discount (`site_capacity.CONFIRMED_UNCHANGED_MARGIN_A`), never `fresh`. The frozen-meter and frozen-battery
 rules (`site/meter_freeze.py`, `battery/power_freeze.py`) count the heartbeat's reports as the reading's
@@ -32,6 +37,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from collections.abc import Callable, Iterable
 from typing import Any, Final
 
 from homeassistant.config_entries import ConfigEntryState
@@ -70,6 +76,29 @@ _HEARTBEAT_KEYS: Final[dict[str, tuple[tuple[frozenset[str] | None, tuple[str, .
         (None, ("voltage_l1", "voltage_l2", "voltage_l3")),
     ),
 }
+
+
+#: `hass.data` key: per owner (a site's config entry id), the heartbeat entities its listener is subscribed to.
+_LISTENED_KEY: Final = "spotnav_steady_heartbeats_listened"
+
+
+def listen_heartbeats(hass: HomeAssistant, owner: str, entity_ids: Iterable[str]) -> Callable[[], None]:
+    """Note that `owner`'s listener is subscribed to `entity_ids` (see the module); the returned callable forgets
+    them again, with the listener."""
+    listened: dict[str, frozenset[str]] = hass.data.setdefault(_LISTENED_KEY, {})
+    ids = frozenset(entity_ids)
+    listened[owner] = ids
+
+    def _forget() -> None:
+        if listened.get(owner) is ids:
+            del listened[owner]
+
+    return _forget
+
+
+def _listened(hass: HomeAssistant) -> frozenset[str]:
+    listened: dict[str, frozenset[str]] = hass.data.get(_LISTENED_KEY) or {}
+    return frozenset().union(*listened.values())
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,13 +157,15 @@ def heartbeat_entity_ids(hass: HomeAssistant, entity_id: str) -> tuple[str, ...]
 
 def steady_heartbeat(hass: HomeAssistant, state: Any, now: datetime | None = None) -> SteadyHeartbeat | None:
     """The heartbeat that keeps `state` current (see the module), `None` when none does: the newest-reported
-    available one, only when it reported after the reading itself last did."""
+    available one a listener is subscribed to (`listen_heartbeats`), only when it reported after the reading itself
+    last did."""
     if _unusable(state):
         return None
     now = now or dt_util.utcnow()
     if (now - state.last_updated).total_seconds() > STEADY_CAP_S and _capped(hass, state.entity_id):
         return None
-    heartbeats = heartbeat_entity_ids(hass, state.entity_id)
+    listened = _listened(hass)
+    heartbeats = [entity_id for entity_id in heartbeat_entity_ids(hass, state.entity_id) if entity_id in listened]
     if not heartbeats:
         return None
     entry = er.async_get(hass).async_get(state.entity_id)

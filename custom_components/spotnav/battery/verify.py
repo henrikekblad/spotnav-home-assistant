@@ -299,7 +299,8 @@ def own_leftover(control: BrandControl, reason: str, management: Management | No
     `BrandControl.own_states[label]`. With the battery's `management` read in the same look, also a refusal
     (`self_managed:` or `unknown:`) while the integration says it still holds the control, or is handing it back
     after this run's own hand-back (the only place this is asked: `own_release`), and every mode rule reads free or
-    SpotNav's own (`executor.own_state`: EcoFlow's mode 7 read `unknown`, `BrandControl.unread_own`)."""
+    SpotNav's own (`executor.own_state`: a mode EcoFlow's integration has no name for, read `unknown`, mode 7 under
+    a setpoint, `BrandControl.unread_own`)."""
     prefix = "self_managed:"
     if reason.startswith(prefix):
         own = {f"{label}:{state}" for label, states in control.own_states.items() for state in states}
