@@ -24,6 +24,8 @@ from custom_components.spotnav.site.site_capacity import (
 )
 from custom_components.spotnav.site.site_capacity_controller.readings import Readings
 from custom_components.spotnav.site.steady_reading import (
+    heartbeat_entity_ids,
+    listen_heartbeats,
     report_age_s,
     STEADY_CAP_S,
     steady_readings,
@@ -34,22 +36,39 @@ EF = "ef_powerocean_tcpmodbus"
 MAX_AGE_S = 120.0
 
 
-def _plant(hass: HomeAssistant, platform: str = EF, *, loaded: bool = True) -> dict[str, str]:
+_KEYS = (
+    "battery_power", "grid_current_l1", "grid_current_l2", "grid_current_l3",
+    "voltage_l1", "voltage_l2", "voltage_l3", "grid_voltage_l1", "grid_voltage_l2", "grid_voltage_l3",
+)
+_READINGS = ("battery_power", "grid_current_l1", "grid_current_l2", "grid_current_l3")
+
+
+def _listen(hass: HomeAssistant, ids: dict[str, str]) -> None:
+    """The site controller's listener, subscribed to the heartbeats of the plant's readings as resolved now."""
+    listen_heartbeats(
+        hass, "site", {beat for key in _READINGS for beat in heartbeat_entity_ids(hass, ids[key])}
+    )
+
+
+def _plant(
+    hass: HomeAssistant, platform: str = EF, *, loaded: bool = True, listen: bool = True, suffix: str = ""
+) -> dict[str, str]:
     """An inverter's config entry with its battery power, grid-side currents and both sets of AC voltages, registered
-    the way the integration registers them (unique id `<entry id>_<key>`); entity ids by key."""
+    the way the integration registers them (unique id `<entry id>_<key>`); entity ids by key. The site's heartbeat
+    listener subscribed to them unless `listen` is false; `suffix` names the voltages' entities."""
     entry = MockConfigEntry(
         domain=platform, state=ConfigEntryState.LOADED if loaded else ConfigEntryState.NOT_LOADED
     )
     entry.add_to_hass(hass)
     registry = er.async_get(hass)
     ids: dict[str, str] = {}
-    for key in (
-        "battery_power", "grid_current_l1", "grid_current_l2", "grid_current_l3",
-        "voltage_l1", "voltage_l2", "voltage_l3", "grid_voltage_l1", "grid_voltage_l2", "grid_voltage_l3",
-    ):
+    for key in _KEYS:
+        object_id = f"{platform}_{key}" + ("" if key in _READINGS else suffix)
         ids[key] = registry.async_get_or_create(
-            "sensor", platform, f"{entry.entry_id}_{key}", config_entry=entry, suggested_object_id=f"{platform}_{key}"
+            "sensor", platform, f"{entry.entry_id}_{key}", config_entry=entry, suggested_object_id=object_id
         ).entity_id
+    if listen:
+        _listen(hass, ids)
     return ids
 
 
@@ -114,6 +133,31 @@ async def test_a_heartbeat_that_stopped_leaves_the_reading_stale(hass: HomeAssis
     assert age is not None and age > MAX_AGE_S
     # The heartbeat's own last move, 150 s ago, is the best it can say: still past the limit.
     assert age == 150.0
+
+
+async def test_a_heartbeat_no_listener_counts_keeps_nothing_current(hass: HomeAssistant, freezer) -> None:
+    """The integration re-added under a new config entry while SpotNav runs on: the reading's entity keeps its id,
+    its heartbeats get new ones, which the site's listener (subscribed at SpotNav's start) never counts. They vouch for
+    nothing, so the reading ages as it would without them, until SpotNav listens to them (its reload)."""
+    old = _plant(hass)
+    registry = er.async_get(hass)
+    for key in _KEYS:
+        registry.async_remove(old[key])
+        hass.states.async_remove(old[key])
+    ids = _plant(hass, listen=False, suffix="_2")
+    assert ids["battery_power"] == old["battery_power"]
+    assert ids["voltage_l1"] != old["voltage_l1"]
+    _set(hass, ids["battery_power"], "0", "W")
+    _set(hass, ids["grid_current_l1"], "1.58", "A")
+    _poll(hass, freezer, ids, 180.0)
+    for key in ("battery_power", "grid_current_l1"):
+        age = report_age_s(hass, hass.states.get(ids[key]))
+        assert age is not None and age >= 175.0
+    assert steady_readings(hass, [ids["battery_power"], ids["grid_current_l1"]]) == {}
+    # SpotNav reloaded: its listener subscribed to the new heartbeats, which vouch again.
+    _listen(hass, ids)
+    assert report_age_s(hass, hass.states.get(ids["battery_power"])) == 0.0
+    assert report_age_s(hass, hass.states.get(ids["grid_current_l1"])) == 0.0
 
 
 async def test_an_unavailable_reading_is_never_kept_current(hass: HomeAssistant, freezer) -> None:
