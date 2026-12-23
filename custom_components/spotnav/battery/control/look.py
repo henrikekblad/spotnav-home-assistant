@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 
 from .. import gate
 from ..commands import ACTION_CURTAIL_EXPORT, BrandControl, control_for, fixed_rate_kw
-from ..executor import Executor, StepResult, preview, taken_over
+from ..executor import Executor, StepResult, own_state, preview, taken_over
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_SELF_CONSUME
 from ..plan_shadow import PlannedSlot, slot_or_tail
 from ..runtime import read_role_reads
@@ -245,7 +245,7 @@ class Look:
             if rule.label not in settings:
                 continue
             state = settings[rule.label]
-            if state is None or not (state in rule.free or state in control.own_states.get(rule.label, frozenset())):
+            if state is None or not (state in rule.free or own_state(self.facts.management, control, rule.label, state)):
                 return False
             seen = True
         return seen
