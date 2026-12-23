@@ -63,6 +63,9 @@ class Management:
     #: in the battery's own entry): only ever widens what counts as SpotNav's own state while SpotNav acts
     #: (`commands.BrandControl.unread_own`). `False` where the adapter has no such entity or it does not say so.
     control_held: bool = False
+    #: It says it let go of the control and the plant still follows the last command (`adapters.ControlHeld.releasing`:
+    #: EcoFlow's `handing_back`). Counted only where SpotNav itself let go (`executor.unread_own`'s `own_release`).
+    control_releasing: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -290,6 +293,7 @@ class BatteryFacts:
                 "reason": self.management.reason,
                 "settings": dict(self.management.settings),
                 "control_held": self.management.control_held,
+                "control_releasing": self.management.control_releasing,
             },
             "controls": {
                 "hold": None if self.hold is None else self.hold.as_dict(),
@@ -599,24 +603,26 @@ def _management(
             unknown.append(f"{rule.label}:unavailable")
         elif state not in rule.free:
             managed.append(f"{rule.label}:{state}")
-    held = _control_held(adapter, entities, battery)
+    held, releasing = _control_held(adapter, entities, battery)
     if managed:
-        return Management("self_managed", ", ".join(managed), settings, held)
+        return Management("self_managed", ", ".join(managed), settings, held, releasing)
     if unknown:
-        return Management("unknown", ", ".join(unknown), settings, held)
-    return Management("free", "self_consumption", settings, held)
+        return Management("unknown", ", ".join(unknown), settings, held, releasing)
+    return Management("free", "self_consumption", settings, held, releasing)
 
 
-def _control_held(adapter: Adapter, entities: Sequence[EntityFact], battery: EntityFact) -> bool:
-    """Whether the battery's integration says it holds the plant's control now (`adapters.ControlHeld`): its entity
-    in the battery's own entry found and enabled, a reading not refused, and the attribute exactly `True`."""
+def _control_held(adapter: Adapter, entities: Sequence[EntityFact], battery: EntityFact) -> tuple[bool, bool]:
+    """Whether the battery's integration says it holds the plant's control now, and whether it says it let go while
+    the plant still follows the last command (`adapters.ControlHeld`): its entity in the battery's own entry found and
+    enabled; held with a reading not refused and the attribute exactly `True`, releasing with a `releasing` reading."""
     spec = adapter.control_held
     if spec is None:
-        return False
+        return False, False
     entity = find_entity(spec.match, entities, battery)
     if entity is None or not entity.available or entity.state in spec.refused:
-        return False
-    return entity.attributes.get(spec.attribute) is True
+        return False, False
+    releasing = entity.state in spec.releasing
+    return not releasing and entity.attributes.get(spec.attribute) is True, releasing
 
 
 def _control(

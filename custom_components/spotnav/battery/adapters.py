@@ -169,7 +169,8 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   command (hardware test 2026-12-22, three holds in a row, back to `self_consumption` after the hand-back), and it
   also shows a charge or a raised reserve forced from the app. It is SpotNav's own state while SpotNav holds the
   control (`ECOFLOW_CONTROL.own_states`; `unknown` only while the Control Status sensor `control_status`, always
-  available, has `in_control` true in a state the inverter follows: `control_held`, `ECOFLOW_CONTROL.unread_own`),
+  available, has `in_control` true in a state the inverter follows: `control_held`, `ECOFLOW_CONTROL.unread_own`;
+  or reads `handing_back`, Modbus control off with the last heartbeat within its window, in SpotNav's own silence),
   and stops a start as before while it does not.
 
 * Kostal Plenticore (plus, G1 to G3, with a BYD battery), read 2026-11-23 (`plans/research_integrations/kostal_control_2026-11-23.md`),
@@ -797,11 +798,14 @@ class ReserveSource:
 class ControlHeld:
     """An entity of the battery's integration that says whether the integration holds the plant's control for the
     commands written through it now (`facts.Management.control_held`): its `attribute` reads `True` and its state is
-    a reading not in `refused` (the plant does not follow the command, or cannot be trusted to: a fault, off grid)."""
+    a reading not in `refused` (the plant does not follow the command, or cannot be trusted to: a fault, off grid).
+    A state in `releasing` says the integration let go and the plant still follows the last command for a while
+    (`facts.Management.control_releasing`): only ever counted where SpotNav itself let go (its own silence)."""
 
     match: Match
     attribute: str
     refused: frozenset[str] = frozenset()
+    releasing: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1470,10 +1474,12 @@ ECOFLOW: Final = Adapter(
         ),
     ),
     # `ef_powerocean_tcpmodbus`'s Control Status sensor (always available): `in_control` is "Modbus control enabled
-    # and the heartbeat written within its window"; the states below say the inverter does not follow the command.
+    # and the heartbeat written within its window"; the first states say the inverter does not follow the command.
+    # `handing_back`: Modbus control off, the last heartbeat still within its window (the inverter still follows).
     control_held=ControlHeld(
         _key("control_status"), "in_control",
         frozenset({"not_accepted", "inverter_fault", "off_grid", "battery_disconnected", "inconsistent_readings"}),
+        frozenset({"handing_back"}),
     ),
     reserves=(ReserveSource(_key("battery_reserve_effective")),),
 )
