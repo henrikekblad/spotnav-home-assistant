@@ -177,7 +177,8 @@ from datetime import datetime
 from typing import Any, Final, Literal
 
 from .commands import ACTION_CURTAIL_EXPORT, WATCHDOG_RENEW_S, BrandControl, Expiry, Phases
-from .executor import CHARGE_OVER_KW, HEADROOM_MARGIN_A, RATE_UP_DWELL_S, REARM_S, Executor, StepResult
+from .executor import CHARGE_OVER_KW, HEADROOM_MARGIN_A, RATE_UP_DWELL_S, REARM_S, Executor, StepResult, own_state
+from .facts import Management
 from .ledger import READBACK_DEADLINE_S, same
 from ..core.clock import fixed_offset
 from ..core.electric import TN_VOLTS_BETWEEN_PHASES, phase_volts
@@ -292,16 +293,28 @@ def own_leftover_wait_s(control: BrandControl) -> float:
     return min(max(window + OWN_LEFTOVER_MARGIN_S, OWN_LEFTOVER_MIN_S), OWN_LEFTOVER_MAX_S)
 
 
-def own_leftover(control: BrandControl, reason: str) -> bool:
+def own_leftover(control: BrandControl, reason: str, management: Management | None = None) -> bool:
     """Whether a start refusal is only mode rules reading SpotNav's own states: `self_managed:<label>:<state>`, one
     rule's (`executor.management_problem`) or the plant's whole list (`<label>:<state>, ...`), every state in
-    `BrandControl.own_states[label]`."""
+    `BrandControl.own_states[label]`. With the battery's `management` read in the same look, also a refusal
+    (`self_managed:` or `unknown:`) while the integration says it still holds the control and every mode rule reads
+    free or SpotNav's own (`executor.own_state`: EcoFlow's mode 7 read `unknown`, `BrandControl.unread_own`)."""
     prefix = "self_managed:"
-    if not reason.startswith(prefix):
+    if reason.startswith(prefix):
+        own = {f"{label}:{state}" for label, states in control.own_states.items() for state in states}
+        items = reason[len(prefix):].split(", ")
+        if own and all(item in own for item in items):
+            return True
+    if management is None or not control.unread_own or not management.control_held:
         return False
-    own = {f"{label}:{state}" for label, states in control.own_states.items() for state in states}
-    items = reason[len(prefix):].split(", ")
-    return bool(own) and all(item in own for item in items)
+    if not reason.startswith((prefix, "unknown:")):
+        return False
+    settings = management.settings
+    rules = [rule for rule in control.adapter.modes if rule.label in settings]
+    return any(own_state(management, control, rule.label, settings[rule.label]) for rule in rules) and all(
+        settings[rule.label] in rule.free or own_state(management, control, rule.label, settings[rule.label])
+        for rule in rules
+    )
 
 #: The per-phase probe: the discharge commanded on one phase (kW), how long it settles (s), how far apart its
 #: readings are (s), how far the plant's power on the probed phase may be from the target and on the others from 0
@@ -469,6 +482,9 @@ class Sample:
     #: The recipe's roles as read now (`RoleRead.state`), for an expiry that confirms its fallback by them
     #: (`Expiry.fallback_confirm`); `None` when not given.
     reads: Mapping[str, str | None] | None = None
+    #: The battery's management as read in this look (`facts.Management`), for the leftover wait's
+    #: `own_leftover`; `None` when not given.
+    management: Management | None = None
 
 
 @dataclass(slots=True)
@@ -916,7 +932,7 @@ class Verification:
                 self._enter(now, "hand_back")
                 return
             if hand_back is None and not_started is not None and state.phase != "active" and self._own_leftover_wait(
-                now, result, str(not_started.get("reason"))
+                now, result, str(not_started.get("reason")), sample
             ):
                 return
             if hand_back is not None or (not_started is not None and state.phase != "active"):
@@ -991,12 +1007,12 @@ class Verification:
                 return
             self._next(now)
 
-    def _own_leftover_wait(self, now: datetime, result: ModeResult, reason: str) -> bool:
+    def _own_leftover_wait(self, now: datetime, result: ModeResult, reason: str, sample: Sample) -> bool:
         """Whether the step waits for a refusal of its start to clear (see `OWN_LEFTOVER_MARGIN_S`): only after this
         run wrote and handed back, only for a mode rule reading SpotNav's own state, and only within
         `own_leftover_wait_s`. The step is commanded afresh once it clears (its command's wait counts from then)."""
         control = self.executor.control
-        if not self.wrote or result.taken_at is not None or not own_leftover(control, reason):
+        if not self.wrote or result.taken_at is not None or not own_leftover(control, reason, sample.management):
             return False
         if self.own_wait_since is None:
             self.own_wait_since = now
