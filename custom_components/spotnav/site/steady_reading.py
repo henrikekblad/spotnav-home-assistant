@@ -45,7 +45,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.loader import async_get_loaded_integration
+from homeassistant.loader import IntegrationNotLoaded, async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 
 from ..battery.integration_versions import ecoflow_fixed
@@ -68,7 +68,7 @@ def _integration_version(hass: HomeAssistant, domain: str) -> str | None:
     """The loaded integration's version; `None` when it is not loaded (yet) or has none."""
     try:
         version = async_get_loaded_integration(hass, domain).version
-    except Exception:  # noqa: BLE001 - not loaded (yet): the version is unknown
+    except (IntegrationNotLoaded, KeyError):  # not loaded (yet): the version is unknown
         return None
     return None if version is None else str(version)
 
