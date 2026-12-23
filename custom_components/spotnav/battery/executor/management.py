@@ -62,8 +62,8 @@ def management_problem(
 def unread_own(
     management: Management, control: BrandControl, label: str, state: str | None, *, own_release: bool = False
 ) -> bool:
-    """Whether a mode rule's reading that is otherwise no reading is SpotNav's own state (`BrandControl.unread_own`:
-    EcoFlow's mode 7 read `unknown`): only while the battery's integration says it holds the plant's control
+    """Whether a mode rule's reading that is otherwise no reading or someone else's is SpotNav's own state
+    (`BrandControl.unread_own`: EcoFlow's mode 7 read `unknown` or `following_setpoint`): only while the battery's integration says it holds the plant's control
     (`facts.Management.control_held`), or says it let go while the plant still follows the last command
     (`control_releasing`, EcoFlow's `handing_back`) and SpotNav itself let go (`own_release`: its own silence, never
     a switch someone else turned off). Only for a caller that already knows SpotNav acts on the plant."""
@@ -89,7 +89,8 @@ def own_state(
 def unread_own_labels(
     management: Management, control: BrandControl, *, own_release: bool = False
 ) -> tuple[str, ...]:
-    """The mode rules whose `unknown` reading counts as SpotNav's own now (`unread_own`), for the diagnostics."""
+    """The mode rules whose reading counts as SpotNav's own now by the integration's word (`unread_own`), for the
+    diagnostics."""
     settings = management.settings
     return tuple(
         rule.label for rule in control.adapter.modes
