@@ -394,12 +394,14 @@ The entity keys, options and services below were checked against each integratio
   PowerOcean). How a three-phase unit spreads a grid charge over its phases is not stated: `grid_charge_phases` 1.
   **Two of the integration's own settings** (its options, Configure; `integration_versions.SETTING_CHECKS`) hold
   control, the hardware test and a test action back until they are changed: Battery Hold must be Emulated (the +1 W
-  setpoint above, ended by the heartbeat's window). Native (2.14.2's default where none is stored) blocks the battery
-  with the inverter's battery power switch (40534 bits 8-9): a plain PowerOcean (firmware 5.2.38.81) ignored it and
-  kept discharging about 1.4 kW (hardware test 2026-12-21), and the inverter keeps a native hold when Home Assistant
-  stops, so there is no dead-man. Poll Interval (`scan_interval`) must be 10 s or less: at 30 s the inverter closed the
-  Modbus TCP link between polls, the entities went unavailable and Home Assistant dropped every write to them with no
-  more than a warning (2026-12-22; 5 s, its default, kept the link up).
+  setpoint above, ended by the heartbeat's window). Native (2.14.2's default where none is stored; from 2.14.3, entry
+  minor version 3, the PowerOcean Plus's model default, Emulated for every other model) blocks the battery with the
+  inverter's battery power switch (40534 bits 8-9): a plain PowerOcean (firmware 5.2.38.81) ignored it and kept
+  discharging about 1.4 kW (hardware test 2026-12-21), and the inverter keeps a native hold when Home Assistant stops,
+  so there is no dead-man. Up to 2.14.2 Poll Interval (`scan_interval`) must be 10 s or less: at 30 s the inverter
+  closed the Modbus TCP link between polls, the entities went unavailable and Home Assistant dropped every write to
+  them with no more than a warning (2026-12-22; 5 s, its default, kept the link up); 2.14.3 keeps control available
+  on an idle link. A version or an entry that cannot be read is checked as 2.14.2.
 * **Marstek** (Venus E v1/v2/v3, C, D, A), `marstek_modbus`, ViperRNMC/marstek_venus_modbus 2026.10.1 (`cb5a241`,
   `registers/e_v12.yaml`, `e_v3.yaml`, `a.yaml`, `d.yaml`, same keys in each) and 2026.11.1 (`f1db53b`, the rewrite:
   same keys, same `<config entry id>_<key>` unique ids, `entity.py` line 77, `venus/components.py` `Control`); read
