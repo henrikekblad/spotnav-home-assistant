@@ -31,7 +31,7 @@ from .const import (
 )
 from .fuse import _charge_margin_a, _fresh, _import_headroom_a, grid_charge_cap_kw, hold_headroom_ok
 from .helpers import _event, _writes_today
-from .management import management_problem
+from .management import management_problem, unread_own_labels
 from .state import ExecInputs, RoleRead
 from .values import _tolerance
 
@@ -161,6 +161,12 @@ class Rules:
             return f"management_changed:{management}"
         else:
             self.state = replace(self.state, management_unknown_since=None)
+            if unread_own_labels(facts.management, self.control):
+                # An `unknown` mode reading taken as SpotNav's own (`BrandControl.unread_own`): counted for the
+                # diagnostics, so a field report shows how often the integration's word carried a look.
+                self.state = replace(
+                    self.state, unread_own_looks=self.state.unread_own_looks + 1, unread_own_at=inputs.now
+                )
         if _writes_today(self.state, inputs) >= self._daily_cap:
             return "daily_write_cap"
         return self._charge_budget(inputs)

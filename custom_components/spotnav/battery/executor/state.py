@@ -219,6 +219,10 @@ class ExecState:
     watchdog_at: datetime | None = None
     released_at: datetime | None = None
     management_unknown_since: datetime | None = None
+    #: The looks a running action went on with a mode reading `unknown` taken as SpotNav's own because the battery's
+    #: integration said it held the control (`BrandControl.unread_own`), and the last; stored only once there is one.
+    unread_own_looks: int = 0
+    unread_own_at: datetime | None = None
     #: Since when a running action's battery reading has been missing or stale (`SILENCE_GRACE_S`); not stored.
     silent_since: datetime | None = None
     #: Restore writes not read back: per role, the attempts made and when to try again.
@@ -371,7 +375,15 @@ class ExecState:
             "phased": self.phased,
             "phase_kw": None if self.phase_kw is None else list(self.phase_kw),
             "setpoint_writes_today": self.setpoint_writes_today,
-        } | self._settle_dict() | self._renewal_dict() | self._late_dict() | self._misses_dict()
+        } | self._settle_dict() | self._renewal_dict() | self._late_dict() | self._misses_dict() | self._unread_own_dict()
+
+    def _unread_own_dict(self) -> dict[str, Any]:
+        """The looks carried by the integration's word (`unread_own_looks`), stored only when there are any: every
+        other recipe stores what it always did."""
+        if not self.unread_own_looks:
+            return {}
+        at = None if self.unread_own_at is None else self.unread_own_at.isoformat()
+        return {"unread_own_looks": self.unread_own_looks, "unread_own_at": at}
 
     def _misses_dict(self) -> dict[str, Any]:
         """The restore writes not taken today, stored only when there are any."""
@@ -533,6 +545,8 @@ class ExecState:
             settle_misses=misses if isinstance(misses, int) and not isinstance(misses, bool) and misses >= 0 else 0,
             renewals_today=count("renewals_today"),
             lapses_today=count("lapses_today"),
+            unread_own_looks=count("unread_own_looks"),
+            unread_own_at=parse_aware_datetime(data.get("unread_own_at")),
         )
 
 
