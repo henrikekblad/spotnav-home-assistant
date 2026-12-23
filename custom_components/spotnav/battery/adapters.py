@@ -171,8 +171,8 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   or a raised reserve forced from the app (the inverter charging to the app's reserve itself). It is SpotNav's own
   state while SpotNav holds the control (`ECOFLOW_CONTROL.own_states`; `unknown` and `following_setpoint` only while
   the Control Status sensor `control_status`, always available, has `in_control` true in a state the inverter
-  follows: `control_held`, `ECOFLOW_CONTROL.unread_own`; or reads `handing_back`, Modbus control off with the last
-  heartbeat within its window, in SpotNav's own silence), and stops a start as before while it does not: without
+  follows: `control_held`, `ECOFLOW_CONTROL.unread_own`; or for the whole of SpotNav's own silence, past the
+  sensor's `handing_back` too), and stops a start as before while it does not: without
   that word `unknown` is no reading and `following_setpoint` another party driving the battery.
 
 * Kostal Plenticore (plus, G1 to G3, with a BYD battery), read 2026-11-23 (`plans/research_integrations/kostal_control_2026-11-23.md`),
@@ -802,7 +802,8 @@ class ControlHeld:
     commands written through it now (`facts.Management.control_held`): its `attribute` reads `True` and its state is
     a reading not in `refused` (the plant does not follow the command, or cannot be trusted to: a fault, off grid).
     A state in `releasing` says the integration let go and the plant still follows the last command for a while
-    (`facts.Management.control_releasing`): only ever counted where SpotNav itself let go (its own silence)."""
+    (`facts.Management.control_releasing`): only ever counted after SpotNav itself let go (the hardware test's
+    leftover wait, `verify.own_leftover`)."""
 
     match: Match
     attribute: str
