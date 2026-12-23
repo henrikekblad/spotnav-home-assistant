@@ -164,8 +164,8 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   "positive = charging", `stream_proto.py` line 28; `site_detection.BATTERY_ROWS`). The firmware is the device's
   `sw_version`. The inverter has a heartbeat dead-man of its own (60 s) and the EcoFlow app locks while Modbus control
   is on (`commands.ECOFLOW_CONTROL`). `ef_powerocean_tcpmodbus` derives `operating_mode` from bits 4-6 of 40530;
-  value 7 is "following a setpoint", named `battery_heating` by guess up to 2.14.2 and read `unknown` from 2.14.3 (the
-  name removed): on PowerOcean firmware 5.2.38.81 the sensor read it while the inverter followed SpotNav's own Modbus
+  value 7 is "following a setpoint", named `battery_heating` by guess up to 2.14.2; from 2.14.3 (the name removed) the
+  integration reads any mode it has no name for as `unknown` (mode 7 under a setpoint): on PowerOcean firmware 5.2.38.81 the sensor read it while the inverter followed SpotNav's own Modbus
   command (hardware test 2026-12-22, three holds in a row, back to `self_consumption` after the hand-back), and it
   also shows a charge or a raised reserve forced from the app. It is SpotNav's own state while SpotNav holds the
   control (`ECOFLOW_CONTROL.own_states`; `unknown` only while the Control Status sensor `control_status`, always
