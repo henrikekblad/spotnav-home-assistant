@@ -297,22 +297,28 @@ def own_leftover(control: BrandControl, reason: str, management: Management | No
     """Whether a start refusal is only mode rules reading SpotNav's own states: `self_managed:<label>:<state>`, one
     rule's (`executor.management_problem`) or the plant's whole list (`<label>:<state>, ...`), every state in
     `BrandControl.own_states[label]`. With the battery's `management` read in the same look, also a refusal
-    (`self_managed:` or `unknown:`) while the integration says it still holds the control and every mode rule reads
-    free or SpotNav's own (`executor.own_state`: EcoFlow's mode 7 read `unknown`, `BrandControl.unread_own`)."""
+    (`self_managed:` or `unknown:`) while the integration says it still holds the control, or is handing it back
+    after this run's own hand-back (the only place this is asked: `own_release`), and every mode rule reads free or
+    SpotNav's own (`executor.own_state`: EcoFlow's mode 7 read `unknown`, `BrandControl.unread_own`)."""
     prefix = "self_managed:"
     if reason.startswith(prefix):
         own = {f"{label}:{state}" for label, states in control.own_states.items() for state in states}
         items = reason[len(prefix):].split(", ")
         if own and all(item in own for item in items):
             return True
-    if management is None or not control.unread_own or not management.control_held:
+    if management is None or not control.unread_own:
+        return False
+    if not (management.control_held or management.control_releasing):
         return False
     if not reason.startswith((prefix, "unknown:")):
         return False
     settings = management.settings
     rules = [rule for rule in control.adapter.modes if rule.label in settings]
-    return any(own_state(management, control, rule.label, settings[rule.label]) for rule in rules) and all(
-        settings[rule.label] in rule.free or own_state(management, control, rule.label, settings[rule.label])
+    return any(
+        own_state(management, control, rule.label, settings[rule.label], own_release=True) for rule in rules
+    ) and all(
+        settings[rule.label] in rule.free
+        or own_state(management, control, rule.label, settings[rule.label], own_release=True)
         for rule in rules
     )
 

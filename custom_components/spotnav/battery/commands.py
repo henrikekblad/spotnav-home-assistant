@@ -383,7 +383,8 @@ The entity keys, options and services below were checked against each integratio
   5.2.38.81, hardware test 2026-12-22), which the integration named `battery_heating` up to 2.14.2 and reads as
   `unknown` from 2.14.3: SpotNav's own state while it acts (`own_states` for `battery_heating`; `unknown` only while
   the integration's Control Status sensor says `in_control` in a state the inverter follows, `unread_own` with
-  `adapters.ECOFLOW.control_held`), never a takeover then; before SpotNav takes the plant it blocks as any mode but
+  `adapters.ECOFLOW.control_held`; in SpotNav's own silence also while it reads `handing_back`, the last heartbeat
+  still within its window), never a takeover then; before SpotNav takes the plant it blocks as any mode but
   self-consumption does, and `unknown` without the Control Status' word stays no reading (handed back after the
   grace). The inverter serves one Modbus client: `ecoflow_energy`'s local mode, evcc or an
   installer tool on the same inverter lock the integration out. Not mapped: `ecoflow_energy` (its local controls
@@ -2932,7 +2933,8 @@ ECOFLOW_CONTROL: Final = BrandControl(
     # 5.2.38.81), which the integration named `battery_heating` up to 2.14.2: both SpotNav's own while it acts, never
     # before it takes (a start needs the modes free, `executor.management_problem` with `active` off). From 2.14.3 mode
     # 7 reads `unknown`: SpotNav's own only while the integration's Control Status says `in_control` in a state the
-    # inverter follows (`ECOFLOW.control_held`, `unread_own`); otherwise no reading, as before.
+    # inverter follows (`ECOFLOW.control_held`, `unread_own`), or reads `handing_back` in SpotNav's own silence (the
+    # hardware test's switch off); otherwise no reading, as before.
     own_states={"Modbus control": frozenset({"on"}), "operating mode": frozenset({"battery_heating"})},
     unread_own={"operating mode": UNREAD_OWN_STATES},
     requires=(("modbus_control", frozenset({"off"}), "modbus_control_already_on"),),
