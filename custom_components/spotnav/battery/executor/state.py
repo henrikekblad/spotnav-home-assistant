@@ -219,10 +219,10 @@ class ExecState:
     watchdog_at: datetime | None = None
     released_at: datetime | None = None
     management_unknown_since: datetime | None = None
-    #: The looks a running action went on with a mode reading `unknown` taken as SpotNav's own because the battery's
-    #: integration said it held the control (`BrandControl.unread_own`), and the last. Kept in memory and shown in the
-    #: diagnostics (`Executor.as_dict`), never stored: they move on every look, and a look that changes nothing else
-    #: must write nothing (`BatteryControl._async_save`).
+    #: The looks a running action went on with a mode reading (`unknown`, `following_setpoint`) taken as SpotNav's own
+    #: because the battery's integration said it held the control (`BrandControl.unread_own`), and the last. Kept in
+    #: memory and shown in the diagnostics (`Executor.as_dict`), never stored: they move on every look, and a look
+    #: that changes nothing else must write nothing (`BatteryControl._async_save`).
     unread_own_looks: int = 0
     unread_own_at: datetime | None = None
     #: Since when a running action's battery reading has been missing or stale (`SILENCE_GRACE_S`); not stored.

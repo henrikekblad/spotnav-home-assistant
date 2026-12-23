@@ -381,12 +381,14 @@ The entity keys, options and services below were checked against each integratio
   on and for about a minute after. While the inverter follows a setpoint (SpotNav's Modbus command, or a charge or
   raised reserve forced from the app), `operating_mode` reads mode 7, "following a setpoint" (PowerOcean firmware
   5.2.38.81, hardware test 2026-12-22), which the integration named `battery_heating` up to 2.14.2; from 2.14.3 it
-  reads any mode it has no name for as `unknown` (mode 7 under a setpoint): SpotNav's own state while it acts (`own_states` for `battery_heating`; `unknown` only while
-  the integration's Control Status sensor says `in_control` in a state the inverter follows, `unread_own` with
-  `adapters.ECOFLOW.control_held`; in SpotNav's own silence also while it reads `handing_back`, the last heartbeat
-  still within its window), never a takeover then; before SpotNav takes the plant it blocks as any mode but
-  self-consumption does, and `unknown` without the Control Status' word stays no reading (handed back after the
-  grace). The inverter serves one Modbus client: `ecoflow_energy`'s local mode, evcc or an
+  reads any mode it has no name for as `unknown` (betas 1-2) and names mode 7 `following_setpoint` from
+  2.14.3-beta.3 (it also shows while the inverter itself charges to the app's reserve): SpotNav's own state while it
+  acts (`own_states` for `battery_heating`; `unknown` and `following_setpoint` only while the integration's Control
+  Status sensor says `in_control` in a state the inverter follows, `unread_own` with `adapters.ECOFLOW.control_held`;
+  for the whole of SpotNav's own silence too, whatever the sensor reads then, never a switch someone else turned
+  off), never a takeover then; before SpotNav takes the plant it blocks as any mode but self-consumption does; without the Control
+  Status' word `unknown` stays no reading (handed back after the grace) and `following_setpoint` is another party
+  driving the battery (`self_managed`). The inverter serves one Modbus client: `ecoflow_energy`'s local mode, evcc or an
   installer tool on the same inverter lock the integration out. Not mapped: `ecoflow_energy` (its local controls
   write the same registers with a client cap of 600 W by default) and every cloud route (no power setpoint on a
   PowerOcean). How a three-phase unit spreads a grid charge over its phases is not stated: `grid_charge_phases` 1.
@@ -1220,9 +1222,8 @@ class ImportLimitTrust:
     untrusted: str = ""
 
 
-#: The readings `BrandControl.unread_own` may name: `unknown` only, never `unavailable` (an entity that reads
-#: nothing at all) or an empty state.
-UNREAD_OWN_STATES: Final = frozenset({"unknown"})
+#: The readings `BrandControl.unread_own` may never name: an entity that reads nothing at all is never SpotNav's own.
+NEVER_UNREAD_OWN: Final = frozenset({"unavailable", ""})
 
 
 @dataclass(frozen=True, slots=True)
@@ -1238,11 +1239,12 @@ class BrandControl:
     #: Mode-rule labels and the states SpotNav's own commands leave them in (a plant in Remote EMS that SpotNav
     #: turned on is not "managed by its own system").
     own_states: Mapping[str, frozenset[str]] = field(default_factory=dict)
-    #: Mode-rule labels whose reading `unknown` (otherwise no reading) is SpotNav's own state as `own_states` are, in
-    #: the same places, only while the battery's integration says it holds the plant's control
-    #: (`facts.Management.control_held`, `adapters.Adapter.control_held`): from 2.14.3 `ef_powerocean_tcpmodbus` reads
-    #: any mode it has no name for as `unknown` (EcoFlow's mode 7, "follows a setpoint", under a setpoint). Only
-    #: `UNREAD_OWN_STATES`; `unavailable` never.
+    #: Mode-rule labels and the states that are SpotNav's own as `own_states` are, in the same places, only while the
+    #: battery's integration says it holds the plant's control (`facts.Management.control_held`,
+    #: `adapters.Adapter.control_held`); otherwise `unknown` stays no reading and a named state someone else's.
+    #: EcoFlow's mode 7, "follows a setpoint", which `ef_powerocean_tcpmodbus` reads `unknown` in 2.14.3 betas 1-2 and
+    #: `following_setpoint` from 2.14.3-beta.3: it also shows while the inverter itself charges to the app's reserve.
+    #: Never `NEVER_UNREAD_OWN`, a free state of the rule or one of its `own_states`.
     unread_own: Mapping[str, frozenset[str]] = field(default_factory=dict)
     #: Mode-rule labels and the states of the plant's own optimiser that SpotNav may take the plant over from, only
     #: once the person acknowledged it (`ExecInputs.takeover`, the site's `battery_control_ai_takeover_ack`):
@@ -1490,10 +1492,16 @@ class BrandControl:
             if self.adapter.control_held is None:
                 raise ValueError(f"{self.brand}: an unread state is SpotNav's own only where the integration says so")
             labels = {rule.label for rule in self.adapter.modes}
-            if any(label not in labels for label in self.unread_own) or any(
-                states - UNREAD_OWN_STATES for states in self.unread_own.values()
-            ):
-                raise ValueError(f"{self.brand}: unread_own names a mode rule's `unknown` reading only")
+            if any(label not in labels for label in self.unread_own):
+                raise ValueError(f"{self.brand}: unread_own names the adapter's mode rules only")
+            free = {rule.label: rule.free for rule in self.adapter.modes}
+            for label, states in self.unread_own.items():
+                if not states or any(
+                    state != state.strip() or state.lower() in NEVER_UNREAD_OWN or state in free[label]
+                    or state in self.own_states.get(label, frozenset())
+                    for state in states
+                ):
+                    raise ValueError(f"{self.brand}: unread_own names a read state that is no one's without it")
 
     @property
     def watchdog_roles(self) -> tuple[str, ...]:
@@ -2932,12 +2940,14 @@ ECOFLOW_CONTROL: Final = BrandControl(
     restore_order=("battery_mode", "modbus_control"),
     # Under SpotNav's own command the switch reads on and the inverter reports mode 7, "follows a setpoint" (firmware
     # 5.2.38.81), which the integration named `battery_heating` up to 2.14.2: both SpotNav's own while it acts, never
-    # before it takes (a start needs the modes free, `executor.management_problem` with `active` off). From 2.14.3 any
-    # mode the integration has no name for reads `unknown` (mode 7 under a setpoint): SpotNav's own only while the integration's Control Status says `in_control` in a state the
-    # inverter follows (`ECOFLOW.control_held`, `unread_own`), or reads `handing_back` in SpotNav's own silence (the
-    # hardware test's switch off); otherwise no reading, as before.
+    # before it takes (a start needs the modes free, `executor.management_problem` with `active` off). 2.14.3 betas
+    # 1-2 read mode 7 `unknown` (no name), 2.14.3-beta.3 on `following_setpoint`, which also shows while the inverter
+    # itself charges to the app's reserve: either is SpotNav's own only while the integration's Control Status says
+    # `in_control` in a state the inverter follows (`ECOFLOW.control_held`, `unread_own`), or for the whole of
+    # SpotNav's own silence (the hardware test's switch off: the inverter may follow past the integration's
+    # `handing_back`); otherwise `unknown` is no reading, as before, and `following_setpoint` another party's setpoint.
     own_states={"Modbus control": frozenset({"on"}), "operating mode": frozenset({"battery_heating"})},
-    unread_own={"operating mode": UNREAD_OWN_STATES},
+    unread_own={"operating mode": frozenset({"unknown", "following_setpoint"})},
     requires=(("modbus_control", frozenset({"off"}), "modbus_control_already_on"),),
     peak_first={ACTION_HOLD: ECOFLOW_HOLDS[0].peak_first, ACTION_GRID_CHARGE: ("battery_mode",)},
     # The inverter's own heartbeat dead-man, renewed by the integration (not by SpotNav): it ends the command when Home
@@ -2963,7 +2973,9 @@ ECOFLOW_CONTROL: Final = BrandControl(
     # 2: mode 7 (`battery_heating`) under SpotNav's own command is its own (`own_states`), 2026-12-22.
     # 3: mode 7 read `unknown` (ef_powerocean_tcpmodbus 2.14.3) is its own while Control Status says `in_control`
     # (`unread_own`), 2026-12-23.
-    recipe_rev=3,
+    # 4: mode 7 named `following_setpoint` (ef_powerocean_tcpmodbus 2.14.3-beta.3) is its own on the same terms as
+    # `unknown` (`unread_own`), and both for the whole of SpotNav's own silence, 2026-12-23.
+    recipe_rev=4,
     note="Modbus Control through ef_powerocean_tcpmodbus: the EcoFlow app is locked while it is on and for about a"
     " minute after. Untested on a plant: runs only after the site's hardware test passed on its firmware.",
 )
