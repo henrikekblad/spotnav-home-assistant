@@ -200,6 +200,12 @@ class PowerOcean(FakeBattery):
     #: The integration's binary sensor `modbus_control` (what the adapter's mode rule reads when it is there): on while
     #: the heartbeat still holds control, so for this long (s) after the switch went off. `None`: the switch is read.
     sensor_window_s: float | None = None
+    #: `ef_powerocean_tcpmodbus` 2.14.3 and later: mode 7 reads `unknown` (the name `battery_heating` removed).
+    unnamed: bool = False
+    #: The Control Status sensor's state and its `in_control` attribute (`None`: Modbus Control on, as the
+    #: integration's "enabled and heartbeat written within the window" reads while Home Assistant runs).
+    status: str = "active"
+    in_control: bool | None = None
 
     def _shown(self) -> None:
         on = self.states["modbus_control"] == "on"
@@ -263,14 +269,24 @@ class PowerOcean(FakeBattery):
             (self.now - self.beat_at).total_seconds() <= self.sensor_window_s
         ):
             switch = "on"
+        mode7 = "unknown" if self.unnamed else "battery_heating"
         operating = self.operating or (
-            "battery_heating" if self.mode7 and self.following() not in ("app", "automatic") else "self_consumption"
+            mode7 if self.mode7 and self.following() not in ("app", "automatic") else "self_consumption"
         )
         settings = {"operating mode": operating, "Modbus control": switch}
-        managed = [f"{label}:{state}" for label, state in settings.items() if state not in ("self_consumption", "off")]
-        if not managed:
-            return Management("free", "self_consumption", settings)
-        return Management("self_managed", ", ".join(managed), settings)
+        held = self.states["modbus_control"] == "on" if self.in_control is None else self.in_control
+        held = held and self.status not in ECOFLOW.control_held.refused  # type: ignore[union-attr]
+        # As `facts._management` reads them: a state that is no reading is listed only when nothing is managed.
+        unread = [label for label, state in settings.items() if state in ("unknown", "unavailable")]
+        managed = [
+            f"{label}:{state}" for label, state in settings.items()
+            if state not in ("self_consumption", "off") and label not in unread
+        ]
+        if managed:
+            return Management("self_managed", ", ".join(managed), settings, held)
+        if unread:
+            return Management("unknown", ", ".join(f"{label}:unavailable" for label in unread), settings, held)
+        return Management("free", "self_consumption", settings, held)
 
 
 def _ocean(**kwargs: Any) -> tuple[Executor, PowerOcean]:
@@ -401,6 +417,161 @@ def test_mode_7_with_modbus_control_off_still_stops_a_start() -> None:
     _now, results = _run(executor, ocean, T0, 2, "hold")
     assert written(results) == [] and executor.state.phase == "idle"
     assert events(results, "not_started")[0]["reason"] == "self_managed:operating mode:battery_heating"
+
+
+# ---- mode 7 read `unknown` (2.14.3): SpotNav's own only while Control Status says in_control ------------------------
+
+_EXCLUDED = ("not_accepted", "inverter_fault", "off_grid", "battery_disconnected", "inconsistent_readings")
+
+
+def _status(state: str = "active", in_control: Any = True, *, unique_id: str = "01JEFPOWEROCEANENTRY0000_control_status",
+            device: str = "inv", disabled: bool = False) -> EntityFact:
+    return EntityFact(
+        entity_id="sensor.ecoflow_powerocean_control_status", platform="ef_powerocean_tcpmodbus", unique_id=unique_id,
+        device_id=device, config_entry_id="entry", disabled=disabled, state=state,
+        attributes={} if in_control is None else {"in_control": in_control},
+    )
+
+
+def _with_status(status: EntityFact | None, **changes: dict[str, Any]):
+    from tests.test_battery_facts import BRANDS, _entities  # noqa: PLC0415
+
+    brand = BRANDS["ecoflow"]
+    entities = _entities(brand, **changes) + ([] if status is None else [status])
+    battery = next(entity for entity in entities if entity.entity_id == brand["battery"])
+    return battery_facts(battery, entities, manufacturer="EcoFlow", power_kw=-1.0)
+
+
+_UNKNOWN_UNDER_CONTROL = {
+    "sensor.ecoflow_powerocean_operating_mode": {"state": "unknown"},
+    "binary_sensor.ecoflow_powerocean_modbus_control": {"state": "on"},
+}
+
+
+def test_control_status_in_control_is_read_from_the_battery_entry() -> None:
+    assert _with_status(_status()).management.control_held
+    assert ECOFLOW.control_held is not None and set(ECOFLOW.control_held.refused) == set(_EXCLUDED)
+    for state in _EXCLUDED:
+        assert not _with_status(_status(state)).management.control_held, state
+    for state in ("unavailable", "unknown"):
+        assert not _with_status(_status(state)).management.control_held, state
+    # Only the attribute exactly true; missing, false, a string: no word from the integration.
+    for in_control in (False, None, "true", 1):
+        assert not _with_status(_status(in_control=in_control)).management.control_held, in_control
+    assert not _with_status(None).management.control_held
+    assert not _with_status(_status(disabled=True)).management.control_held
+    # Another integration's (or another entry's) entity is not the battery's.
+    other = replace(_status(), platform="ecoflow_energy", device_id="other")
+    assert not _with_status(other).management.control_held
+    # The cloud integration has no Control Status: never held.
+    _entities, facts = _energy([_fact(f"{SN}_work_mode", "unknown", domain="select")])
+    assert not facts.management.control_held
+    assert facts.as_dict()["management"]["control_held"] is False
+
+
+def test_an_unknown_mode_under_control_is_no_problem_only_while_active() -> None:
+    from custom_components.spotnav.battery.executor import management_problem  # noqa: PLC0415
+
+    facts = _with_status(_status(), **_UNKNOWN_UNDER_CONTROL)
+    assert facts.management.settings["operating mode"] == "unknown" and facts.management.control_held
+    assert management_problem(facts, ECOFLOW_CONTROL, active=True) is None
+    # Before a start it blocks exactly as before.
+    assert management_problem(facts, ECOFLOW_CONTROL, active=False) == "self_managed:Modbus control:on"
+    for state in _EXCLUDED:
+        refused = _with_status(_status(state), **_UNKNOWN_UNDER_CONTROL)
+        assert management_problem(refused, ECOFLOW_CONTROL, active=True) == "unknown", state
+    for status in (_status(in_control=False), None):
+        lost = _with_status(status, **_UNKNOWN_UNDER_CONTROL)
+        assert management_problem(lost, ECOFLOW_CONTROL, active=True) == "unknown"
+    # `unavailable` is never covered.
+    unavailable = _with_status(_status(), **(
+        _UNKNOWN_UNDER_CONTROL | {"sensor.ecoflow_powerocean_operating_mode": {"state": "unavailable"}}
+    ))
+    assert management_problem(unavailable, ECOFLOW_CONTROL, active=True) == "unknown"
+    # A mode of the inverter's own is never SpotNav's, whatever Control Status says.
+    ai = _with_status(_status(), **(_UNKNOWN_UNDER_CONTROL | {"sensor.ecoflow_powerocean_operating_mode": {"state": "ai"}}))
+    assert management_problem(ai, ECOFLOW_CONTROL, active=True) == "self_managed:operating mode:ai"
+
+
+def test_no_other_recipe_reads_an_unknown_mode_as_its_own() -> None:
+    from custom_components.spotnav.battery.adapters import ADAPTERS  # noqa: PLC0415
+
+    assert [control.brand for control in (*commands.CONTROLS, *commands.EXPORT_CONTROLS)
+            if control.unread_own] == ["ecoflow"]
+    assert [adapter.brand for adapter in ADAPTERS if adapter.control_held is not None] == ["ecoflow"]
+    assert ECOFLOW_CONTROL.unread_own == {"operating mode": frozenset({"unknown"})}
+    # Never `unavailable`, never without the integration's word, never a label the adapter does not read.
+    with pytest.raises(ValueError):
+        replace(ECOFLOW_CONTROL, unread_own={"operating mode": frozenset({"unavailable"})})
+    with pytest.raises(ValueError):
+        replace(ECOFLOW_CONTROL, adapter=replace(ECOFLOW, control_held=None))
+    with pytest.raises(ValueError):
+        replace(ECOFLOW_CONTROL, unread_own={"work mode": frozenset({"unknown"})})
+
+
+def test_mode_7_read_unknown_under_control_status_is_its_own_and_the_hold_runs_on() -> None:
+    executor, ocean = _ocean(mode7=True, unnamed=True)
+    now, results = _run(executor, ocean, T0, 8, "hold")
+    assert written(results) == [("modbus_control", True), ("battery_mode", "hold_battery")]
+    assert ocean.management().settings["operating mode"] == "unknown" and ocean.power_kw() == 0.0
+    now, results = _run(executor, ocean, now, 20, "hold")
+    assert written(results) == [] and executor.state.phase == "active"
+    assert not events(results, "hand_back")
+    # Counted for the diagnostics, stored only once there is one.
+    looks = executor.state.unread_own_looks
+    assert looks >= 20 and executor.state.as_dict()["unread_own_looks"] == looks
+    from custom_components.spotnav.battery.executor import ExecState  # noqa: PLC0415
+
+    assert ExecState.from_dict(executor.state.as_dict()).unread_own_looks == looks
+    now, results = _run(executor, ocean, now, 6, "self_consume")
+    assert written(results) == [("battery_mode", "automatic"), ("modbus_control", False)]
+    assert executor.state.phase == "idle"
+
+
+def test_the_2_14_2_name_counts_nothing_and_stores_nothing_new() -> None:
+    executor, ocean = _ocean(mode7=True)
+    _now, _results = _run(executor, ocean, T0, 28, "hold")
+    assert executor.state.phase == "active" and executor.state.unread_own_looks == 0
+    assert "unread_own_looks" not in executor.state.as_dict()
+
+
+@pytest.mark.parametrize(
+    "overrides", [{"status": state} for state in _EXCLUDED] + [{"in_control": False}],
+    ids=[*_EXCLUDED, "not_in_control"],
+)
+def test_mode_7_read_unknown_without_control_status_is_handed_back_after_the_grace(overrides: dict[str, Any]) -> None:
+    executor, ocean = _ocean(mode7=True, unnamed=True, **overrides)
+    from custom_components.spotnav.battery.executor import MANAGEMENT_GRACE_S  # noqa: PLC0415
+
+    now, results = _run(executor, ocean, T0, 3, "hold")
+    assert executor.state.phase == "active", "the start itself never needed the mode read"
+    first = executor.state.management_unknown_since
+    assert first is not None and ocean.management().settings["operating mode"] == "unknown"
+    _now, results = _run(executor, ocean, now, 12, "hold")
+    [hand_back] = events(results, "hand_back")
+    assert hand_back["reason"] == "management_unknown"
+    # Only after the grace from the first look that read it.
+    assert (datetime.fromisoformat(hand_back["at"]) - first).total_seconds() >= MANAGEMENT_GRACE_S
+    assert executor.state.unread_own_looks == 0
+
+
+def test_an_unavailable_mode_under_control_status_is_handed_back_after_the_grace() -> None:
+    executor, ocean = _ocean()
+    now, _results = _run(executor, ocean, T0, 8, "hold")
+    ocean.operating = "unavailable"
+    _now, results = _run(executor, ocean, now, 12, "hold")
+    assert [event["reason"] for event in events(results, "hand_back")] == ["management_unknown"]
+
+
+def test_an_unknown_mode_never_lets_a_start_through_whatever_control_status_says() -> None:
+    for switch in ("on", "off"):
+        executor, ocean = _ocean(operating="unknown", in_control=True)
+        ocean.states["modbus_control"] = switch
+        ocean._shown()
+        _now, results = _run(executor, ocean, T0, 3, "hold")
+        assert written(results) == [] and executor.state.phase == "idle", switch
+        reason = events(results, "not_started")[0]["reason"]
+        assert reason == ("self_managed:Modbus control:on" if switch == "on" else "unknown:operating mode:unavailable")
 
 
 def test_turning_modbus_control_off_alone_leaves_the_command_until_the_inverters_window() -> None:
@@ -660,6 +831,21 @@ def test_spotnavs_own_state_that_does_not_clear_within_the_bound_still_ends_the_
     assert 80.0 <= waited <= 100.0
 
 
+@pytest.mark.parametrize("unnamed", [False, True], ids=["battery_heating", "unknown"])
+def test_the_hardware_test_passes_with_mode_7_by_either_name(unnamed: bool) -> None:
+    # 2.14.3 reads mode 7 `unknown`: under the integration's in_control it is SpotNav's own as `battery_heating` was;
+    # in the dead-man step's silence (Modbus Control off, so not in control) it is no reading, within the grace.
+    executor, ocean = _ocean(mode7=True, unnamed=unnamed, sensor_window_s=60.0)
+    verification, results, _end = _test_run(ocean, executor)
+
+    outcomes = {mode: row["outcome"] for mode, row in verification.report()["modes"].items()}
+    assert outcomes == {
+        "hold": "obeyed", "expiry": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "normal": "restored"
+    }
+    assert "management_unknown" not in [event["reason"] for event in events(results, "hand_back")]
+    assert (executor.state.unread_own_looks > 0) is unnamed
+
+
 def test_a_mode_rule_reading_someone_elses_state_after_the_hand_back_ends_the_step_at_once() -> None:
     def foreign(verification: Any, ocean: PowerOcean) -> None:
         current = verification.current
@@ -684,6 +870,21 @@ def test_only_spotnavs_own_states_are_its_leftover() -> None:
     assert not own_leftover(ECOFLOW_CONTROL, "self_managed:operating mode:ai")
     assert not own_leftover(ECOFLOW_CONTROL, "self_managed:operating mode:ai, Modbus control:on")
     assert not own_leftover(ECOFLOW_CONTROL, "externally_controlled:Modbus control:on")
+    # Mode 7 read `unknown` (2.14.3): own only with the same look's management, while Control Status says in control.
+    unread = "unknown:operating mode:unavailable"
+
+    def management(mode: str, held: bool, switch: str = "off") -> Management:
+        return Management("unknown", "operating mode:unavailable", {"operating mode": mode, "Modbus control": switch}, held)
+
+    assert own_leftover(ECOFLOW_CONTROL, unread, management("unknown", True))
+    assert own_leftover(ECOFLOW_CONTROL, "self_managed:Modbus control:on", management("unknown", True, "on"))
+    assert not own_leftover(ECOFLOW_CONTROL, unread)
+    assert not own_leftover(ECOFLOW_CONTROL, unread, management("unknown", False))
+    assert not own_leftover(ECOFLOW_CONTROL, unread, management("unavailable", True))
+    assert not own_leftover(ECOFLOW_CONTROL, "self_managed:operating mode:ai", management("ai", True))
+    assert not own_leftover(ECOFLOW_CONTROL, "externally_controlled:outside", management("unknown", True))
+    # Nothing of SpotNav's own standing (all free) is no leftover.
+    assert not own_leftover(ECOFLOW_CONTROL, unread, management("self_consumption", True))
 
 
 def test_a_firmware_without_the_dead_man_fails_the_step_and_is_still_taken_back() -> None:

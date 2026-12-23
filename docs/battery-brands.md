@@ -809,6 +809,14 @@ positive charging. A hand-back sets Battery Mode to Automatic first, which the i
 Modbus Control off. **While Modbus Control is on the EcoFlow app is locked**, and it stays locked for about a minute
 after: the inverter keeps obeying what it was last sent until its heartbeat runs out.
 
+**Operating mode 7.** While the inverter follows a setpoint (SpotNav's command, or a charge or raised reserve you
+force from the EcoFlow app) its operating mode is 7, "following a setpoint". The integration named it
+*battery_heating* up to 2.14.2 and shows it as *unknown* from 2.14.3. SpotNav counts it as its own state only while
+it runs the battery: *unknown* only while the integration's **Control Status** sensor says it is in control (its
+`in_control` attribute) and the status is not one where the inverter refuses or cannot follow the command (not
+accepted, inverter fault, off grid, battery disconnected, inconsistent readings). Otherwise an *unknown* mode is no
+reading, and SpotNav hands the battery back after a minute; it never starts on one.
+
 **The heartbeat.** The integration writes a heartbeat to the inverter every 20 seconds while Modbus Control is on,
 and the inverter obeys commands only while it is fresh: about a minute after the last one it goes back to the app's
 own settings by itself. So a command ends on its own when Home Assistant stops. It does **not** end while Home
