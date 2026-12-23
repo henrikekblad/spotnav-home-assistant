@@ -831,11 +831,21 @@ the whole charge on one phase, since EcoFlow does not say how a three-phase unit
 default powers are kept by the integration; SpotNav leaves the last rate it used in Charge Battery and Discharge
 Battery, which matters only if you select those modes yourself.
 
-**Steady readings.** The integration writes a reading only when its value changes, so a battery held at 0 W or a
-grid current that holds still would look as old as a lost link; SpotNav counts such a reading as current while the
-integration's AC voltages of the same inverter (the grid currents: the meter's own voltages) keep moving, so leave
-those voltage sensors enabled. The grid currents count so for up to 15 minutes, the battery's power (still at 0 W
-through a long hold) for as long as the voltages move.
+**Two of the integration's settings** (EF-PowerOcean-TcpModbus → Configure) hold control, the hardware test and a
+test action back until they are right; the checklist names them. **Battery Hold** must be *Emulated*: *Native*
+switches the battery off in the inverter, which a plain PowerOcean ignored, and the inverter keeps it when Home
+Assistant stops. Where none is stored, 2.14.3 and later run on the model's default (*Emulated* on every model but
+the PowerOcean Plus, whose default is *Native*); 2.14.2 and older run on *Native*. Up to 2.14.2 the **Poll
+Interval** must also be 10 seconds or less (5 is its default): at 30 seconds the inverter dropped the link between
+polls and every command was lost. From 2.14.3 any poll interval works. While SpotNav cannot read the integration's
+version it checks as for 2.14.2.
+
+**Steady readings.** Up to 2.14.2 the integration writes a reading only when its value changes, so a battery held at
+0 W or a grid current that holds still would look as old as a lost link; SpotNav counts such a reading as current
+while the integration's AC voltages of the same inverter (the grid currents: the meter's own voltages) keep moving,
+so leave those voltage sensors enabled. The grid currents count so for up to 15 minutes, the battery's power (still
+at 0 W through a long hold) for as long as the voltages move. From 2.14.3 the integration writes every reading on
+every poll and SpotNav needs no help from the voltages.
 
 **The hardware test first.** Nobody has run this on a plant yet, so on a PowerOcean SpotNav only shows what it would
 do (as under shadow only, whatever the switch says) until **the site's own hardware test** (Settings → Support → Run
