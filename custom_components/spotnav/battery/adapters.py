@@ -164,14 +164,16 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   "positive = charging", `stream_proto.py` line 28; `site_detection.BATTERY_ROWS`). The firmware is the device's
   `sw_version`. The inverter has a heartbeat dead-man of its own (60 s) and the EcoFlow app locks while Modbus control
   is on (`commands.ECOFLOW_CONTROL`). `ef_powerocean_tcpmodbus` derives `operating_mode` from bits 4-6 of 40530;
-  value 7 is "following a setpoint", named `battery_heating` by guess up to 2.14.2; from 2.14.3 (the name removed) the
-  integration reads any mode it has no name for as `unknown` (mode 7 under a setpoint): on PowerOcean firmware 5.2.38.81 the sensor read it while the inverter followed SpotNav's own Modbus
-  command (hardware test 2026-12-22, three holds in a row, back to `self_consumption` after the hand-back), and it
-  also shows a charge or a raised reserve forced from the app. It is SpotNav's own state while SpotNav holds the
-  control (`ECOFLOW_CONTROL.own_states`; `unknown` only while the Control Status sensor `control_status`, always
-  available, has `in_control` true in a state the inverter follows: `control_held`, `ECOFLOW_CONTROL.unread_own`;
-  or reads `handing_back`, Modbus control off with the last heartbeat within its window, in SpotNav's own silence),
-  and stops a start as before while it does not.
+  value 7 is "following a setpoint", named `battery_heating` by guess up to 2.14.2, read `unknown` in 2.14.3 betas
+  1-2 (the name removed: any mode without a name reads so) and named `following_setpoint` from 2.14.3-beta.3. On
+  PowerOcean firmware 5.2.38.81 the sensor read it while the inverter followed SpotNav's own Modbus command (hardware
+  test 2026-12-22, three holds in a row, back to `self_consumption` after the hand-back), and it also shows a charge
+  or a raised reserve forced from the app (the inverter charging to the app's reserve itself). It is SpotNav's own
+  state while SpotNav holds the control (`ECOFLOW_CONTROL.own_states`; `unknown` and `following_setpoint` only while
+  the Control Status sensor `control_status`, always available, has `in_control` true in a state the inverter
+  follows: `control_held`, `ECOFLOW_CONTROL.unread_own`; or reads `handing_back`, Modbus control off with the last
+  heartbeat within its window, in SpotNav's own silence), and stops a start as before while it does not: without
+  that word `unknown` is no reading and `following_setpoint` another party driving the battery.
 
 * Kostal Plenticore (plus, G1 to G3, with a BYD battery), read 2026-11-23 (`plans/research_integrations/kostal_control_2026-11-23.md`),
   one adapter for two integrations (the control, on `kostal_modbus_control` only, is `commands.KOSTAL_CONTROL`). Core `kostal_plenticore` (home-assistant/core `42f4a32`, pykoplenti
