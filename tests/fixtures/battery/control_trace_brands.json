@@ -1298,7 +1298,7 @@
     ],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 1.0.0 r2",
+     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 1.0.0 r3",
      "enabled:opt_in",
      "enter:hold",
      "write:modbus_control",
@@ -1436,7 +1436,7 @@
     ],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 1.0.0 r2",
+     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 1.0.0 r3",
      "enabled:opt_in",
      "enter:hold",
      "write:modbus_control",
@@ -2152,7 +2152,7 @@
     "hardware_brands": [],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 1.0.0 r2",
+     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 1.0.0 r3",
      "enabled:opt_in",
      "enter:hold",
      "write:modbus_control",
@@ -2428,7 +2428,7 @@
     "hardware_brands": [],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 1.0.0 r2",
+     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 1.0.0 r3",
      "enabled:opt_in",
      "enter:hold",
      "write:modbus_control",
@@ -6063,7 +6063,7 @@
      "write:modbus_control",
      "confirmed:modbus_control",
      "handed_back:no_plan_now",
-     "verify_started:V5.1.37.13 | ef_powerocean_tcpmodbus 9.9.9 r2",
+     "verify_started:V5.1.37.13 | ef_powerocean_tcpmodbus 9.9.9 r3",
      "enter:hold",
      "write:modbus_control",
      "confirmed:modbus_control",

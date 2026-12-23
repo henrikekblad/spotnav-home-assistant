@@ -163,11 +163,15 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   (`battery_power`, 40525: the control's own sign is +1 for charge, `powerocean/const.py` line 170; `batt_w`, 0x020C:
   "positive = charging", `stream_proto.py` line 28; `site_detection.BATTERY_ROWS`). The firmware is the device's
   `sw_version`. The inverter has a heartbeat dead-man of its own (60 s) and the EcoFlow app locks while Modbus control
-  is on (`commands.ECOFLOW_CONTROL`). `ef_powerocean_tcpmodbus` derives `operating_mode` from bits 4-6 of 40530 and
-  names value 7 `battery_heating` by guess (no heating register was ever found, its issue #43): on PowerOcean firmware
-  5.2.38.81 the sensor read it while the inverter followed SpotNav's own Modbus command (hardware test 2026-12-22,
-  three holds in a row, back to `self_consumption` after the hand-back). It is SpotNav's own state while SpotNav holds
-  the control (`ECOFLOW_CONTROL.own_states`), and stops a start as before while it does not.
+  is on (`commands.ECOFLOW_CONTROL`). `ef_powerocean_tcpmodbus` derives `operating_mode` from bits 4-6 of 40530;
+  value 7 is "following a setpoint", named `battery_heating` by guess up to 2.14.2 and read `unknown` from 2.14.3 (the
+  name removed): on PowerOcean firmware 5.2.38.81 the sensor read it while the inverter followed SpotNav's own Modbus
+  command (hardware test 2026-12-22, three holds in a row, back to `self_consumption` after the hand-back), and it
+  also shows a charge or a raised reserve forced from the app. It is SpotNav's own state while SpotNav holds the
+  control (`ECOFLOW_CONTROL.own_states`; `unknown` only while the Control Status sensor `control_status`, always
+  available, has `in_control` true in a state the inverter follows: `control_held`, `ECOFLOW_CONTROL.unread_own`;
+  or reads `handing_back`, Modbus control off with the last heartbeat within its window, in SpotNav's own silence),
+  and stops a start as before while it does not.
 
 * Kostal Plenticore (plus, G1 to G3, with a BYD battery), read 2026-11-23 (`plans/research_integrations/kostal_control_2026-11-23.md`),
   one adapter for two integrations (the control, on `kostal_modbus_control` only, is `commands.KOSTAL_CONTROL`). Core `kostal_plenticore` (home-assistant/core `42f4a32`, pykoplenti
@@ -791,6 +795,20 @@ class ReserveSource:
 
 
 @dataclass(frozen=True, slots=True)
+class ControlHeld:
+    """An entity of the battery's integration that says whether the integration holds the plant's control for the
+    commands written through it now (`facts.Management.control_held`): its `attribute` reads `True` and its state is
+    a reading not in `refused` (the plant does not follow the command, or cannot be trusted to: a fault, off grid).
+    A state in `releasing` says the integration let go and the plant still follows the last command for a while
+    (`facts.Management.control_releasing`): only ever counted where SpotNav itself let go (its own silence)."""
+
+    match: Match
+    attribute: str
+    refused: frozenset[str] = frozenset()
+    releasing: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
 class SocPack:
     """One battery pack's level (%) and, to weigh it by, the energy it holds now (kWh)."""
 
@@ -847,6 +865,8 @@ class Adapter:
     modes: tuple[ModeRule, ...] = ()
     #: The plant's grid connection and the state that means "on the grid".
     grid_status: tuple[Match, str] | None = None
+    #: Where the integration says it holds the plant's control now (`ControlHeld`); `None` for every brand but EcoFlow.
+    control_held: ControlHeld | None = None
     hold: ControlSpec | None = None
     grid_charge: ControlSpec | None = None
     #: As `site_detection.BatteryRow.device_manufacturer`: for an integration that speaks for several makers. A
@@ -1452,6 +1472,14 @@ ECOFLOW: Final = Adapter(
         ModeRule(
             _key("modbus_control", "binary_sensor", "switch"), frozenset({"off"}), "Modbus control", required=False
         ),
+    ),
+    # `ef_powerocean_tcpmodbus`'s Control Status sensor (always available): `in_control` is "Modbus control enabled
+    # and the heartbeat written within its window"; the first states say the inverter does not follow the command.
+    # `handing_back`: Modbus control off, the last heartbeat still within its window (the inverter still follows).
+    control_held=ControlHeld(
+        _key("control_status"), "in_control",
+        frozenset({"not_accepted", "inverter_fault", "off_grid", "battery_disconnected", "inconsistent_readings"}),
+        frozenset({"handing_back"}),
     ),
     reserves=(ReserveSource(_key("battery_reserve_effective")),),
 )

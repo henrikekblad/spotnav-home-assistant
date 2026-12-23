@@ -4,7 +4,7 @@ management state stops a start."""
 from __future__ import annotations
 
 from ..commands import BrandControl
-from ..facts import BatteryFacts
+from ..facts import BatteryFacts, Management
 
 
 def taken_over(facts: BatteryFacts, control: BrandControl) -> bool:
@@ -28,12 +28,13 @@ def taken_over(facts: BatteryFacts, control: BrandControl) -> bool:
 
 
 def management_problem(
-    facts: BatteryFacts, control: BrandControl, active: bool, *, takeover: bool = False
+    facts: BatteryFacts, control: BrandControl, active: bool, *, takeover: bool = False, own_release: bool = False
 ) -> str | None:
     """Why the battery is not SpotNav's to run now; `unknown` when a setting cannot be read. `takeover`: the person
     acknowledged that SpotNav may take the plant over from its own optimiser (`taken_over`), and for a plant whose
     own strategy cannot be read (`BrandControl.strategy_unread`) that SpotNav overrides whatever strategy runs:
-    without it such a plant is never SpotNav's to run (`strategy_unread`)."""
+    without it such a plant is never SpotNav's to run (`strategy_unread`). `own_release`: SpotNav itself let go of the
+    plant's control and has not taken it back (the hardware test's silence, `Expiry.silence`), see `unread_own`."""
     if control.strategy_unread and not takeover:
         return "strategy_unread"
     management = facts.management
@@ -48,9 +49,50 @@ def management_problem(
         if rule.label not in management.settings:
             continue
         state = management.settings[rule.label]
+        if unread_own(management, control, rule.label, state, own_release=own_release):
+            continue
         if state is None or state.strip().lower() in ("unavailable", "unknown", ""):
             return "unknown"
-        if state in rule.free or state in control.own_states.get(rule.label, frozenset()):
+        if state in rule.free or own_state(management, control, rule.label, state, own_release=own_release):
             continue
         return f"self_managed:{rule.label}:{state}"
     return None if management.settings else f"{management.state}:{management.reason}"
+
+
+def unread_own(
+    management: Management, control: BrandControl, label: str, state: str | None, *, own_release: bool = False
+) -> bool:
+    """Whether a mode rule's reading that is otherwise no reading is SpotNav's own state (`BrandControl.unread_own`:
+    EcoFlow's mode 7 read `unknown`): only while the battery's integration says it holds the plant's control
+    (`facts.Management.control_held`), or says it let go while the plant still follows the last command
+    (`control_releasing`, EcoFlow's `handing_back`) and SpotNav itself let go (`own_release`: its own silence, never
+    a switch someone else turned off). Only for a caller that already knows SpotNav acts on the plant."""
+    if state is None or state not in control.unread_own.get(label, frozenset()):
+        return False
+    return management.control_held or (own_release and management.control_releasing)
+
+
+def own_state(
+    management: Management, control: BrandControl, label: str, state: str | None, *, own_release: bool = False
+) -> bool:
+    """Whether a mode rule's reading is one SpotNav's own commands leave it in (`BrandControl.own_states`, and
+    `unread_own` while the integration holds the control). The one test of every reader that treats SpotNav's own
+    state as no one else's while SpotNav acts (`management_problem`, the AI-mode reminder, the hardware test's
+    leftover wait), so they cannot drift."""
+    if state is None:
+        return False
+    return state in control.own_states.get(label, frozenset()) or unread_own(
+        management, control, label, state, own_release=own_release
+    )
+
+
+def unread_own_labels(
+    management: Management, control: BrandControl, *, own_release: bool = False
+) -> tuple[str, ...]:
+    """The mode rules whose `unknown` reading counts as SpotNav's own now (`unread_own`), for the diagnostics."""
+    settings = management.settings
+    return tuple(
+        rule.label for rule in control.adapter.modes
+        if rule.label in settings
+        and unread_own(management, control, rule.label, settings[rule.label], own_release=own_release)
+    )
