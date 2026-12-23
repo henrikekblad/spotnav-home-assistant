@@ -309,3 +309,51 @@ async def test_a_frozen_meter_is_still_caught_on_its_heartbeat(hass: HomeAssista
         # Still kept current by the heartbeat: only the frozen rule takes it away.
         assert report_age_s(hass, hass.states.get(meter)) == 0.0
     assert dt_util.utcnow() - hass.states.get(meter).last_updated >= timedelta(seconds=60)
+
+
+def _release(monkeypatch, version: str | None) -> None:
+    """The EcoFlow integration loaded at `version` (`None`: not loaded, its version cannot be read)."""
+    from custom_components.spotnav.site import steady_reading  # noqa: PLC0415
+
+    monkeypatch.setattr(
+        steady_reading, "_integration_version", lambda hass, domain: version if domain == EF else None
+    )
+
+
+async def test_ecoflow_2_14_2_keeps_a_steady_reading_current_on_its_heartbeat(
+    hass: HomeAssistant, freezer, monkeypatch
+) -> None:
+    _release(monkeypatch, "2.14.2")
+    ids = _plant(hass)
+    assert heartbeat_entity_ids(hass, ids["battery_power"])
+    _set(hass, ids["battery_power"], "0", "W")
+    _poll(hass, freezer, ids, 180.0)
+    assert report_age_s(hass, hass.states.get(ids["battery_power"])) == 0.0
+
+
+async def test_ecoflow_2_14_3_writes_on_every_poll_and_needs_no_heartbeat(
+    hass: HomeAssistant, freezer, monkeypatch
+) -> None:
+    for version in ("2.14.3", "2.14.3b1", "2.14.3-beta.1"):
+        _release(monkeypatch, version)
+        ids = _plant(hass, suffix=version)
+        assert heartbeat_entity_ids(hass, ids["battery_power"]) == ()
+        assert heartbeat_entity_ids(hass, ids["grid_current_l1"]) == ()
+        _set(hass, ids["battery_power"], "0", "W")
+        _poll(hass, freezer, ids, 180.0)
+        # The reading ages on its own reports: here the integration did not write it, so it is stale.
+        age = report_age_s(hass, hass.states.get(ids["battery_power"]))
+        assert age is not None and age >= 175.0
+        assert steady_readings(hass, [ids["battery_power"]]) == {}
+
+
+async def test_an_ecoflow_release_that_cannot_be_read_keeps_the_heartbeat(
+    hass: HomeAssistant, freezer, monkeypatch
+) -> None:
+    for version in (None, "dev"):
+        _release(monkeypatch, version)
+        ids = _plant(hass, suffix=str(version))
+        assert heartbeat_entity_ids(hass, ids["battery_power"])
+        _set(hass, ids["battery_power"], "0", "W")
+        _poll(hass, freezer, ids, 180.0)
+        assert report_age_s(hass, hass.states.get(ids["battery_power"])) == 0.0
