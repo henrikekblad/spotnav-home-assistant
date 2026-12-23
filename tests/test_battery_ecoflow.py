@@ -586,12 +586,15 @@ def test_mode_7_read_unknown_under_control_status_is_its_own_and_the_hold_runs_o
     now, results = _run(executor, ocean, now, 20, "hold")
     assert written(results) == [] and executor.state.phase == "active"
     assert not events(results, "hand_back")
-    # Counted for the diagnostics, stored only once there is one.
+    # Counted in memory and shown in the diagnostics, never stored: a look that changes nothing else writes nothing.
     looks = executor.state.unread_own_looks
-    assert looks >= 20 and executor.state.as_dict()["unread_own_looks"] == looks
-    from custom_components.spotnav.battery.executor import ExecState  # noqa: PLC0415
-
-    assert ExecState.from_dict(executor.state.as_dict()).unread_own_looks == looks
+    assert looks >= 20 and executor.as_dict()["state"]["unread_own_looks"] == looks
+    assert executor.as_dict()["state"]["unread_own_at"] == executor.state.unread_own_at.isoformat()
+    stored = executor.state.as_dict()
+    assert "unread_own_looks" not in stored and "unread_own_at" not in stored
+    now, results = _run(executor, ocean, now, 3, "hold")
+    assert written(results) == [] and executor.state.unread_own_looks == looks + 3
+    assert executor.state.as_dict() == stored
     now, results = _run(executor, ocean, now, 6, "self_consume")
     assert written(results) == [("battery_mode", "automatic"), ("modbus_control", False)]
     assert executor.state.phase == "idle"
@@ -601,7 +604,7 @@ def test_the_2_14_2_name_counts_nothing_and_stores_nothing_new() -> None:
     executor, ocean = _ocean(mode7=True)
     _now, _results = _run(executor, ocean, T0, 28, "hold")
     assert executor.state.phase == "active" and executor.state.unread_own_looks == 0
-    assert "unread_own_looks" not in executor.state.as_dict()
+    assert "unread_own_looks" not in executor.as_dict()["state"]
 
 
 @pytest.mark.parametrize(
