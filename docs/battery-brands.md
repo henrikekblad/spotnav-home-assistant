@@ -814,8 +814,10 @@ force from the EcoFlow app) its operating mode is 7, "following a setpoint". The
 *battery_heating* up to 2.14.2 and shows it as *unknown* from 2.14.3. SpotNav counts it as its own state only while
 it runs the battery: *unknown* only while the integration's **Control Status** sensor says it is in control (its
 `in_control` attribute) and the status is not one where the inverter refuses or cannot follow the command (not
-accepted, inverter fault, off grid, battery disconnected, inconsistent readings). Otherwise an *unknown* mode is no
-reading, and SpotNav hands the battery back after a minute; it never starts on one.
+accepted, inverter fault, off grid, battery disconnected, inconsistent readings), or, during the hardware test's
+heartbeat step where SpotNav itself turned Modbus Control off, while the status reads *handing back* (the
+inverter still follows the last command). Otherwise an *unknown* mode is no reading, and SpotNav hands the battery
+back after a minute; it never starts on one.
 
 **The heartbeat.** The integration writes a heartbeat to the inverter every 20 seconds while Modbus Control is on,
 and the inverter obeys commands only while it is fresh: about a minute after the last one it goes back to the app's
