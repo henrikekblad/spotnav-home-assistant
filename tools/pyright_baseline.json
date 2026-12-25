@@ -60,7 +60,7 @@
   "custom_components/spotnav/battery/control/report.py": 30,
   "custom_components/spotnav/battery/control/status.py": 98,
   "custom_components/spotnav/battery/control/trial_run.py": 39,
-  "custom_components/spotnav/battery/control/verify_driver.py": 46,
+  "custom_components/spotnav/battery/control/verify_driver.py": 44,
   "custom_components/spotnav/battery/control/write_path.py": 35,
   "custom_components/spotnav/battery/conversion_loss.py": 15,
   "custom_components/spotnav/battery/executor/claims.py": 23,
