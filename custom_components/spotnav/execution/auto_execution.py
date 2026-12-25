@@ -67,7 +67,9 @@ from .manual_pause import ManualChargeWatch
 from ..core import events as core_events
 from ..core.ownership import REASON_MIN_SOC
 from .min_soc_floor import ORIGIN_MIN_SOC
+from ..const import GUEST_VEHICLE_ID
 from ..vehicles.guest import is_guest
+from ..vehicles.vehicle_discovery import resolve_target_vehicle
 from .session_runner import CommandOutcome, NullRunner, SessionRunner
 
 
@@ -434,6 +436,17 @@ def target_vehicle_id(settings: AutoSettings, snapshot: Any) -> str | None:
     if isinstance(resolved, str) and resolved:
         return resolved
     return settings.target.vehicle_id
+
+
+def resolved_target_vehicle_id(hass: HomeAssistant, settings: AutoSettings) -> str | None:
+    """The car the charger's stored target is for, resolved as the planner and the dashboard resolve it
+    (`resolve_target_vehicle`: the stored car while it is a candidate, else the only one at the charger); the stored id
+    itself when nothing resolves, and for a guest car, which is no car to read."""
+    stored = settings.target.vehicle_id
+    if stored == GUEST_VEHICLE_ID:
+        return stored
+    resolved, _ = resolve_target_vehicle(hass, stored or None, settings.vehicle_ids)
+    return resolved or stored
 
 
 def manual_to_vehicle_limit(settings: AutoSettings, snapshot: Any) -> bool:
@@ -2158,7 +2171,7 @@ class AutoExecutor:
             _LOGGER.info("SpotNav charger %s: Auto resumes (%s)", self._entry_id, reason)
             if car_ended:
                 noted = await self._controller.async_note_car_ended(
-                    self._store.settings(self._entry_id).target.vehicle_id
+                    resolved_target_vehicle_id(self._hass, self._store.settings(self._entry_id))
                 )
                 ended = noted if isinstance(noted, dict) else {}
         except BaseException:

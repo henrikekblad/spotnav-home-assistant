@@ -1,0 +1,69 @@
+"""A stored target car that is no longer a candidate is read as the car it resolves to (the only one at the charger),
+as the planner and the dashboard read it: where the car ended a person's charge (`AutoExecutor`). A guest car stays a
+guest: no car is read."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import Any
+
+import pytest
+from homeassistant.core import HomeAssistant
+
+from custom_components.spotnav.const import GUEST_VEHICLE_ID
+from custom_components.spotnav.execution.auto_execution import resolved_target_vehicle_id
+from custom_components.spotnav.planning.auto_settings import (
+    DRIVER_TARGET_SOC,
+    MANUAL_START,
+    AutoSettings,
+    TargetSocIntent,
+)
+
+from .pause_world import ENTRY, pause_world
+from .relay import FakeScheduler
+from .world import vehicle_device
+
+GONE = "a-car-since-removed"
+
+
+def test_the_stored_car_resolves_to_the_only_candidate_and_a_guest_stays_a_guest(hass: HomeAssistant) -> None:
+    car = vehicle_device(hass, unique_id="the_only_car", name="Car")["device_id"]
+    stored = AutoSettings(target=TargetSocIntent(vehicle_id=GONE, target_percent=80.0))
+    assert resolved_target_vehicle_id(hass, stored) == car
+    chosen = AutoSettings(target=TargetSocIntent(vehicle_id=car, target_percent=80.0))
+    assert resolved_target_vehicle_id(hass, chosen) == car
+    guest = AutoSettings(target=TargetSocIntent(vehicle_id=GUEST_VEHICLE_ID, target_percent=None))
+    assert resolved_target_vehicle_id(hass, guest) == GUEST_VEHICLE_ID
+
+
+def test_with_nothing_to_resolve_to_the_stored_car_stands(hass: HomeAssistant) -> None:
+    vehicle_device(hass, unique_id="car_a", name="Car A")
+    vehicle_device(hass, unique_id="car_b", name="Car B")
+    stored = AutoSettings(target=TargetSocIntent(vehicle_id=GONE, target_percent=80.0))
+    assert resolved_target_vehicle_id(hass, stored) == GONE
+
+
+async def test_the_car_ending_a_persons_charge_is_read_as_the_car_the_target_resolves_to(
+    hass: HomeAssistant, timers: FakeScheduler, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    car = vehicle_device(hass, unique_id="the_only_car", name="Car")["device_id"]
+    world = await pause_world(hass, timers)
+    await world.store.async_update(
+        ENTRY,
+        mutate=lambda s: replace(s, driver=DRIVER_TARGET_SOC, target=TargetSocIntent(vehicle_id=GONE, target_percent=80.0)),
+    )
+    await world.executor.async_manual_start()
+    await hass.async_block_till_done()
+    assert world.pause.action == MANUAL_START
+    noted: list[str | None] = []
+
+    async def note(vehicle_id: str | None = None) -> dict[str, Any]:
+        noted.append(vehicle_id)
+        return {"soc": None, "vehicle": vehicle_id}
+
+    monkeypatch.setattr(world.controller, "async_note_car_ended", note)
+    await world.executor._async_manual_charge_ended()  # noqa: SLF001 - the car ended the person's charge
+    await hass.async_block_till_done()
+    assert noted == [car], "the level read at the car's end is the resolved car's, not the stored one's"
+    await world.shutdown()
+
