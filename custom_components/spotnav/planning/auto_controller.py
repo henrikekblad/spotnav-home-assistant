@@ -684,6 +684,11 @@ class AutoSnapshot:
     #: The catch-up after a missed departure (`execution/catch_up.py`) while it runs (the proposal is its plan) or
     #: after it ended short of the need, until the unplug; `None` otherwise.
     catch_up: CatchUp | None = None
+    #: The car a target is planned for, resolved as the planner reads it (`resolve_target_vehicle`: the stored car
+    #: while it is a candidate, else the only one); `None` without a target or with no car resolving. The plan and
+    #: its identity are built for it (`execution/auto_execution.target_vehicle_id`), so the charger reads the level,
+    #: the limit and the raise of the car the plan was made for, not of a stored car that is gone.
+    vehicle_id: str | None = None
 
     def meaningful_key(self) -> tuple[Any, ...]:
         """What a listener hears about, and is not told twice.
@@ -727,6 +732,7 @@ class AutoSnapshot:
             None if self.soc_basis_percent is None else round(self.soc_basis_percent),
             None if self.proposal is None else self._proposal_key(self.proposal),
             None if self.catch_up is None else self.catch_up.as_dict(),
+            self.vehicle_id,
         )
 
     @staticmethod
@@ -4389,7 +4395,15 @@ class AutoPlannerController:
             history=history,
             wait_rule=wait_rule,
             price_revision=self._price_revision,
+            vehicle_id=self._target_vehicle(settings),
         )
+
+    def _target_vehicle(self, settings: AutoSettings) -> str | None:
+        """The car a target is planned for (`AutoSnapshot.vehicle_id`), resolved as `live_vehicle_facts` resolves it;
+        `None` for a plan of kWh, without a target percentage or with no car resolving."""
+        if settings.driver != DRIVER_TARGET_SOC or settings.target.target_percent is None:
+            return None
+        return resolve_target_vehicle(self._hass, settings.target.vehicle_id or None, settings.vehicle_ids)[0]
 
     async def _state_only(self, state: AutoState, reason: AutoReason) -> AutoSnapshot:
         """A snapshot for a state that needs no calculation.

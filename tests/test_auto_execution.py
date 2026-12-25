@@ -84,7 +84,7 @@ from .relay import Clock, FakeScheduler, StubTransport
 from .relay import TODAY, TOMORROW, day_body
 from .harness import Session
 
-from .world import ENTRY
+from .world import ENTRY, vehicle_device
 from .harness import start_executor
 from custom_components.spotnav.runtime import ChargerData
 
@@ -235,6 +235,39 @@ async def test_a_target_plan_carries_the_target_it_was_planned_from(
     plan = install_spy[0]
     assert plan.target_soc_percent == 80.0 and plan.vehicle_id == "veh-1"
     assert plan.energy_kwh == snapshot.proposal.requested_kwh
+
+
+async def test_a_target_whose_stored_car_is_gone_is_planned_and_installed_for_the_only_car(
+    hass: HomeAssistant,
+    transport: StubTransport,
+    clock: Clock,
+    timers: FakeScheduler,
+    install_spy: list[ChargingPlan],
+) -> None:
+    """A stored target car that is no longer a candidate resolves to the only car, for the planner and the dashboard
+    alike: the installed plan, and its identity, name that car, so the charger reads its level, its limit and its
+    raise. Before, the plan named the stored car, and the charger read nothing of the car at it."""
+    car = vehicle_device(hass, unique_id="the_only_car", name="Car")["device_id"]
+    session = Session(hass, transport, clock, timers)
+    session.vehicle_reader = lambda _stored: LiveVehicleFacts(
+        vehicle_id=car, soc_percent=50.0, reported_capacity_kwh=60.0
+    )
+    await session.start()
+    serve(transport)
+
+    snapshot = await session.set_auto(
+        driver=DRIVER_TARGET_SOC,
+        target=TargetSocIntent(vehicle_id="a-car-since-removed", target_percent=80.0),
+    )
+
+    assert snapshot.state == "proposal_ready" and snapshot.vehicle_id == car
+    assert len(install_spy) == 1 and install_spy[0].vehicle_id == car
+    assert session.controller is not None and session.controller.plan is not None
+    assert session.controller.plan.vehicle_id == car
+    # The settings keep what the person chose: only the plan is made for the car it resolves to.
+    assert session.settings().target.vehicle_id == "a-car-since-removed"
+    applied = session.executor.applied
+    assert applied is not None and applied.identity == snapshot.proposal_identity
 
 
 async def test_a_manual_plan_never_carries_a_target_it_was_not_planned_from(
