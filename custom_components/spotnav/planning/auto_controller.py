@@ -3773,7 +3773,7 @@ class AutoPlannerController:
         """The limit `target_percent` is planned to: the car's own, or, for a target above it, the target while the
         charger can still raise the car's limit to it in this plug-in (`ChargingController.limit_raise_max`)."""
         controller = None if self._executor is None else self._executor.controller
-        raise_max = None if controller is None else controller.limit_raise_max(facts.vehicle_id or None)
+        raise_max = None if controller is None else controller.limit_raise_max(facts.vehicle_id or None, target_percent)
         return ceiling_for(facts.max_percent, target_percent, raise_max)
 
     def _cancel_departure(self) -> None:

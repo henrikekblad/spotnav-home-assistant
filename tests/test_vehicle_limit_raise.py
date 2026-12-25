@@ -875,7 +875,7 @@ async def test_no_raise_after_the_car_ended_the_charge_at_its_own_limit_caps_the
     controller, halo, _reading, car, limit = await _charging(hass, freezer, level=80.0)
     told: list[tuple[str | None, bool]] = []
     controller.set_car_ended_observer(lambda vehicle_id, full: told.append((vehicle_id, full)))
-    assert controller.limit_raise_max(car) == 100.0 and controller.vehicle_limit_percent(car) == 90.0
+    assert controller.limit_raise_max(car, 90.0) == 100.0 and controller.vehicle_limit_percent(car) == 90.0
     # The car stops taking the charge at its own limit; the plan's watch sees it end the plan's charge.
     halo.status("suspended_ev")
     halo.amps(0.0)
@@ -883,12 +883,12 @@ async def test_no_raise_after_the_car_ended_the_charge_at_its_own_limit_caps_the
     ended = controller._plan_car_ended  # noqa: SLF001
     assert ended is not None and ended[0] == controller._session_generation  # noqa: SLF001
     assert told == [(car, False)], "not full while a raise was still expected"
-    assert controller.plan is not None and controller.limit_raise_max(car) == 100.0
+    assert controller.plan is not None and controller.limit_raise_max(car, 90.0) == 100.0
     assert _limit_state(hass, limit) == "80"
 
     await _later(hass, freezer, lrc.RAISE_AFTER_PLAN_END_S + 60)
     assert _limit_state(hass, limit) == "80", "nothing written"
-    assert controller.limit_raise_max(car) is None
+    assert controller.limit_raise_max(car, 90.0) is None
     assert not controller.limit_raise_owns_target(car, 90.0)
     assert controller.vehicle_limit_percent(car) == 80.0
     assert controller.plan is None, "full at its own limit: the plan ended"
@@ -905,13 +905,13 @@ async def test_a_new_plug_in_expects_a_raise_again_after_one_was_given_up(
     controller._plan_car_ended = (controller._session_generation, T0)  # noqa: SLF001 - the plan's watch saw it end
     freezer.move_to(T0 + timedelta(seconds=lrc.RAISE_AFTER_PLAN_END_S - 30))
     controller._look_at_limit_raise_give_up()  # noqa: SLF001
-    assert controller.limit_raise_max(car) == 100.0, "still within the time a raise may come"
+    assert controller.limit_raise_max(car, 90.0) == 100.0, "still within the time a raise may come"
     freezer.move_to(T0 + timedelta(seconds=lrc.RAISE_AFTER_PLAN_END_S + 30))
     controller._look_at_limit_raise_give_up()  # noqa: SLF001
-    assert controller.limit_raise_max(car) is None
+    assert controller.limit_raise_max(car, 90.0) is None
     # Another plug-in (the charger's generation moves at every plug-in and unplug): a raise is expected again.
     controller._session_generation += 1  # noqa: SLF001
-    assert controller.limit_raise_max(car) == 100.0
+    assert controller.limit_raise_max(car, 90.0) == 100.0
 
 
 async def test_a_car_that_ended_the_charge_well_below_its_own_limit_still_expects_a_raise(
@@ -923,10 +923,45 @@ async def test_a_car_that_ended_the_charge_well_below_its_own_limit_still_expect
     controller._plan_car_ended = (controller._session_generation, T0)  # noqa: SLF001
     freezer.move_to(T0 + timedelta(seconds=lrc.RAISE_AFTER_PLAN_END_S + 30))
     controller._look_at_limit_raise_give_up()  # noqa: SLF001
-    assert controller.limit_raise_max(car) == 100.0, "stopped for a reason of its own: a later charge may raise it"
+    assert controller.limit_raise_max(car, 90.0) == 100.0, "stopped for a reason of its own: a later charge may raise it"
     reading.percent = 78.0
     controller._look_at_limit_raise_give_up()  # noqa: SLF001
-    assert controller.limit_raise_max(car) is None
+    assert controller.limit_raise_max(car, 90.0) is None
+
+
+async def test_another_target_or_a_persons_start_expects_a_raise_again_after_one_was_given_up(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    """Given up for the plan's target only: a target raised later in the plug-in (or another car) is planned past the
+    car's own limit again and its raise tried, and a person's Start drops the give-up altogether."""
+    controller, halo, _reading, car, _limit = await _charging(hass, freezer, level=80.0)
+    halo.status("suspended_ev")  # the car draws nothing
+    halo.amps(0.0)
+    controller._plan_car_ended = (controller._session_generation, T0)  # noqa: SLF001 - the plan's watch saw it end
+    freezer.move_to(T0 + timedelta(seconds=lrc.RAISE_AFTER_PLAN_END_S + 30))
+    controller._look_at_limit_raise_give_up()  # noqa: SLF001
+    await hass.async_block_till_done()
+    assert controller.limit_raise_max(car, 90.0) is None
+    assert not controller.limit_raise_owns_target(car, 90.0)
+    # An hour later the person raises the target: planned to it again while the raise can come, and SpotNav's to stop.
+    freezer.tick(timedelta(hours=1))
+    assert controller.limit_raise_max(car, 100.0) == 100.0
+    assert controller.limit_raise_owns_target(car, 100.0)
+    await controller.async_install(_plan(car, 100.0))
+    await hass.async_block_till_done()
+    assert controller.vehicle_limit_percent(car) == 100.0
+    assert not controller.charges_to_vehicle_limit()
+    # Another car is not the one given up for.
+    assert controller._limit_raise_given_up_for(car, 90.0)  # noqa: SLF001
+    assert not controller._limit_raise_given_up_for("another-car", 90.0)  # noqa: SLF001
+    # A person's Start drops the give-up, also for the target it was given up for.
+    await controller.async_install(_plan(car, 90.0))
+    await hass.async_block_till_done()
+    assert controller._limit_raise_given_up_for(car, 90.0)  # noqa: SLF001
+    await controller.async_start(manual=True)
+    await hass.async_block_till_done()
+    assert not controller._limit_raise_given_up_for(car, 90.0)  # noqa: SLF001
+    assert controller.limit_raise_max(car, 90.0) == 100.0
 
 
 async def test_a_timed_out_raise_that_lands_later_is_stopped_at_the_target_and_put_back(
