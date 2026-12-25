@@ -2978,7 +2978,9 @@ ECOFLOW_CONTROL: Final = BrandControl(
     # 3: mode 7 read `unknown` (ef_powerocean_tcpmodbus 2.14.3) is its own while Control Status says `in_control`
     # (`unread_own`), 2026-12-23.
     # 4: mode 7 named `following_setpoint` (ef_powerocean_tcpmodbus 2.14.3-beta.3) is its own on the same terms as
-    # `unknown` (`unread_own`), and both for the whole of SpotNav's own silence, 2026-12-23.
+    # `unknown` (`unread_own`) while the integration holds control, 2026-12-23. In SpotNav's own silence `unknown` is
+    # covered throughout and `following_setpoint` only while the integration reads `handing_back` (no bump: no plant
+    # had passed on rev 4).
     recipe_rev=4,
     note="Modbus Control through ef_powerocean_tcpmodbus: the EcoFlow app is locked while it is on and for about a"
     " minute after. Untested on a plant: runs only after the site's hardware test passed on its firmware.",
