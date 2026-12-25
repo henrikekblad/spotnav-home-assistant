@@ -145,7 +145,7 @@ from ..site.solar_surplus import (
     site_surplus,
     surplus_breakdown,
 )
-from .auto_execution import AutoExecutor, pause_blocks_execution
+from .auto_execution import AutoExecutor, pause_blocks_execution, resolved_target_vehicle_id
 from .charge_progress import SUSPENDED_EV, ZERO_CURRENT_A
 from .charger_connection import CHARGING, CONNECTED, DISCONNECTED, FINISHED, PAUSED
 from .chargers.base import IN_EFFECT_OUTCOMES, MODE_OWN_SOLAR
@@ -1587,7 +1587,7 @@ class SolarExecutionCoordinator:
         """What a charge the car ended is ended at: the plug-in, the state of charge, the car's own limit
         and the target (each `None` when unknown)."""
         settings = self._store.settings(self._charger_entry_id)
-        vehicle_id = settings.target.vehicle_id
+        vehicle_id = resolved_target_vehicle_id(self._hass, settings)
         data = charger_data(self._hass, self._charger_entry_id)
         reading = None if data is None else data.soc_reader.peek(vehicle_id)
         soc = None if reading is None else reading.soc_percent
@@ -2216,7 +2216,7 @@ class SolarExecutionCoordinator:
             return None
         if settings.strategy == STRATEGY_HYBRID and not self._hybrid_satisfied():
             return None
-        vehicle_id = settings.target.vehicle_id
+        vehicle_id = resolved_target_vehicle_id(self._hass, settings)
         data = charger_data(self._hass, self._charger_entry_id)
         return sun_fill_limit_percent(
             target_soc_percent=settings.target.target_percent,
