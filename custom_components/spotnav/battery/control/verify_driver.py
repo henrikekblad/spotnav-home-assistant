@@ -214,7 +214,7 @@ class VerifyDriver:
         if verification is None or executor is None:
             return None
         inputs = self.inputs(now, executor.control, slot=None)
-        house_net_kw = self._plant_house_net_kw(inputs.facts) if inputs.measurement_ok else None
+        house_net_kw = self._plant_house_net_kw(inputs.facts, now) if inputs.measurement_ok else None
         sample = Sample(
             inputs.facts.power_kw, inputs.battery_age_s, inputs.facts.soc_pct,
             _house_deficit_kw(inputs.house_deficit_kw, house_net_kw),
@@ -370,22 +370,21 @@ class VerifyDriver:
             blocker=blocker,
             executor_idle=executor.state.phase == "idle" and not executor.state.holds_snapshot,
             house_deficit_kw=_house_deficit_kw(
-                inputs.house_deficit_kw, self._plant_house_net_kw(inputs.facts) if inputs.measurement_ok else None
+                inputs.house_deficit_kw, self._plant_house_net_kw(inputs.facts, now) if inputs.measurement_ok else None
             ),
         )
 
-    def _plant_house_net_kw(self, facts: BatteryFacts) -> float | None:
+    def _plant_house_net_kw(self, facts: BatteryFacts, now: datetime) -> float | None:
         """The house less the sun as the plant itself reads them (kW: `BatteryFacts.plant_load_kw` less
         `plant_pv_kw`), for the hardware test where the site's grid power is not read (`Sample.house_net_kw`); `None`
         unless both are read, finite and current: each reported within `READING_MAX_AGE_S`, its value's age or its
         last report's, whichever is newer (a steady reading of an integration that writes only on change counts on its
         heartbeat, `site/steady_reading.py`, and only up to its cap). Never a reading of the fuse: the hardware test's
-        own headroom rule stands as before."""
+        own headroom rule stands as before. The ages are reckoned at the look's `now`."""
         load, pv = facts.plant_load_kw, facts.plant_pv_kw
         if load is None or pv is None or not math.isfinite(load) or not math.isfinite(pv):
             return None
         hass = self.hass
-        now = dt_util.utcnow()
         for key in ("plant_load", "plant_pv"):
             entity_id = facts.sources.get(key)
             state = None if entity_id is None else hass.states.get(entity_id)

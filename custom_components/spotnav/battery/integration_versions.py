@@ -203,6 +203,12 @@ ECOFLOW_MODEL_DEFAULT: Final = "powerocean_three_phase"
 #: The config entry minor version (2.14.3's `config_flow.MINOR_VERSION`) from which a Battery Hold equal to the
 #: model's default is not stored: a missing value means the model's default (`ECOFLOW_HOLD_BY_MODEL`).
 ECOFLOW_MODEL_DEFAULTS_MINOR: Final = 3
+#: The integration releases whose per-model Battery Hold defaults (`ECOFLOW_HOLD_BY_MODEL`) were read and tested:
+#: from 2.14.3 (a pre-release of it, and of any 2.14.x after it, counting) up to, not including, 2.15. Any other
+#: release (a later one may change a model's default, an older one has no per-model defaults) reads a missing Battery
+#: Hold as `native` (fail closed) until the table is checked against it.
+ECOFLOW_MODEL_DEFAULTS_FROM: Final = "2.14.3"
+ECOFLOW_MODEL_DEFAULTS_BEFORE: Final = (2, 15)
 #: Each known model's default Battery Hold (2.14.3 `ModelTraits.battery_hold`): native on the PowerOcean Plus only.
 #: A model not named here is taken as native (fail closed).
 ECOFLOW_HOLD_BY_MODEL: Final[dict[str, str]] = {
@@ -231,8 +237,27 @@ def ecoflow_fixed(version: str | None) -> bool:
     return from_release(version, ECOFLOW_FIXED_IN) is True
 
 
-def _setting(data: Mapping[str, Any], options: Mapping[str, Any], key: str) -> Any:
-    """A setting as the integration reads it: its options, else what its setup stored; `None` where neither has it."""
+def ecoflow_model_defaults_trusted(version: str | None) -> bool:
+    """Whether the per-model Battery Hold defaults hold for the loaded release `version`: in
+    [`ECOFLOW_MODEL_DEFAULTS_FROM`, `ECOFLOW_MODEL_DEFAULTS_BEFORE`), a pre-release counting as its release (`2.14.3b2`
+    and `2.14.4-beta.1` in, `2.15.0b1` out); `False` when it cannot be read or parsed (fail closed)."""
+    parsed = parse(version)
+    if parsed is None or from_release(version, ECOFLOW_MODEL_DEFAULTS_FROM) is not True:
+        return False
+    return parsed[0] < ECOFLOW_MODEL_DEFAULTS_BEFORE
+
+
+#: The config entry minor version (EF-PowerOcean-TcpModbus `config_flow.MINOR_VERSION`) from which the integration
+#: has copied its settings from `data` to `options` and reads options only: a value left in `data` is not run on.
+ECOFLOW_OPTIONS_ONLY_MINOR: Final = 2
+
+
+def _setting(data: Mapping[str, Any], options: Mapping[str, Any], key: str, minor_version: int | None = None) -> Any:
+    """A setting as the integration reads it; `None` where it has none. From minor version
+    `ECOFLOW_OPTIONS_ONLY_MINOR` its options only (a stale `battery_hold: native` left in `data` must not block for
+    ever); before it, or where the minor version cannot be read, its options, else what its setup stored."""
+    if isinstance(minor_version, int) and minor_version >= ECOFLOW_OPTIONS_ONLY_MINOR:
+        return options.get(key)
     if key in options:
         return options[key]
     return data.get(key)
@@ -245,12 +270,16 @@ def ecoflow_battery_hold_default(
 
     `native` up to 2.14.2 (`DEFAULT_BATTERY_HOLD`). From 2.14.3 (config entry `minor_version` 3, whose migration drops
     a stored value equal to the model's default) the model's default (`ECOFLOW_HOLD_BY_MODEL`; no model stored: the
-    three-phase PowerOcean). Only where both the entry's minor version and the loaded release say 2.14.3: an entry or
-    a release that cannot be read, an older release (a downgrade keeps the entry's minor version) or an unknown model
-    read as `native` (fail closed)."""
-    if not isinstance(minor_version, int) or minor_version < ECOFLOW_MODEL_DEFAULTS_MINOR or not ecoflow_fixed(version):
+    three-phase PowerOcean). Only where the entry's minor version says 2.14.3 and the loaded release is one the table
+    was tested on (`ecoflow_model_defaults_trusted`: 2.14.3 up to 2.15): an entry or a release that cannot be read,
+    an older release (a downgrade keeps the entry's minor version), a later one (its defaults not checked) or an
+    unknown model read as `native` (fail closed)."""
+    if (
+        not isinstance(minor_version, int) or minor_version < ECOFLOW_MODEL_DEFAULTS_MINOR
+        or not ecoflow_model_defaults_trusted(version)
+    ):
         return "native"
-    model = _setting(data, options, ECOFLOW_MODEL_KEY)
+    model = _setting(data, options, ECOFLOW_MODEL_KEY, minor_version)
     model_text = ECOFLOW_MODEL_DEFAULT if model is None else str(model).strip().lower()
     return ECOFLOW_HOLD_BY_MODEL.get(model_text, "native")
 
@@ -259,7 +288,7 @@ def _ecoflow_settings(
     data: Mapping[str, Any], options: Mapping[str, Any], minor_version: int | None, version: str | None
 ) -> tuple[SettingFlag, ...]:
     flags: list[SettingFlag] = []
-    hold = _setting(data, options, ECOFLOW_HOLD_KEY)
+    hold = _setting(data, options, ECOFLOW_HOLD_KEY, minor_version)
     hold_text = (
         ecoflow_battery_hold_default(data, options, minor_version, version)
         if hold is None else str(hold).strip().lower()
@@ -270,7 +299,7 @@ def _ecoflow_settings(
     if ecoflow_fixed(version):
         # 2.14.3 keeps control available at any poll interval: no check (a version not read keeps it).
         return tuple(flags)
-    scan = _setting(data, options, ECOFLOW_SCAN_KEY)
+    scan = _setting(data, options, ECOFLOW_SCAN_KEY, minor_version)
     try:
         scan_s = ECOFLOW_SCAN_DEFAULT_S if scan is None else float(scan)
     except (TypeError, ValueError):

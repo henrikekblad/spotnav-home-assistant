@@ -171,8 +171,9 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   or a raised reserve forced from the app (the inverter charging to the app's reserve itself). It is SpotNav's own
   state while SpotNav holds the control (`ECOFLOW_CONTROL.own_states`; `unknown` and `following_setpoint` only while
   the Control Status sensor `control_status`, always available, has `in_control` true in a state the inverter
-  follows: `control_held`, `ECOFLOW_CONTROL.unread_own`; or for the whole of SpotNav's own silence, past the
-  sensor's `handing_back` too), and stops a start as before while it does not: without
+  follows: `control_held`, `ECOFLOW_CONTROL.unread_own`; in SpotNav's own silence `unknown` for the whole of it,
+  past the sensor's `handing_back` too, `following_setpoint` only while the sensor reads `handing_back`), and stops a
+  start as before while it does not: without
   that word `unknown` is no reading and `following_setpoint` another party driving the battery. Up to 2.14.2 the
   integration writes a state only when its value changes (a steady reading is kept current on a heartbeat of the
   same poll, `site/steady_reading.py`); from 2.14.3 it writes on every poll (upstream PR #306). The plant's own house
