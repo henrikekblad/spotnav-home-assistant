@@ -847,6 +847,302 @@ so leave those voltage sensors enabled. The grid currents count so for up to 15 
 at 0 W through a long hold) for as long as the voltages move. From 2.14.3 the integration writes every reading on
 every poll and SpotNav needs no help from the voltages.
 
+**House and solar power.** SpotNav also reads the integration's **House Power** and **Solar Power**. Where the site
+measures only the grid currents (no grid power), the hardware test takes the house from these two: house power less
+solar power is what the battery would cover. Leave both enabled (they are by default). Without them, or while either
+is old or unavailable, the heartbeat step and the discharge for the house cannot be judged on such a site: neither a
+pass nor a failure, and tried again later. They count as current the same way as the grid currents: up to 2.14.2 a
+value that holds still stays current on the voltages for up to 15 minutes only. After dark, once Solar Power has sat
+at 0 W for longer than that, those two steps can therefore not be judged on 2.14.2; from 2.14.3 they can.
+
+**The hardware test first.** Nobody has run this on a plant yet, so on a Solis SpotNav only shows what it would do (as
+under shadow only, whatever the switch says) until **the site's own hardware test** (Settings → Support → Run
+hardware test) has passed on the inverter ([Becoming a tester](home-battery.md#becoming-a-tester)).
+Press Start: the test waits by itself for a moment with the house using more than the sun gives (between 08 and 21
+for the first pass, with a phone notice and a Stop button while it writes) and runs, in about twenty minutes:
+
+1. **Hold:** the force charge at 0 W; the battery must stop covering the house.
+2. **Stops by itself:** the hold again, renewed once after two minutes, then left alone while the test times how long
+   the inverter keeps it before it covers the house by itself, judged by the force's own switches turning off (the
+   house may change meanwhile; the battery's power is the cross-check). About five minutes after the renewal passes;
+   sooner (the renewal did not restart the timer), much later or never fails, and the battery is stopped either way. On
+   Solis this step must **pass**: if it could not be judged (the house's load moved, say), the test runs again later
+   by itself and does not count as passed. It comes before the grid charge, so the inverter's own timeout is seen
+   to end a hold before anything is charged.
+3. **Small grid charge:** about 1 kW under the fuse cap and within the BMS's limit; the battery must charge.
+4. **Discharge to the house:** back to Self-Use; the battery must cover the house.
+5. **Hand back:** the force stopped, both powers at 0, the timeout as found.
+
+It aborts and hands back near the fuse, if the battery charges from the grid while it waits, or when anything is
+written by someone else. A step that only had no room under the fuse at that moment (a grid charge while the house
+draws a lot) does not end the test: the steps after it still run. The result is then **not complete**, not passed:
+the card names the steps still to be shown, and the test can be run again the same day, when the house draws less.
+
+**If something goes wrong, restore by hand:** in Home Assistant set *RC Force Charge/Discharge* to *None*, *RC Force
+Battery Charge Power* and *RC Force Battery Discharge Power* to 0 and *RC Timeout* to your value (5 minutes by
+default). Then turn SpotNav's switch off. A force left standing also ends by itself once *RC Timeout* runs out.
+
+## Marstek
+
+**Marstek (Venus E, C, D, A): read through both integrations, control mapped for the Modbus one, never run on a
+device.** SpotNav reads these through either the Marstek Local API integration
+(`marstek_local_api`, Marstek's own local API, which you switch on in the Marstek app) or the Marstek Venus Modbus
+integration (`marstek_modbus`, RS485 or Modbus TCP): the battery's power and level and its size (*Rated capacity*, or
+*Battery Total Energy* over Modbus). With several batteries in one Local API entry SpotNav reads them whole, from the
+*Marstek System* device (*Total battery power*, *Average state of charge*, *Total rated capacity*). The ratings are
+learnt. Over Modbus it also reads the battery's lifetime charge and discharge counters, and its floor from
+*Discharging Cutoff Capacity* once you enable it (Venus E v1 and v2). SpotNav counts the battery as running itself
+only in the *Operating mode* "Auto" (local API; "AI", "Manual", "Passive" and "UPS" are someone else's), or in the
+*User Work Mode* "Self Consumption" with *RS485 Control Mode* off (Modbus). The local API reports the mode every
+5 minutes, and the *Marstek System* device has none, so with several batteries in one entry SpotNav cannot tell who
+runs them. The official Marstek integration (`marstek`) is not read: it reports the battery's power as a number with
+no direction. Read from the integrations' source and not yet tested on a battery: [tell us](supported.md) how yours
+reads.
+
+SpotNav's control for Marstek goes through the **Modbus integration only** (the local API has no limit to set, and its
+Passive mode, the only command there that ends by itself, is acknowledged and then dropped in field reports; on the
+local API the checklist says the Modbus integration is needed). It is behind the same switch and the same check as
+the other brands, but **nothing is written until a hardware test (below) has passed** once on the battery and its
+result was approved with a control code ([Becoming a tester](home-battery.md#becoming-a-tester)): until
+then control only logs what it would do, whatever the test-mode setting says and on a beta tester's installation
+too, and the checklist says so. After a firmware or integration update SpotNav checks the battery again by itself,
+and control runs on meanwhile; only if that check fails does the checklist ask for the hardware test again.
+
+* A **hold** sets *Max Discharge Power* to 0. The battery stays in its own self-consumption: it still stores a sun
+  surplus and covers nothing. This is a limit that is safe if it is left standing. On a Venus A or D with its own
+  solar input, a hold at 100 % may also stop its own panels.
+* A **grid charge** turns *RS485 Control Mode* on, sets *Set Charge Power* (in steps of 50 W, at most 2500 W, and
+  never more than the entity itself takes: 1500 W on a Venus A) and then *Force Mode* to charge. The battery keeps a
+  force charge until it is told otherwise: there is **no dead-man**, so if Home Assistant stops, the charge goes on
+  until the battery is full. SpotNav therefore caps a grid charge for that case, counting all of it on the one phase
+  the battery is plugged into (see [the grid charge cap](battery-grid-charging.md#the-grid-charge-cap-and-the-houses-peaks)). *Charge to SoC* is never written.
+* A **discharge for the house** is the battery's own self-consumption: nothing is written. Discharging to the grid and
+  the battery's *Max Charge Power* are not used.
+* Every **hand-back** sets *Force Mode* back to standby, turns *RS485 Control Mode* off (the battery is then in its own
+  work mode again) and sets *Max Discharge Power* back to what it was. *Set Charge Power* is left as SpotNav last wrote
+  it: it does nothing without a force charge.
+* SpotNav does not start while *Force Mode* reads anything but standby, or *RS485 Control Mode* is on (someone else's
+  force commands, such as evcc), or the work mode is not "Self Consumption".
+* **Batteries run by Omnibattery** (ffunes/Omnibattery) are not this integration's: Omnibattery is the battery's one
+  Modbus client and its own controller, so the Modbus integration's entities do not exist. SpotNav reads the
+  Omnibattery system and only watches it; it never writes to a battery Omnibattery runs.
+
+**The Marstek hardware test** (Settings → Support → Hardware test in the card, with battery control switched on and
+the four entities enabled; at most ten minutes). Press Start: it runs by itself at a suitable moment, and nothing else
+is needed from you. If you like to follow it in the Marstek app, the steps and what it shows:
+
+1. **Hold** (about a minute): *Max Discharge Power* reads 0 within some seconds; the battery stops discharging
+   (*Battery Power* near 0, or positive if the sun charges it). *RS485 Control Mode* stays off.
+2. **Charge from the grid** (a few minutes, at most 2 kW, never more than *Set Charge Power* takes (1500 W on a Venus
+   A), and less if the fuse needs it): *RS485 Control Mode* on, *Set Charge Power* at the test's power, *Force Mode*
+   charge; *Battery Power* positive at about that power, and the grid import up by about as much on the battery's
+   phase. *RS485 Control Mode* must stay on throughout: on some firmwares (148 to 151.119.115) the battery turns it
+   off by itself within a minute of a forced charge, which stops the charge. The test then fails this step and says
+   so (the plant turned RS485 control back), and SpotNav hands back. Marstek firmware V151 or newer is reported to
+   help.
+3. **Cover the house**: *Force Mode* standby, *RS485 Control Mode* off, *Max Discharge Power* back; the battery covers
+   the house again.
+4. **Hand back**: everything as it was before the test.
+
+The test stops at once and hands back if a write does not read back, if the battery does not do what it was told, or
+if a phase comes near the main fuse. If something is left behind (Home Assistant restarted mid-test, say), restore by
+hand: *Force Mode* to standby, *RS485 Control Mode* off, *Max Discharge Power* to your value (often 2500 W, or 800 W in
+Germany), then turn SpotNav's switch off. If the battery's maximum powers read 800 W after the test, toggle them in the
+Marstek app (seen after a stop in one field report). Send the result: it tells which firmware the control worked
+on. The test passes when the hold, the charge and the hand-back passed and nothing failed; only then does SpotNav
+write outside the test.
+
+## Solinteg
+
+**Solinteg (MHT, M2HT; also M-TEC Energy Butler and Wattsonic): mapped, never run on a device.** SpotNav has the
+commands for the Solinteg plugin of the SolaX Modbus integration behind the same switch and the same check, read from
+the plugin's source and from owners' notes. Nobody has run them on an inverter yet; the first to do so is a pilot.
+Nothing is written until a hardware test has passed on the inverter and its result was approved with a control code
+([Becoming a tester](home-battery.md#becoming-a-tester)).
+What it does:
+
+* **Hold:** Working Mode *EMS BattCtrl* with the battery's power target at 0. The battery stands idle and stores no
+  sun meanwhile (a surplus is exported).
+* **Charge from the grid:** *EMS BattCtrl* with the target at minus the power (negative charges). The mode is
+  written first and the target after it: owners found that values written before the mode switch read back but do
+  not act.
+* **Cover the house:** the inverter's own *General* mode. There is no EMS mode that covers the house and stores
+  nothing, so the battery also stores a sun surplus then.
+* **Hand back:** Working Mode to *General* (one write releases the battery), then the target to 0. SpotNav takes the
+  inverter only in *General*, so that is the mode it was found in.
+
+What to know before you turn it on:
+
+* **The inverter keeps the last command.** No timeout is known: if Home Assistant stops during a grid charge, the
+  charge goes on until something writes the inverter again. So a grid charge is always capped as described under
+  [The grid charge cap and the house's peaks](battery-grid-charging.md#the-grid-charge-cap-and-the-houses-peaks), and because nothing says how the inverter spreads such a charge
+  over its phases, the cap counts **all of it on one phase**: a third of what a plant known to balance gets. On a
+  small main fuse that can leave no grid charge at all until the house's peaks are learned.
+* **The inverter's own limits are not counted on.** The site import limit (Import Limit, peak shaving) may or may
+  not act under EMS control, and the Solinteg cloud has been seen to write limits back. SpotNav neither writes them
+  nor relies on them. The EMS BattCtrl Max Grid Import/Export numbers are left as you have them: if one of them
+  stops a charge, the check fails on that step and says so.
+* **Nothing left behind.** SpotNav starts nothing while the power target reads anything but 0: it would run for some
+  seconds when the mode is switched. Set it to 0 and control goes on.
+* **One Modbus client.** The dongle answers one client only: do not run another Modbus tool beside the integration.
+  It also stops answering for 4 to 8 seconds about once a minute while it uploads to the cloud. Set the
+  integration's timeout to 10 to 12 seconds, so that a write made in such a pause waits instead of failing; a write
+  the integration reports as failed stops control until you turn it on again. SpotNav waits up to three minutes
+  for a written value to show (one minute on other brands); a hand-back to *General* waits one minute and is then
+  written again.
+* **The cloud and the app.** If the Solinteg app, the cloud or another controller (Samvolt, CheckWatt, Enequi)
+  changes the Working Mode while SpotNav runs it, SpotNav hands back and stops; it never writes over them.
+* **Writes a day:** 500 to the power targets, 96 to the modes. Nobody states whether the inverter keeps the targets
+  in flash.
+* **Restore by hand:** set Working Mode to *General* and the EMS BattCtrl Charge Discharge Power Target (and the
+  three phase numbers) to 0.
+
+Please [tell us](supported.md) what the check says on yours.
+
+## Victron ESS (mapped, not yet tested on a plant)
+
+For a GX device with a MultiPlus or Quattro and the ESS assistant, through the **Victron GX** integration in Home
+Assistant core or the HACS **Victron MQTT**. Nobody has run it on a plant yet: it is built from Victron's own page
+"ESS mode 2 and 3" and the integrations' source, it sits behind the same switch and the same check, and a
+[field report](supported.md) is what it needs. Nothing is written until a hardware test has passed on the plant and
+its result was approved with a control code ([Becoming a tester](home-battery.md#becoming-a-tester)). The community Modbus integration (`victron`) is read only: its
+maximum inverter power cannot show "no limit" as a value SpotNav could write back. With the HACS integration set
+to its read-only operation mode the controls are sensors, and SpotNav finds nothing to write. The ESS minimum SoC is
+read as the battery's floor either way, a number or a sensor (the Modbus integration has it as a sensor unless its
+advanced options are on). The Modbus integration's grid meter is found by itself; on a GX without a grid meter, the
+GX's grid power per phase and the Multi's AC-input current and voltage are offered instead, which see only what
+passes through the Multi.
+
+The battery's rating is not the BMS's current limit alone: a large bank may allow 16 kW behind a Multi whose charger
+carries 6 kW. SpotNav plans with the lowest of the BMS's limit, the Multi's *Nominal inverter power* and your own
+*ESS max charge power limit*, *ESS max charge current* (DVCC) and *ESS max inverter power limit*, and lowers it
+further if the battery is seen to stop under what was asked ([how a rating is learnt](battery-plan.md)). The
+discharge is asked by the house too: a battery that holds a steady level for an hour while the house still imports
+has shown what the Multi inverts, also in shadow and on the Modbus integration, which has no nominal power.
+
+SpotNav takes the plant only in an *Optimized* ESS mode with Dynamic ESS off, and uses Victron's two documented
+ways in:
+
+* **Mode 2, the GX keeps running its own loop.** A hold sets *ESS max inverter power limit* to 0 (the battery does
+  not discharge; the sun is still stored). A discharge for the house sets *ESS max charge power limit* to 0 (the
+  GX covers the house as always; an MPPT on the battery side still charges, the limit is the Multi's). A grid charge
+  sets the max charge power to the rate and the *AC power setpoint*, which is the **grid's** power and not the
+  battery's (positive takes from the grid), to the house's load now plus the rate. When the house then draws more
+  the battery takes less, and it helps once the house alone passes the setpoint; the setpoint is not moved to
+  follow the house, since it is a setting on the GX and Victron warns that writing it often wears the GX's flash.
+  These are settings and stay if Home Assistant stops, so this charge runs under the usual cap, reckoned as if the
+  Multis were all on one phase (the integration does not say how many there are).
+* **Mode 3, external control, for a charge per phase** on a three-phase system. SpotNav sets *ESS mode (Hub4)* to
+  external control and writes *AC power setpoint L1/L2/L3*. Such a setpoint is the power on that Multi's **AC
+  input**, not a battery target ("Power to/from AC-input = Power to/from battery + Power to/from AC-output"), so
+  SpotNav writes the load on that Multi's AC output plus the charge it wants there, and follows that load. Loads
+  wired beside the Multis are seen by your grid meter and by the fuse rule. Handing back is one write, the ESS
+  mode as it was found, and the GX runs all three phases again; SpotNav never leaves a setpoint behind, since
+  outside external control the GX writes them itself.
+
+**The watchdog, and what it does not change yet.** Victron: "These registers must be written once every 60
+seconds, or the Multi will go into Passthru." SpotNav writes each setpoint again every 20 seconds. By that rule a
+charge per phase would stop by itself within a minute of Home Assistant stopping, but nobody has seen it happen on
+a plant, and a firmware where it does not act, or something else on the GX that writes the setpoints (a Node-RED
+flow, a script), would leave them standing. So SpotNav counts on it nowhere: each phase's cap is reckoned as for
+Sigenergy, with the house at its learned peak on that phase, and covers the whole setpoint that would stand (the
+load behind the Multi plus the charge). On top of that each phase is filled only by what it has free **now**, to
+4 A under the fuse, checked at every look, and a phase within 1 A of the fuse hands everything back at once.
+If the Multis do fall back, they stay in passthru (the battery neither charges nor covers the house) until Home
+Assistant is back and hands the ESS mode back, which it does first thing.
+
+What a field test must show before the fallback may be counted on (per Venus OS version): a charge per phase of
+at least 1 kW on each phase, then Home Assistant stopped mid-charge with the ESS mode still in external control;
+within 70 seconds each Multi's AC input power falls to its AC output's load (the battery about 0 on each phase)
+and stays there for 5 minutes, while the setpoints still read what SpotNav last wrote; the same after 10 minutes
+of renewals, the charge never dropping meanwhile; and nothing else on the GX writing the setpoints (no Node-RED
+flow, Dynamic ESS off). Until a report shows that, a charge per phase on a house whose learned peak fills a phase
+gets nothing on that phase.
+
+The check's per-phase step is the same as for Sigenergy ([Grid charging per
+phase](battery-grid-charging.md#grid-charging-per-phase)), with the Multi's own power per phase read as its output power
+less its input power.
+
+**If Home Assistant never comes back, or something goes wrong, restore by hand** (in Home Assistant, or on the
+GX under Settings → ESS):
+
+* **ESS mode (Hub4)** back to the mode you had, *Optimized (with BatteryLife)* or *Optimized (without
+  BatteryLife)*. Left in external control the Multis stay in passthru: no charging, no covering the house.
+* **AC power setpoint** (the grid setpoint) back to your usual value. Left at the house plus a charge rate, the
+  GX keeps importing that much and the battery stays full from the grid, day after day.
+* **ESS max charge power** and **ESS max inverter power limit** back to what you had (-1 is no limit). A hold
+  leaves the inverter limit at 0, a discharge for the house the charge power at 0.
+* **Hub4 disable charge** and **Hub4 disable feed-in**: SpotNav turns both off for a charge per phase and does not
+  turn them back, because outside external control the GX sets them itself. If either stays off while you had
+  feed-in disabled on the GX, set it back.
+
+**What the first field report should say,** beside the fallback test above: whether both Hub4 flags read what the
+GX sets again within a minute of a hand-back (SpotNav counts on that, from Victron's documentation, not from a
+plant); the setpoints the GX writes outside external control; and the Venus OS version.
+
+## EcoFlow PowerOcean (mapped, not yet tested on a plant)
+
+For a PowerOcean through the HACS integration **EF-PowerOcean-TcpModbus** (`ef_powerocean_tcpmodbus`), which talks
+Modbus TCP to the inverter on your network. Modbus must first be enabled on the inverter by EcoFlow's support or
+your installer, and the inverter answers one Modbus client at a time: the other EcoFlow integration's local mode,
+evcc or an installer's tool on the same inverter lock this one out. The other integration (`ecoflow_energy`) and
+EcoFlow's cloud are read only in SpotNav; the cloud has no power setpoint for a PowerOcean at all.
+
+SpotNav takes the battery only while the EcoFlow app runs it in self-consumption and the integration's **Modbus
+Control** switch is off. It then uses the integration's own controls: it turns Modbus Control on, sets the power of
+the mode it wants and then **Battery Mode**: *Hold Battery* for a hold (the battery stands idle; at 100 % this also
+curtails the panels), *Charge Battery* at the rate for a grid charge, *Automatic* (the inverter's own
+self-consumption) to cover the house, and *Discharge Battery* at the rate to sell. The power is the battery's own,
+positive charging. A hand-back sets Battery Mode to Automatic first, which the inverter takes at once, then turns
+Modbus Control off. **While Modbus Control is on the EcoFlow app is locked**, and it stays locked for about a minute
+after: the inverter keeps obeying what it was last sent until its heartbeat runs out.
+
+**Operating mode 7.** While the inverter follows a setpoint (SpotNav's command, or a charge or raised reserve you
+force from the EcoFlow app) its operating mode is 7, "following a setpoint". The integration named it
+*battery_heating* up to 2.14.2, shows it as *unknown* in 2.14.3 betas 1 and 2, and names it *following_setpoint*
+from 2.14.3-beta.3. SpotNav counts it as its own state only while it runs the battery: *unknown* and
+*following_setpoint* only while the integration's **Control Status** sensor says it is in control (its
+`in_control` attribute) and the status is not one where the inverter refuses or cannot follow the command (not
+accepted, inverter fault, off grid, battery disconnected, inconsistent readings), or during the whole of the
+hardware test's heartbeat step, where SpotNav itself turned Modbus Control off and the inverter may still follow
+the last command (never when someone else turned it off). Otherwise an *unknown* mode is no reading, and SpotNav
+hands the battery back after a minute; *following_setpoint* means another party (another Modbus client, or the
+inverter charging to the app's reserve) drives the battery, and SpotNav hands it back at once. It never starts on
+either.
+
+**The heartbeat.** The integration writes a heartbeat to the inverter every 20 seconds while Modbus Control is on,
+and the inverter obeys commands only while it is fresh: about a minute after the last one it goes back to the app's
+own settings by itself. So a command ends on its own when Home Assistant stops. It does **not** end while Home
+Assistant runs and only SpotNav is stuck, since the integration keeps beating; SpotNav hands back actively when it
+stops or unloads, and its fuse cap for a grid charge is reckoned as for Sigenergy (the house at its learned peak,
+the whole charge on one phase, since EcoFlow does not say how a three-phase unit spreads it). The integration's
+default powers are kept by the integration; SpotNav leaves the last rate it used in Charge Battery and Discharge
+Battery, which matters only if you select those modes yourself.
+
+**Two of the integration's settings** (EF-PowerOcean-TcpModbus → Configure) hold control, the hardware test and a
+test action back until they are right; the checklist names them. **Battery Hold** must be *Emulated*: *Native*
+switches the battery off in the inverter, which a plain PowerOcean ignored, and the inverter keeps it when Home
+Assistant stops. Where none is stored, 2.14.3 and later run on the model's default (*Emulated* on every model but
+the PowerOcean Plus, whose default is *Native*); 2.14.2 and older run on *Native*. Up to 2.14.2 the **Poll
+Interval** must also be 10 seconds or less (5 is its default): at 30 seconds the inverter dropped the link between
+polls and every command was lost. From 2.14.3 any poll interval works. While SpotNav cannot read the integration's
+version it checks as for 2.14.2.
+
+**Steady readings.** Up to 2.14.2 the integration writes a reading only when its value changes, so a battery held at
+0 W or a grid current that holds still would look as old as a lost link; SpotNav counts such a reading as current
+while the integration's AC voltages of the same inverter (the grid currents: the meter's own voltages) keep moving,
+so leave those voltage sensors enabled. The grid currents count so for up to 15 minutes, the battery's power (still
+at 0 W through a long hold) for as long as the voltages move. From 2.14.3 the integration writes every reading on
+every poll and SpotNav needs no help from the voltages.
+
+**House and solar power.** SpotNav also reads the integration's **House Power** and **Solar Power**. Where the site
+measures only the grid currents (no grid power), the hardware test takes the house from these two: house power less
+solar power is what the battery would cover. They count the same way as the grid currents: up to 2.14.2 a steady
+value stays current on the voltages for up to 15 minutes, so after dark, when solar power has sat at 0 W for longer,
+the test waits for 2.14.3 or later. Leave both enabled (they are by default). Without them,
+or while either is old or unavailable, the heartbeat step and the discharge for the house cannot be judged on such a
+site: neither a pass nor a failure, and tried again later.
+
 **The hardware test first.** Nobody has run this on a plant yet, so on a PowerOcean SpotNav only shows what it would
 do (as under shadow only, whatever the switch says) until **the site's own hardware test** (Settings → Support → Run
 hardware test) has passed once on the battery and its result was approved with a control code
