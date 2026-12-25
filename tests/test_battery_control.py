@@ -839,17 +839,25 @@ def _plant_house(hass: HomeAssistant, load_w: str, pv_w: str) -> dict[str, str]:
 
 
 async def test_a_site_without_grid_power_judges_the_discharge_on_the_plants_own_house(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], freezer: Any
 ) -> None:
     """A site that measures only its currents (no grid power): the discharge for the house is judged on the plant's
-    own house load less its solar power, as the site's grid import less the battery's charge would be."""
+    own house load less its solar power, as the site's grid import less the battery's charge would be. The clock
+    follows the looks and the integration reports both every poll, so their age at each look is a poll's."""
     site, controller, plant = await _site(hass, monkeypatch, hass_storage)
     monkeypatch.setattr(BatteryControl, "_grid_import_kw", lambda self: None)
-    _plant_house(hass, f"{HOUSE_KW * 1000:g}", "0")
+    ids = _plant_house(hass, f"{HOUSE_KW * 1000:g}", "0")
     control = BatteryControl(hass, controller)
     await control.async_start()
     _options(hass, site, enabled=True, shadow_only=False)
-    await _looks(control, dt_util.now(), 250)
+    now = dt_util.now()
+    for _ in range(250):
+        freezer.move_to(now)
+        for entity_id, watts in ((ids["plant_total_load_power"], f"{HOUSE_KW * 1000:g}"),
+                                 (ids["plant_photovoltaic_power"], "0")):
+            hass.states.async_set(entity_id, watts, {"unit_of_measurement": "W"}, force_update=True)
+        await control.async_look(now)
+        now += timedelta(seconds=10)
     report = control.report()
     assert {mode: row["outcome"] for mode, row in report["modes"].items()} == {
         "hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "normal": "restored",
@@ -867,20 +875,23 @@ async def test_the_plants_own_house_counts_only_while_both_readings_are_current(
     control = BatteryControl(hass, controller)
     facts = control._read_facts()
     assert (facts.plant_load_kw, facts.plant_pv_kw) == (1.8, 0.3)
-    assert control._plant_house_net_kw(facts) == pytest.approx(1.5)
+    house = control._plant_house_net_kw
+    assert house(facts, dt_util.utcnow()) == pytest.approx(1.5)
     # The sun's reading not reported for longer than a battery reading may be: no house, never the load alone.
     freezer.tick(READING_MAX_AGE_S / 2)
     hass.states.async_set(ids["plant_total_load_power"], "1800", {"unit_of_measurement": "W"}, force_update=True)
     freezer.tick(READING_MAX_AGE_S / 2 + 1.0)
-    assert control._plant_house_net_kw(facts) is None
+    assert house(facts, dt_util.utcnow()) is None
+    # Reckoned at the look's own time, not the clock's: a look a minute earlier found both current.
+    assert house(facts, dt_util.utcnow() - timedelta(minutes=1)) == pytest.approx(1.5)
     hass.states.async_set(ids["plant_photovoltaic_power"], "300", {"unit_of_measurement": "W"}, force_update=True)
-    assert control._plant_house_net_kw(facts) == pytest.approx(1.5)
+    assert house(facts, dt_util.utcnow()) == pytest.approx(1.5)
     # Either not read (gone from the facts' sources, or no value): none.
-    assert control._plant_house_net_kw(replace(facts, plant_pv_kw=None)) is None
-    assert control._plant_house_net_kw(replace(facts, sources={})) is None
-    assert control._plant_house_net_kw(replace(facts, plant_load_kw=math.nan)) is None
+    assert house(replace(facts, plant_pv_kw=None), dt_util.utcnow()) is None
+    assert house(replace(facts, sources={}), dt_util.utcnow()) is None
+    assert house(replace(facts, plant_load_kw=math.nan), dt_util.utcnow()) is None
     hass.states.async_remove(ids["plant_total_load_power"])
-    assert control._plant_house_net_kw(facts) is None
+    assert house(facts, dt_util.utcnow()) is None
     await control.async_shutdown()
 
 

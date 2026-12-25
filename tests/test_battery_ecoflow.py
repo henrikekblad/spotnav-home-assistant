@@ -1058,6 +1058,8 @@ def _night_house_net_kw(hass: Any, freezer: Any, at: str) -> float | None:
     the hardware test (`VerifyDriver._plant_house_net_kw`)."""
     from types import SimpleNamespace  # noqa: PLC0415
 
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
     from custom_components.spotnav.battery.control.verify_driver import VerifyDriver  # noqa: PLC0415
     from tests.test_steady_reading import _home, _house_and_sun, _plant, _poll, _set  # noqa: PLC0415
 
@@ -1072,7 +1074,9 @@ def _night_house_net_kw(hass: Any, freezer: Any, at: str) -> float | None:
     _set(hass, plant["house_power"], "2000", "W")
     facts = replace(_facts("ecoflow"), plant_load_kw=2.0, plant_pv_kw=0.0,
                     sources={"plant_load": plant["house_power"], "plant_pv": plant["solar_power"]})
-    return VerifyDriver._plant_house_net_kw(SimpleNamespace(hass=hass), facts)  # type: ignore[arg-type]
+    return VerifyDriver._plant_house_net_kw(  # type: ignore[arg-type]
+        SimpleNamespace(hass=hass), facts, dt_util.utcnow()
+    )
 
 
 async def test_after_dark_on_2_14_2_the_hardware_test_is_judged_on_a_steady_zero_sun(hass: Any, freezer: Any) -> None:
