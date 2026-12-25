@@ -175,7 +175,12 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   sensor's `handing_back` too), and stops a start as before while it does not: without
   that word `unknown` is no reading and `following_setpoint` another party driving the battery. Up to 2.14.2 the
   integration writes a state only when its value changes (a steady reading is kept current on a heartbeat of the
-  same poll, `site/steady_reading.py`); from 2.14.3 it writes on every poll (upstream PR #306).
+  same poll, `site/steady_reading.py`); from 2.14.3 it writes on every poll (upstream PR #306). The plant's own house
+  load `house_power` (40519) and solar power `solar_power` (40523, or the strings' sum where the integration computes
+  it) are `plant_load_power` and `plant_pv_power` (`definitions.py`, `powerocean/registers.py`, 2.14.2: W, positive
+  for use and production; enabled by default). A site that measures only the grid-side currents has no grid power, so
+  the hardware test reads the house from them (`control/verify_driver.py`); `ecoflow_energy` has no `house_power`
+  and reads none.
 
 * Kostal Plenticore (plus, G1 to G3, with a BYD battery), read 2026-11-23 (`plans/research_integrations/kostal_control_2026-11-23.md`),
   one adapter for two integrations (the control, on `kostal_modbus_control` only, is `commands.KOSTAL_CONTROL`). Core `kostal_plenticore` (home-assistant/core `42f4a32`, pykoplenti
@@ -1487,6 +1492,12 @@ ECOFLOW: Final = Adapter(
         frozenset({"handing_back"}),
     ),
     reserves=(ReserveSource(_key("battery_reserve_effective")),),
+    # `ef_powerocean_tcpmodbus`'s house load (40519) and solar power (40523, or the strings' sum where the integration
+    # computes it), both in W and positive for use and production (`definitions.py`, `powerocean/registers.py`,
+    # 2.14.2). The battery's power is not marked DC, so no inverter loss is learnt from them; the hardware test reads
+    # the house from them where the site's grid power is not read (`control/verify_driver.py`).
+    plant_load_power=_key("house_power"),
+    plant_pv_power=_key("solar_power"),
 )
 
 #: Kostal Plenticore through core `kostal_plenticore` or HACS `kostal_modbus_control` (see the module; the control is
