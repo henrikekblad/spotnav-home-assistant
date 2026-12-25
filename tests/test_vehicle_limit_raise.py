@@ -13,6 +13,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from custom_components.spotnav.execution.controller import ChargingController
+from custom_components.spotnav.execution.controller import limit_raise as lrc
 from custom_components.spotnav.execution.ownership_state import CarEndedRecord
 from custom_components.spotnav.runtime import domain_data
 from custom_components.spotnav.vehicles import vehicle_charge_limit, vehicle_charge_start, vehicle_limit_raise as lr
@@ -861,6 +862,71 @@ async def test_a_car_at_its_limit_is_raised_only_soon_after_the_plans_watch_saw_
     assert _limit_state(hass, limit) == "80"
     controller._plan_car_ended = (controller._session_generation - 1, dt_util.utcnow())  # noqa: SLF001
     assert not controller._limit_raise_charge_runs()  # noqa: SLF001 - an earlier plug-in's
+
+
+async def test_no_raise_after_the_car_ended_the_charge_at_its_own_limit_caps_the_target_there_for_the_plug_in(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The car stops at its own limit (80 %) below the target (90 %) and no raise is made (here: always too soon). Once
+    `RAISE_AFTER_PLAN_END_S` has passed since the plan's watch saw the car end the plan's charge, no raise can come in
+    this plug-in: the car's own limit caps the target again, the car reads full at it and the plan ends, and the
+    planner is told. Before, the target stayed planned past the limit until the unplug, and so did the plan."""
+    monkeypatch.setattr(lr, "raise_skip_reason", lambda *_args: lr.SKIP_TOO_SOON)
+    controller, halo, _reading, car, limit = await _charging(hass, freezer, level=80.0)
+    told: list[tuple[str | None, bool]] = []
+    controller.set_car_ended_observer(lambda vehicle_id, full: told.append((vehicle_id, full)))
+    assert controller.limit_raise_max(car) == 100.0 and controller.vehicle_limit_percent(car) == 90.0
+    # The car stops taking the charge at its own limit; the plan's watch sees it end the plan's charge.
+    halo.status("suspended_ev")
+    halo.amps(0.0)
+    await _later(hass, freezer, 6 * 60)
+    ended = controller._plan_car_ended  # noqa: SLF001
+    assert ended is not None and ended[0] == controller._session_generation  # noqa: SLF001
+    assert told == [(car, False)], "not full while a raise was still expected"
+    assert controller.plan is not None and controller.limit_raise_max(car) == 100.0
+    assert _limit_state(hass, limit) == "80"
+
+    await _later(hass, freezer, lrc.RAISE_AFTER_PLAN_END_S + 60)
+    assert _limit_state(hass, limit) == "80", "nothing written"
+    assert controller.limit_raise_max(car) is None
+    assert not controller.limit_raise_owns_target(car, 90.0)
+    assert controller.vehicle_limit_percent(car) == 80.0
+    assert controller.plan is None, "full at its own limit: the plan ended"
+    assert told[-1] == (car, True)
+    assert len(told) == 2, "given up once for the plug-in"
+
+
+async def test_a_new_plug_in_expects_a_raise_again_after_one_was_given_up(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, halo, _reading, car, _limit = await _charging(hass, freezer, level=80.0)
+    halo.status("suspended_ev")  # the car draws nothing
+    halo.amps(0.0)
+    controller._plan_car_ended = (controller._session_generation, T0)  # noqa: SLF001 - the plan's watch saw it end
+    freezer.move_to(T0 + timedelta(seconds=lrc.RAISE_AFTER_PLAN_END_S - 30))
+    controller._look_at_limit_raise_give_up()  # noqa: SLF001
+    assert controller.limit_raise_max(car) == 100.0, "still within the time a raise may come"
+    freezer.move_to(T0 + timedelta(seconds=lrc.RAISE_AFTER_PLAN_END_S + 30))
+    controller._look_at_limit_raise_give_up()  # noqa: SLF001
+    assert controller.limit_raise_max(car) is None
+    # Another plug-in (the charger's generation moves at every plug-in and unplug): a raise is expected again.
+    controller._session_generation += 1  # noqa: SLF001
+    assert controller.limit_raise_max(car) == 100.0
+
+
+async def test_a_car_that_ended_the_charge_well_below_its_own_limit_still_expects_a_raise(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    controller, halo, reading, car, _limit = await _charging(hass, freezer, level=60.0)
+    halo.status("suspended_ev")  # the car draws nothing
+    halo.amps(0.0)
+    controller._plan_car_ended = (controller._session_generation, T0)  # noqa: SLF001
+    freezer.move_to(T0 + timedelta(seconds=lrc.RAISE_AFTER_PLAN_END_S + 30))
+    controller._look_at_limit_raise_give_up()  # noqa: SLF001
+    assert controller.limit_raise_max(car) == 100.0, "stopped for a reason of its own: a later charge may raise it"
+    reading.percent = 78.0
+    controller._look_at_limit_raise_give_up()  # noqa: SLF001
+    assert controller.limit_raise_max(car) is None
 
 
 async def test_a_timed_out_raise_that_lands_later_is_stopped_at_the_target_and_put_back(

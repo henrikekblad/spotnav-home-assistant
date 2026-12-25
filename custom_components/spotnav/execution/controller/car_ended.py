@@ -351,8 +351,10 @@ class CarEnded(ChargerHost):
         self._observe_car_idle()
         # The car refusing the offered current first: a start in the car begins the plan watch's idle clock again.
         self._look_at_car_start()
-        # A target above the car's own limit: the limit raised as the car nears it (`vehicles/vehicle_limit_raise.py`).
+        # A target above the car's own limit: the limit raised as the car nears it (`vehicles/vehicle_limit_raise.py`),
+        # or, once none came after the car ended the plan's charge, no longer expected in this plug-in.
         self._look_at_limit_raise()
+        self._look_at_limit_raise_give_up()
         self._look_at_plan_charge()
 
     @callback
@@ -497,30 +499,73 @@ class CarEnded(ChargerHost):
                 # A level read from now on can show room in an open window (`_end_car_ended_wait_locked`).
                 self._async_arm_target_listener()
             if full:
-                if await self._leave_on_locked(
-                    core_events.LEAVE_ON_CAR_ENDED,
-                    completion="vehicle_full",
-                    target_soc_percent=plan.target_soc_percent,
-                    soc_percent=None if reading is None else reading.soc_percent,
-                ):
-                    # A charge to the car's own limit the car ended full: the plan ends, the charger is left on for
-                    # what the car draws on its own (`left_on.py`).
-                    pass
-                elif plan.target_soc_percent is not None:
-                    self._target_stopping = True
-                    try:
-                        await self._target_stop_locked(reading, gated=True, car_ended=True)
-                    finally:
-                        self._target_stopping = False
-                else:
-                    await self._need_met_locked(completion="vehicle_full")
+                await self._end_plan_car_ended_full_locked(plan, reading)
             self._notify()
+        self._tell_car_ended(vehicle_id, full)
+
+    def _tell_car_ended(self, vehicle_id: str | None, full: bool) -> None:
+        """Tell the observer (`set_car_ended_observer`) that the car ended the plan's charge, and whether it is full."""
         observer = self._car_ended_observer
         if observer is not None:
             try:
                 observer(vehicle_id, full)
             except Exception:  # noqa: BLE001 - the charge is decided; telling it must not undo that
-                _LOGGER.exception("SpotNav charger %s: telling that the car ended the charge failed", entry_id)
+                _LOGGER.exception("SpotNav charger %s: telling that the car ended the charge failed", self.entry_id)
+
+    async def _end_plan_car_ended_full_locked(self, plan: ChargingPlan, reading: SocReading | None) -> None:
+        """The car ended the plan's charge and reads full for it: the plan ends. A charge to the car's own limit is
+        left on for what the car draws on its own (`left_on.py`); else a target's stop, with its record, or a met
+        need. With the lock held."""
+        if await self._leave_on_locked(
+            core_events.LEAVE_ON_CAR_ENDED,
+            completion="vehicle_full",
+            target_soc_percent=plan.target_soc_percent,
+            soc_percent=None if reading is None else reading.soc_percent,
+        ):
+            return
+        if plan.target_soc_percent is not None:
+            self._target_stopping = True
+            try:
+                await self._target_stop_locked(reading, gated=True, car_ended=True)
+            finally:
+                self._target_stopping = False
+        else:
+            await self._need_met_locked(completion="vehicle_full")
+
+    async def _async_car_full_after_raise_given_up(self) -> None:
+        """No raise of the car's own limit came after the car ended the plan's charge (`_look_at_limit_raise_give_up`):
+        its own limit caps the target again, so its level read now may say it is full, which the end itself could not
+        say while a raise was expected. The plan ends then as at the car's end, under the lock and as an automatic
+        decision; not while the car draws, a charge that is not the plan's runs, a start is pending, a top-off runs or
+        the target is being stopped. The observer is told either way: the planner plans again on the car's own
+        limit."""
+        async with self._automatic(AUTOMATIC_STOP) as allowed:
+            plan = self.plan
+            if plan is None or plan.vehicle_id is None:
+                return
+            vehicle_id = plan.vehicle_id
+            reading = self._level_of(vehicle_id)
+            full = car_ended_full(
+                reading,
+                target_soc_percent=plan.target_soc_percent,
+                vehicle_max_percent=self.vehicle_limit_percent(vehicle_id),
+            )
+            if (
+                full
+                and allowed
+                and not (self._control_on and not self._is_plan_charge)
+                and not self.start_pending
+                and self.top_off_until is None
+                and not self._target_stopping
+                and not self._car_drawing_now()
+            ):
+                _LOGGER.info(
+                    "SpotNav charger %s: the car reads full at its own limit with no raise to come; the plan ends",
+                    self.entry_id,
+                )
+                await self._end_plan_car_ended_full_locked(plan, reading)
+            self._notify()
+        self._tell_car_ended(vehicle_id, full)
 
     def _car_ended_wait_for(
         self, plan: ChargingPlan, reading: SocReading | None, full: bool

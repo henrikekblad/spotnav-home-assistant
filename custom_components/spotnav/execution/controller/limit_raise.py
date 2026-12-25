@@ -22,7 +22,8 @@ else:
 _LOGGER = logging.getLogger(__name__)
 
 #: How soon after the plan's watch saw the car end the plan's charge at its own limit the limit may still be raised
-#: for it: a car stopped long ago may be asleep, and a write would wake it.
+#: for it: a car stopped long ago may be asleep, and a write would wake it. With no raise recorded by then, none is
+#: expected in that plug-in any more (`_look_at_limit_raise_give_up`).
 RAISE_AFTER_PLAN_END_S = 10 * 60.0
 
 
@@ -59,7 +60,13 @@ class LimitRaise(ChargerHost):
         if raised is not None:
             return raised
         plug_in = self._limit_raise_plug_in(vehicle_id)
-        return None if plug_in is None else _raise.raise_possible_max(self.hass, vehicle_id, plug_in)
+        if plug_in is None or self._limit_raise_given_up_here():
+            return None
+        return _raise.raise_possible_max(self.hass, vehicle_id, plug_in)
+
+    def _limit_raise_given_up_here(self) -> bool:
+        """Whether no raise is expected in this plug-in any more (`_look_at_limit_raise_give_up`)."""
+        return self._limit_raise_given_up is not None and self._limit_raise_given_up == self._session_generation
 
     def limit_raise_owns_target(self, vehicle_id: str | None, target_percent: float | None) -> bool:
         """Whether `target_percent` is one SpotNav raises (or raised) the car's limit to in this plug-in: at most
@@ -73,7 +80,7 @@ class LimitRaise(ChargerHost):
         if raised is not None:
             return target_percent <= raised + _raise.SAME_PCT
         plug_in = self._limit_raise_plug_in(vehicle_id)
-        if plug_in is None:
+        if plug_in is None or self._limit_raise_given_up_here():
             return False
         own = self.vehicle_own_limit_percent(vehicle_id)
         return (
@@ -130,6 +137,8 @@ class LimitRaise(ChargerHost):
                 "putting the car's charge limit back",
             )
             return
+        if self._limit_raise_given_up_here():
+            return
         target = None if plan is None else plan.target_soc_percent
         limit = self.vehicle_own_limit_percent(vehicle_id)
         level, _estimated = self._car_start_level(vehicle_id)
@@ -153,6 +162,49 @@ class LimitRaise(ChargerHost):
                 "raising the car's charge limit",
             ),
             "raising the car's charge limit",
+        )
+
+    @callback
+    def _look_at_limit_raise_give_up(self) -> None:
+        """One look: the plan's watch saw the car end the plan's charge in this plug-in more than
+        `RAISE_AFTER_PLAN_END_S` ago, the car draws nothing now, no raise is recorded for the plug-in and one is still
+        expected (`limit_raise_max`): the window in which a car stopped at its limit is raised is over. So none is
+        expected in this plug-in any more: the car's own limit caps the target again, the plan is ended when the car
+        reads full at it (`_async_car_full_after_raise_given_up`), and the planner plans again. Not for a car whose
+        level reads well below its own limit (by more than `RAISE_WITHIN_PCT`): it stopped for a reason of its own,
+        and a later charge of the plan's that nears the limit may still raise it. A new plug-in expects a raise again."""
+        ended = self._plan_car_ended
+        if (
+            self._shut_down
+            or ended is None
+            or ended[0] != self._session_generation
+            or self._limit_raise_given_up_here()
+            or (dt_util.utcnow() - ended[1]).total_seconds() <= RAISE_AFTER_PLAN_END_S
+            or self._car_drawing_now()
+        ):
+            return
+        plan = self.plan
+        vehicle_id = None if plan is None else plan.vehicle_id
+        if plan is None or not vehicle_id or plan.target_soc_percent is None:
+            return
+        if self._limit_raised_here(vehicle_id) is not None or self.limit_raise_max(vehicle_id) is None:
+            return
+        limit = self.vehicle_own_limit_percent(vehicle_id)
+        if limit is None or plan.target_soc_percent <= math.floor(limit):
+            return
+        level, _estimated = self._car_start_level(vehicle_id)
+        if level is not None and level < limit - _raise.RAISE_WITHIN_PCT:
+            return
+        self._limit_raise_given_up = self._session_generation
+        _LOGGER.info(
+            "SpotNav charger %s: no raise of the car's own limit of %.0f %% came after it ended the charge; the target "
+            "of %.0f %% is capped at that limit for this plug-in",
+            self.entry_id,
+            limit,
+            plan.target_soc_percent,
+        )
+        self._async_spawn(
+            self._async_car_full_after_raise_given_up(), "the car's end of the plan's charge, with no raise to come"
         )
 
     def _put_back_limit_at_unplug(self, *, seen: bool) -> None:
