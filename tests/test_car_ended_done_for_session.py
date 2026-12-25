@@ -437,6 +437,30 @@ async def test_a_level_read_since_that_shows_room_charges_the_car_again(
     await world.shutdown()
 
 
+async def test_a_plan_done_for_the_plug_in_reserves_nothing_in_the_battery_plan_until_the_car_draws_again(
+    hass: HomeAssistant, timers: FakeScheduler, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The windows of a plan the car's end made done take no power from the battery plan (`site_car_windows`): the
+    home battery is free to charge in them. A car that draws again brings them back, a change of the battery plan's
+    inputs that plans it again."""
+    from types import SimpleNamespace
+
+    from custom_components.spotnav import runtime
+    from custom_components.spotnav.battery.plan_runtime import site_car_windows
+    from custom_components.spotnav.const import CONF_CHARGER_ENTRY_IDS
+
+    world = await _ended(hass, timers, NoLevel())
+    controller = world.controller
+    assert controller.car_ended_done is not None and controller.plan is not None
+    monkeypatch.setattr(runtime, "controller_for", lambda _hass, entry_id: controller if entry_id == "car" else None)
+    site = SimpleNamespace(config={CONF_CHARGER_ENTRY_IDS: ["car"]})
+    assert site_car_windows(hass, site) == []  # type: ignore[arg-type]
+    controller._car_drawing = lambda: True  # type: ignore[method-assign]  # noqa: SLF001 - the car draws again
+    assert controller.car_ended_done is None
+    assert len(site_car_windows(hass, site)) == len(controller.plan.windows) > 0  # type: ignore[arg-type]
+    await world.shutdown()
+
+
 async def test_a_persons_start_still_charges_the_car_and_a_plug_in_again_ends_it(
     hass: HomeAssistant, timers: FakeScheduler, freezer: Any
 ) -> None:

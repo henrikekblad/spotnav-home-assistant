@@ -67,7 +67,9 @@ from .manual_pause import ManualChargeWatch
 from ..core import events as core_events
 from ..core.ownership import REASON_MIN_SOC
 from .min_soc_floor import ORIGIN_MIN_SOC
+from ..const import GUEST_VEHICLE_ID
 from ..vehicles.guest import is_guest
+from ..vehicles.vehicle_discovery import resolve_target_vehicle
 from .session_runner import CommandOutcome, NullRunner, SessionRunner
 
 
@@ -426,6 +428,27 @@ class AutoApplication:
         )
 
 
+def target_vehicle_id(settings: AutoSettings, snapshot: Any) -> str | None:
+    """The car a target plan is for: the one the planner resolved the stored target to (`AutoSnapshot.vehicle_id`:
+    the stored car while it is a candidate, else the only one), else the stored one. A stored car that is no longer
+    a candidate must not name the plan: the charger reads the level, the limit and the raise by the plan's car."""
+    resolved = getattr(snapshot, "vehicle_id", None)
+    if isinstance(resolved, str) and resolved:
+        return resolved
+    return settings.target.vehicle_id
+
+
+def resolved_target_vehicle_id(hass: HomeAssistant, settings: AutoSettings) -> str | None:
+    """The car the charger's stored target is for, resolved as the planner and the dashboard resolve it
+    (`resolve_target_vehicle`: the stored car while it is a candidate, else the only one at the charger); the stored id
+    itself when nothing resolves, and for a guest car, which is no car to read."""
+    stored = settings.target.vehicle_id
+    if stored == GUEST_VEHICLE_ID:
+        return stored
+    resolved, _ = resolve_target_vehicle(hass, stored or None, settings.vehicle_ids)
+    return resolved or stored
+
+
 def manual_to_vehicle_limit(settings: AutoSettings, snapshot: Any) -> bool:
     """A manual amount Auto capped at the room left in the battery (`AutoSnapshot.room_limited`): the car
     ends that charge itself when it is full."""
@@ -458,7 +481,7 @@ def auto_plan_for(
         unpriced=bool(proposal.unpriced),
         periods=periods,
         target_soc_percent=float(target.target_percent) if carries_target else None,
-        vehicle_id=target.vehicle_id if carries_target else None,
+        vehicle_id=target_vehicle_id(settings, snapshot) if carries_target else None,
         departure=_departure_text(getattr(snapshot, "departure_at", None)),
         auto_identity=application_identity,
         auto_settings_revision=settings.revision,
@@ -485,14 +508,14 @@ def application_from_plan(plan: ChargingPlan) -> AutoApplication | None:
     )
 
 
-def asks_otherwise(settings: AutoSettings, plan: ChargingPlan) -> bool:
+def asks_otherwise(settings: AutoSettings, plan: ChargingPlan, snapshot: Any = None) -> bool:
     """Whether the plan was made for another need than the settings state: a target in place of an amount (or the
-    other way), another target or another car. Such a plan's own end (its target, or the car's limit) says nothing of
-    what is asked for now."""
+    other way), another target or another car (the car the target resolves to, `target_vehicle_id`). Such a plan's
+    own end (its target, or the car's limit) says nothing of what is asked for now."""
     if settings.driver == DRIVER_TARGET_SOC and settings.target.target_percent is not None:
         return (
             plan.target_soc_percent != float(settings.target.target_percent)
-            or plan.vehicle_id != settings.target.vehicle_id
+            or plan.vehicle_id != target_vehicle_id(settings, snapshot)
         )
     return plan.target_soc_percent is not None
 
@@ -507,7 +530,7 @@ def drops_superseded(settings: AutoSettings, snapshot: Any, plan: ChargingPlan) 
         state == "nothing_to_charge"
         and getattr(snapshot, "reason", None) == "already_at_target"
         and not getattr(snapshot, "room_limited", False)
-        and asks_otherwise(settings, plan)
+        and asks_otherwise(settings, plan, snapshot)
     )
 
 
@@ -545,7 +568,7 @@ def application_for(settings: AutoSettings, snapshot: Any, phases: int = 3) -> A
         delivered_kwh=proposal.delivered_kwh,
         unpriced=bool(proposal.unpriced),
         target_soc_percent=float(target.target_percent) if carries_target else None,
-        vehicle_id=target.vehicle_id if carries_target else None,
+        vehicle_id=target_vehicle_id(settings, snapshot) if carries_target else None,
         driver=settings.driver,
         settings_revision=settings.revision,
         price_identity=snapshot.price_identity,
@@ -2148,7 +2171,7 @@ class AutoExecutor:
             _LOGGER.info("SpotNav charger %s: Auto resumes (%s)", self._entry_id, reason)
             if car_ended:
                 noted = await self._controller.async_note_car_ended(
-                    self._store.settings(self._entry_id).target.vehicle_id
+                    resolved_target_vehicle_id(self._hass, self._store.settings(self._entry_id))
                 )
                 ended = noted if isinstance(noted, dict) else {}
         except BaseException:

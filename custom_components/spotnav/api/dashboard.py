@@ -851,7 +851,7 @@ def capture_soc(
     # The plan's target: an event's in the departure calendar while it is ahead, else the stored one.
     calendar_target = calendar_target_percent(preview) if settings.departure_enabled else None
     target = settings.target.target_percent if calendar_target is None else calendar_target
-    target_max = ceiling_for(max_percent, target, None if data is None else data.controller.limit_raise_max(vehicle_id))
+    target_max = ceiling_for(max_percent, target, None if data is None else data.controller.limit_raise_max(vehicle_id, target))
     value = None if reading is None else reading.soc_percent
     # The planner's own learned figure for this car (`learned_energy.target_need`): the need here is the plan's.
     learned = NOTHING_LEARNED if preview is None else preview.learned_energy(vehicle_id, capacity)

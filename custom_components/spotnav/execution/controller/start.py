@@ -342,6 +342,9 @@ class Start(ChargerHost):
     ) -> bool:
         """The start itself, with the operation lock held (`_start_command_locked`). A start of ours is on its way
         (`_start_in_flight`) from the moment the charge is SpotNav's until this returns."""
+        if manual:
+            # A person's Start: a raise of the car's limit is expected again in this plug-in.
+            self.clear_limit_raise_given_up()
         try:
             return await self._start_command_locked(amps, manual=manual, cause=cause, capped=capped, rest=rest)
         finally:

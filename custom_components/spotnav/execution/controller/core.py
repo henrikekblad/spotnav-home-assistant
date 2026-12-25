@@ -171,6 +171,12 @@ class ChargingController(
         # (`_async_plan_car_ended`): a car stopped at its own limit has it raised only soon after, in that plug-in
         # (`_limit_raise_charge_runs`). Memory only: after a restart nothing is raised on it.
         self._plan_car_ended: tuple[int, datetime] | None = None
+        # The plug-in (its generation), the car and the target for which no raise came by `RAISE_AFTER_PLAN_END_S` after
+        # the car ended the plan's charge (`_look_at_limit_raise_give_up`): no raise is expected for that target any
+        # more, and the car's own limit caps it. Another target or car, a person's Start or a new plug-in expects a
+        # raise again. Memory only, as `_plan_car_ended`: after a restart a raise is expected again until the car ends a
+        # charge of the plan's once more.
+        self._limit_raise_given_up: tuple[int, str, float] | None = None
         # Asks the car's integration for a fresh reading of a car (`set_reading_asker`); answers whether it could.
         self._reading_asker: Callable[[str | None], bool] | None = None
         # The car Auto plans for, for a plan that names none (`set_planned_car`).

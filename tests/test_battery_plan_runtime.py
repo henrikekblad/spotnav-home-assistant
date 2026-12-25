@@ -1433,6 +1433,25 @@ def test_a_charger_whose_car_is_known_unplugged_adds_no_windows(
     assert plan_runtime.car_known_unplugged(SimpleNamespace(adapter=SimpleNamespace())) is False
 
 
+def test_a_charger_whose_plan_is_done_for_the_plug_in_adds_no_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The car stopped taking the plan's charge by itself and the plan is done for the plug-in (`car_ended_done`): its
+    windows reserve nothing in the battery plan. Once that reads `None` again (the car draws, a level shows room, a
+    person's Start), they are back."""
+    from custom_components.spotnav import runtime
+    from custom_components.spotnav.const import CONF_CHARGER_ENTRY_IDS
+
+    start = datetime(2026, 12, 22, 0, tzinfo=dt_util.UTC)
+    zappi = _charger(True, start)
+    zappi.car_ended_done = {"until": start + timedelta(hours=12)}
+    monkeypatch.setattr(runtime, "controller_for", lambda _hass, entry_id: zappi if entry_id == "zappi" else None)
+    site = SimpleNamespace(config={CONF_CHARGER_ENTRY_IDS: ["zappi"]})
+    assert plan_runtime.site_car_windows(None, site) == []  # type: ignore[arg-type]
+    zappi.car_ended_done = None
+    assert plan_runtime.site_car_windows(None, site) == [(start, start + timedelta(hours=5), 5.0)]  # type: ignore[arg-type]
+    # A charger that cannot say is not done: the safe side.
+    assert plan_runtime.car_plan_done(SimpleNamespace()) is False
+
+
 async def test_a_car_plugged_in_or_out_changes_the_battery_plan_s_inputs(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
