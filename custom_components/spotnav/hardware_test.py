@@ -8,7 +8,9 @@ gives, so the battery covers it; its level between `gate.SUITABLE_SOC_PCT`; no c
 for all of the test's grid charge once the battery stops covering the house) for
 at most `WAIT_MAX`, and the card says when it is likely to run (`state` `waiting`, `next_at`), or that it waits for
 the house to use less power (`waiting_for`, `SAID_WAITS`). A run where a battery
-step could not be judged (and none failed) runs again by itself at the next such moment, up to `MAX_RETRIES` times.
+step could not be judged (and none failed) runs again by itself at the next such moment, up to `MAX_RETRIES` times,
+where another run could judge it (`retry_worth`: never for a reason fixed on the plant, `PERMANENT_UNJUDGED`, nor for a
+step the battery's gate does not wait for).
 A brand's **first** pass on the plant (the battery's recipe waits for a person's hardware test,
 `BatteryControl.hardware_test_due` `hardware_test_first`: never run on this plant) runs only in waking hours
 (`WAKING_HOURS`, local), and when it starts writing each phone that is on for SpotNav's notices gets one notification
@@ -138,6 +140,11 @@ SAID_WAITS: Final = frozenset({"charge_no_room"})
 WAIT_POLL_S: Final = 60.0
 #: How many times a run with a battery step that could not be judged runs again by itself.
 MAX_RETRIES: Final = 3
+#: Why a battery step could not be judged that no later run changes on this plant: no rated power read for the
+#: discharge (`monitor.deliverable_kw`; EcoFlow, Marstek, Kostal, Ferroamp, Tesla, Deye), no phase control for a
+#: charge per phase (`verify`'s `not_supported`). A step left so asks for no retry; every other reason (the fuse's
+#: room, the state of charge near an end, stale readings, the house or the sun changing) may differ next time.
+PERMANENT_UNJUDGED: Final = frozenset({"rating_unknown", "not_supported"})
 #: The local hour a daytime wait is likely to end at (the evening's house load over the sun).
 LIKELY_HOUR: Final = 17
 #: After a start, how long a stored wait keeps waiting for a battery part that is not there yet (an integration that
@@ -303,6 +310,20 @@ def result_of(steps: list[dict[str, Any]], missing: Any = None) -> str:
     if any(_part_skipped(step) or step.get("status") == "not_judgeable" for step in steps):
         return "partial"
     return "passed"
+
+
+def retry_worth(battery: list[dict[str, Any]], missing: Any = None) -> bool:
+    """Whether another run could judge what this one left unjudged: a battery step `not_judgeable` for a reason
+    that is not `PERMANENT_UNJUDGED`, and, where the plant's gate waits for the test (`missing` a list), one that the
+    gate still waits for. A step the gate does not need (EcoFlow's discharge without a rating) asks for no run."""
+    needed = None if not isinstance(missing, list) else {
+        row.get("step") for row in missing if isinstance(row, Mapping)
+    }
+    return any(
+        step.get("status") == "not_judgeable" and step.get("reason") not in PERMANENT_UNJUDGED
+        and (needed is None or step.get("step") in needed)
+        for step in battery
+    )
 
 
 #: Results that leave the day's slot (a part did not run, or the battery's steps were not all shown: it may be run
@@ -791,14 +812,15 @@ class HardwareTest:
         await self._async_send_after()
 
     def _retry_if_unjudged(self, retry: int, version: str | None) -> None:
-        """A run whose battery steps all passed or could not be judged, some not: it runs again by itself at the
-        next suitable moment (up to `MAX_RETRIES` times); nothing is asked of the person."""
+        """A run whose battery steps all passed or could not be judged, some for a reason another run may not have
+        (`retry_worth`): it runs again by itself at the next suitable moment (up to `MAX_RETRIES` times); nothing is
+        asked of the person."""
         record = self.record
         if record is None or record.get("stopped") is not None or record.get("error") is not None or self._closed:
             return
         battery = [step for step in record.get("steps") or () if step.get("part") == "battery"]
         statuses = {step.get("status") for step in battery}
-        if "not_judgeable" not in statuses or not statuses <= {"passed", "not_judgeable", "skipped"}:
+        if not statuses <= {"passed", "not_judgeable", "skipped"} or not retry_worth(battery, record.get("missing")):
             return
         if retry >= MAX_RETRIES:
             return
