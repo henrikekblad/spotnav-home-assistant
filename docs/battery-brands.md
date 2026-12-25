@@ -815,12 +815,14 @@ force from the EcoFlow app) its operating mode is 7, "following a setpoint". The
 from 2.14.3-beta.3. SpotNav counts it as its own state only while it runs the battery: *unknown* and
 *following_setpoint* only while the integration's **Control Status** sensor says it is in control (its
 `in_control` attribute) and the status is not one where the inverter refuses or cannot follow the command (not
-accepted, inverter fault, off grid, battery disconnected, inconsistent readings), or during the whole of the
-hardware test's heartbeat step, where SpotNav itself turned Modbus Control off and the inverter may still follow
-the last command (never when someone else turned it off). Otherwise an *unknown* mode is no reading, and SpotNav
-hands the battery back after a minute; *following_setpoint* means another party (another Modbus client, or the
-inverter charging to the app's reserve) drives the battery, and SpotNav hands it back at once. It never starts on
-either.
+accepted, inverter fault, off grid, battery disconnected, inconsistent readings). In the hardware test's heartbeat
+step, where SpotNav itself turned Modbus Control off and the inverter may still follow the last command (never when
+someone else turned it off), *unknown* counts as its own for the whole step, *following_setpoint* only while Control
+Status reads *handing_back*: after that a setpoint the inverter follows is someone else's (you forcing a charge from
+the app, which works again by then), and SpotNav hands back at once without turning Modbus Control on again.
+Otherwise an *unknown* mode is no reading, and SpotNav hands the battery back after a minute; *following_setpoint*
+means another party (another Modbus client, or the inverter charging to the app's reserve) drives the battery, and
+SpotNav hands it back at once. It never starts on either.
 
 **The heartbeat.** The integration writes a heartbeat to the inverter every 20 seconds while Modbus Control is on,
 and the inverter obeys commands only while it is fresh: about a minute after the last one it goes back to the app's
@@ -835,7 +837,10 @@ Battery, which matters only if you select those modes yourself.
 test action back until they are right; the checklist names them. **Battery Hold** must be *Emulated*: *Native*
 switches the battery off in the inverter, which a plain PowerOcean ignored, and the inverter keeps it when Home
 Assistant stops. Where none is stored, 2.14.3 and later run on the model's default (*Emulated* on every model but
-the PowerOcean Plus, whose default is *Native*); 2.14.2 and older run on *Native*. Up to 2.14.2 the **Poll
+the PowerOcean Plus, whose default is *Native*); 2.14.2 and older run on *Native*. SpotNav trusts those defaults
+only on the 2.14 releases from 2.14.3 it was checked against: on 2.15 or later, or a version it cannot read, it
+counts a missing Battery Hold as *Native* until you set *Emulated* yourself. Only the integration's own settings
+(Configure) count, not what its first setup stored, as the integration itself reads them. Up to 2.14.2 the **Poll
 Interval** must also be 10 seconds or less (5 is its default): at 30 seconds the inverter dropped the link between
 polls and every command was lost. From 2.14.3 any poll interval works. While SpotNav cannot read the integration's
 version it checks as for 2.14.2.
@@ -1105,12 +1110,14 @@ force from the EcoFlow app) its operating mode is 7, "following a setpoint". The
 from 2.14.3-beta.3. SpotNav counts it as its own state only while it runs the battery: *unknown* and
 *following_setpoint* only while the integration's **Control Status** sensor says it is in control (its
 `in_control` attribute) and the status is not one where the inverter refuses or cannot follow the command (not
-accepted, inverter fault, off grid, battery disconnected, inconsistent readings), or during the whole of the
-hardware test's heartbeat step, where SpotNav itself turned Modbus Control off and the inverter may still follow
-the last command (never when someone else turned it off). Otherwise an *unknown* mode is no reading, and SpotNav
-hands the battery back after a minute; *following_setpoint* means another party (another Modbus client, or the
-inverter charging to the app's reserve) drives the battery, and SpotNav hands it back at once. It never starts on
-either.
+accepted, inverter fault, off grid, battery disconnected, inconsistent readings). In the hardware test's heartbeat
+step, where SpotNav itself turned Modbus Control off and the inverter may still follow the last command (never when
+someone else turned it off), *unknown* counts as its own for the whole step, *following_setpoint* only while Control
+Status reads *handing_back*: after that a setpoint the inverter follows is someone else's (you forcing a charge from
+the app, which works again by then), and SpotNav hands back at once without turning Modbus Control on again.
+Otherwise an *unknown* mode is no reading, and SpotNav hands the battery back after a minute; *following_setpoint*
+means another party (another Modbus client, or the inverter charging to the app's reserve) drives the battery, and
+SpotNav hands it back at once. It never starts on either.
 
 **The heartbeat.** The integration writes a heartbeat to the inverter every 20 seconds while Modbus Control is on,
 and the inverter obeys commands only while it is fresh: about a minute after the last one it goes back to the app's
@@ -1125,7 +1132,10 @@ Battery, which matters only if you select those modes yourself.
 test action back until they are right; the checklist names them. **Battery Hold** must be *Emulated*: *Native*
 switches the battery off in the inverter, which a plain PowerOcean ignored, and the inverter keeps it when Home
 Assistant stops. Where none is stored, 2.14.3 and later run on the model's default (*Emulated* on every model but
-the PowerOcean Plus, whose default is *Native*); 2.14.2 and older run on *Native*. Up to 2.14.2 the **Poll
+the PowerOcean Plus, whose default is *Native*); 2.14.2 and older run on *Native*. SpotNav trusts those defaults
+only on the 2.14 releases from 2.14.3 it was checked against: on 2.15 or later, or a version it cannot read, it
+counts a missing Battery Hold as *Native* until you set *Emulated* yourself. Only the integration's own settings
+(Configure) count, not what its first setup stored, as the integration itself reads them. Up to 2.14.2 the **Poll
 Interval** must also be 10 seconds or less (5 is its default): at 30 seconds the inverter dropped the link between
 polls and every command was lost. From 2.14.3 any poll interval works. While SpotNav cannot read the integration's
 version it checks as for 2.14.2.
