@@ -232,6 +232,38 @@ async def test_the_grid_currents_beat_only_with_the_meters_own_voltages(hass: Ho
     assert report_age_s(hass, hass.states.get(ids["grid_current_l1"])) == 0.0
 
 
+async def test_the_plants_house_and_sun_beat_with_the_inverters_voltages_under_the_cap(
+    hass: HomeAssistant, freezer
+) -> None:
+    """The plant's own house load and solar power (the adapter's `plant_load_power`, `plant_pv_power`, which the
+    hardware test reads where the site's grid power is not read) beat with the inverter's own voltages, as every
+    reading but the grid currents, and keep the cap: only the battery's power is uncapped. The site's listener needs
+    nothing new: the battery's power already has the same heartbeats."""
+    ids = _plant(hass)
+    registry = er.async_get(hass)
+    entry = hass.config_entries.async_get_entry(registry.async_get(ids["battery_power"]).config_entry_id)
+    plant = {
+        key: registry.async_get_or_create(
+            "sensor", EF, f"{entry.entry_id}_{key}", config_entry=entry, suggested_object_id=f"{EF}_{key}"
+        ).entity_id
+        for key in ("house_power", "solar_power")
+    }
+    inverter = {ids["voltage_l1"], ids["voltage_l2"], ids["voltage_l3"]}
+    for entity_id in plant.values():
+        assert set(heartbeat_entity_ids(hass, entity_id)) == inverter
+    _set(hass, ids["battery_power"], "0", "W")
+    _set(hass, plant["house_power"], "1500", "W")
+    _set(hass, plant["solar_power"], "0", "W")
+    _poll(hass, freezer, ids, STEADY_CAP_S - 5.0)
+    for entity_id in plant.values():
+        assert report_age_s(hass, hass.states.get(entity_id)) == 0.0
+    _poll(hass, freezer, ids, 10.0)
+    for entity_id in plant.values():
+        age = report_age_s(hass, hass.states.get(entity_id))
+        assert age is not None and age > STEADY_CAP_S
+    assert report_age_s(hass, hass.states.get(ids["battery_power"])) == 0.0
+
+
 def _site_result(hass: HomeAssistant, ids: dict[str, str]):
     source = PhaseMeasurementSource(
         kind="separate_entities",

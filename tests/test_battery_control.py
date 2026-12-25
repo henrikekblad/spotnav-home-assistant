@@ -821,6 +821,69 @@ async def test_the_routine_check_waits_while_a_deyes_time_of_use_table_is_held(
     assert control.state() == "verifying"
 
 
+def _plant_house(hass: HomeAssistant, load_w: str, pv_w: str) -> dict[str, str]:
+    """The plant's own house load and solar power (`adapters` `plant_load_power`, `plant_pv_power`) on its device."""
+    owner = hass.config_entries.async_get_entry("ENTRY")
+    registry = er.async_get(hass)
+    battery = registry.async_get(SIGEN["battery"])
+    assert owner is not None and battery is not None
+    found = {}
+    for key, watts in (("plant_total_load_power", load_w), ("plant_photovoltaic_power", pv_w)):
+        entry = registry.async_get_or_create(
+            "sensor", "sigen", f"ENTRY_sigen_plant_{key}", device_id=battery.device_id, config_entry=owner,
+            suggested_object_id=f"sigen_plant_{key}",
+        )
+        hass.states.async_set(entry.entity_id, watts, {"unit_of_measurement": "W"})
+        found[key] = entry.entity_id
+    return found
+
+
+async def test_a_site_without_grid_power_judges_the_discharge_on_the_plants_own_house(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """A site that measures only its currents (no grid power): the discharge for the house is judged on the plant's
+    own house load less its solar power, as the site's grid import less the battery's charge would be."""
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    monkeypatch.setattr(BatteryControl, "_grid_import_kw", lambda self: None)
+    _plant_house(hass, f"{HOUSE_KW * 1000:g}", "0")
+    control = BatteryControl(hass, controller)
+    await control.async_start()
+    _options(hass, site, enabled=True, shadow_only=False)
+    await _looks(control, dt_util.now(), 250)
+    report = control.report()
+    assert {mode: row["outcome"] for mode, row in report["modes"].items()} == {
+        "hold": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "normal": "restored",
+    }
+    await control.async_shutdown()
+
+
+async def test_the_plants_own_house_counts_only_while_both_readings_are_current(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any], freezer: Any
+) -> None:
+    from custom_components.spotnav.battery.monitor import READING_MAX_AGE_S  # noqa: PLC0415
+
+    _site_entry, controller, _plant_fake = await _site(hass, monkeypatch, hass_storage)
+    ids = _plant_house(hass, "1800", "300")
+    control = BatteryControl(hass, controller)
+    facts = control._read_facts()
+    assert (facts.plant_load_kw, facts.plant_pv_kw) == (1.8, 0.3)
+    assert control._plant_house_net_kw(facts) == pytest.approx(1.5)
+    # The sun's reading not reported for longer than a battery reading may be: no house, never the load alone.
+    freezer.tick(READING_MAX_AGE_S / 2)
+    hass.states.async_set(ids["plant_total_load_power"], "1800", {"unit_of_measurement": "W"}, force_update=True)
+    freezer.tick(READING_MAX_AGE_S / 2 + 1.0)
+    assert control._plant_house_net_kw(facts) is None
+    hass.states.async_set(ids["plant_photovoltaic_power"], "300", {"unit_of_measurement": "W"}, force_update=True)
+    assert control._plant_house_net_kw(facts) == pytest.approx(1.5)
+    # Either not read (gone from the facts' sources, or no value): none.
+    assert control._plant_house_net_kw(replace(facts, plant_pv_kw=None)) is None
+    assert control._plant_house_net_kw(replace(facts, sources={})) is None
+    assert control._plant_house_net_kw(replace(facts, plant_load_kw=math.nan)) is None
+    hass.states.async_remove(ids["plant_total_load_power"])
+    assert control._plant_house_net_kw(facts) is None
+    await control.async_shutdown()
+
+
 async def test_a_mode_that_cannot_be_judged_now_is_tried_again_later_not_failed(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:

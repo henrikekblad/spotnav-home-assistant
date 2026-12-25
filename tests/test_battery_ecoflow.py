@@ -140,6 +140,47 @@ def test_ecoflow_energy_modbus_control_switch_on_is_not_free() -> None:
     assert facts.management.state == "self_managed"
 
 
+def _with_house(*, house: str = "1500", sun: str = "300") -> list[EntityFact]:
+    from tests.test_battery_facts import BRANDS, _entities  # noqa: PLC0415
+
+    entry = "01JEFPOWEROCEANENTRY0000"
+    return [*_entities(BRANDS["ecoflow"]), *(
+        EntityFact(entity_id=f"sensor.ecoflow_powerocean_{key}", platform="ef_powerocean_tcpmodbus",
+                   unique_id=f"{entry}_{key}", device_id="inv", config_entry_id="entry", disabled=False,
+                   device_class="power", state=state, unit="W")
+        for key, state in (("house_power", house), ("solar_power", sun), ("solar_surplus", "-1200"))
+    )]
+
+
+def test_modbus_reads_the_plants_own_house_and_sun_in_watts() -> None:
+    # `house_power` (40519) and `solar_power` (40523): W, positive for use and production; never `solar_surplus`.
+    entities = _with_house()
+    battery = next(entity for entity in entities if entity.entity_id == "sensor.ecoflow_powerocean_battery_power")
+    facts = battery_facts(battery, entities, manufacturer="EcoFlow", power_kw=-0.8)
+    assert (facts.plant_load_kw, facts.plant_pv_kw) == (1.5, 0.3)
+    assert facts.sources["plant_load"] == "sensor.ecoflow_powerocean_house_power"
+    assert facts.sources["plant_pv"] == "sensor.ecoflow_powerocean_solar_power"
+    # The battery's power is not marked DC: no inverter loss is learnt from them.
+    assert not facts.power_dc
+    # Without them (an older registry, or disabled), nothing is read, as before.
+    plain = _facts("ecoflow")
+    assert plain.plant_load_kw is None and plain.plant_pv_kw is None
+    assert "plant_load" not in plain.sources and "plant_pv" not in plain.sources
+
+
+def test_an_unavailable_house_or_sun_is_no_reading() -> None:
+    entities = _with_house(house="unavailable")
+    battery = next(entity for entity in entities if entity.entity_id == "sensor.ecoflow_powerocean_battery_power")
+    facts = battery_facts(battery, entities, manufacturer="EcoFlow", power_kw=-0.8)
+    assert facts.plant_load_kw is None and "plant_load" not in facts.sources and facts.plant_pv_kw == 0.3
+
+
+def test_ecoflow_energy_reads_no_plant_house() -> None:
+    # Its home power is `home_power`-like, not `house_power`: no house is read, so the hardware test cannot take one.
+    _entities_, facts = _energy([_fact(f"{SN}_home_w", "1500", "W")])
+    assert facts.plant_load_kw is None and "plant_load" not in facts.sources
+
+
 # ---- the power, charge-positive on both ------------------------------------------------------------------------
 
 
@@ -814,9 +855,13 @@ async def test_control_waits_as_shadow_only_until_the_sites_hardware_test_passed
 
 def _test_run(ocean: PowerOcean, executor: Executor, *, looks: int = 150, house_kw: float = 2.0,
               headroom_a: float = 20.0, until_silenced: bool = False,
-              before_look: Any = None) -> tuple[Any, list[StepResult], datetime]:
+              before_look: Any = None, grid_read: bool = True,
+              plant_house: bool = False) -> tuple[Any, list[StepResult], datetime]:
     """The hardware test's battery part (`Timing.quick`, `stop_on_fail`) with the dead-man step, as
-    `BatteryControl.async_hardware_test_start` builds it, on the fake's own clock."""
+    `BatteryControl.async_hardware_test_start` builds it, on the fake's own clock. `grid_read` false: a site that
+    measures only the grid-side currents (no grid power, so no house from the grid); `plant_house`: the plant's own
+    house load and solar power read (`house_kw` and no sun), as the shell passes them (`verify_driver`)."""
+    from custom_components.spotnav.battery.control.verify_driver import _house_deficit_kw  # noqa: PLC0415
     from custom_components.spotnav.battery.monitor import Capability  # noqa: PLC0415
     from custom_components.spotnav.battery.verify import (  # noqa: PLC0415
         TEST_CHARGE_SOC_MAX_PCT, Sample, Timing, Verification,
@@ -835,12 +880,17 @@ def _test_run(ocean: PowerOcean, executor: Executor, *, looks: int = 150, house_
         if before_look is not None:
             before_look(verification, ocean)
         power = ocean.at(now).power_kw()
-        grid = house_kw + power
-        sample = Sample(power, 5.0, ocean.soc_pct, house_kw, grid_kw=grid, headroom_a=headroom_a)
+        grid = house_kw + power if grid_read else None
+        house_net = house_kw if plant_house else None
+        from_grid = house_kw if grid_read else None
+        sample = Sample(
+            power, 5.0, ocean.soc_pct, _house_deficit_kw(from_grid, house_net), grid_kw=grid, headroom_a=headroom_a,
+            house_net_kw=house_net,
+        )
         action, rate = verification.command(now, sample, 10.0)
         result = executor.step(inputs(
-            ocean, now, action, rate, power_kw=power, house_deficit_kw=house_kw, headroom_a=headroom_a,
-            grid_import_kw=max(grid, 0.0), expiry_probe=verification.expiry_probe(),
+            ocean, now, action, rate, power_kw=power, house_deficit_kw=from_grid, headroom_a=headroom_a,
+            grid_import_kw=None if grid is None else max(grid, 0.0), expiry_probe=verification.expiry_probe(),
         ))
         results.append(result)
         for op in result.ops:
@@ -937,6 +987,69 @@ def test_the_dead_man_step_turns_modbus_control_off_alone_and_times_the_inverter
     assert executor.state.phase == "idle" and not executor.state.holds_snapshot
     assert ocean.states["modbus_control"] == "off" and ocean.command[0] == "automatic"
     assert end - T0 <= timedelta(minutes=15)
+
+
+def test_a_site_with_only_grid_currents_is_judged_on_the_plants_own_house_and_sun() -> None:
+    """A site that measures only the grid-side currents (no grid power): the plant's own house load and solar power
+    stand in for the grid's, so the dead-man step and the discharge for the house are judged as on a site with a grid
+    power meter, with the same outcomes and the same writes."""
+    executor, ocean = _ocean()
+    verification, results, _end = _test_run(ocean, executor, grid_read=False, plant_house=True)
+    report = verification.report()
+    outcomes = {mode: row["outcome"] for mode, row in report["modes"].items()}
+    assert outcomes == {
+        "hold": "obeyed", "expiry": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "normal": "restored"
+    }
+    row = report["modes"]["expiry"]
+    assert row["scope"] == "hold" and 60.0 <= row["fallback_s"] <= 70.0
+    # The house the step held steady is the plant's own (the grid not read).
+    readings = [reading for reading in row["readings"] if "house_kw" in reading]
+    assert readings and all(reading["house_kw"] == 2.0 and reading["grid_kw"] is None for reading in readings)
+    reference_executor, reference_ocean = _ocean()
+    _reference, reference_results, _end = _test_run(reference_ocean, reference_executor)
+    assert written(results) == written(reference_results)
+
+
+def test_without_the_grid_or_the_plants_house_nothing_is_judged_as_before() -> None:
+    # Up to now on such a site: the dead-man step cannot tell the house (`readings_stale`), the discharge for the
+    # house its deficit (`house_deficit_unknown`); neither a pass nor a failure, and the plant handed back.
+    executor, ocean = _ocean()
+    verification, _results, _end = _test_run(ocean, executor, grid_read=False)
+    outcomes = {mode: row["outcome"] for mode, row in verification.report()["modes"].items()}
+    assert outcomes["expiry"] == "not_judgeable:readings_stale"
+    assert outcomes["discharge_house"] == "not_judgeable:house_deficit_unknown"
+    assert outcomes["hold"] == "obeyed" and outcomes["normal"] == "restored"
+    assert executor.state.phase == "idle" and ocean.states["modbus_control"] == "off"
+
+
+def test_the_plants_house_never_overrides_a_grid_that_is_read() -> None:
+    # The grid read: its import is the one judged, whatever the plant's own house says; without it, the plant's house
+    # plus the battery's charge; without the battery's power, nothing.
+    from custom_components.spotnav.battery.verify import Sample, _site_import_kw  # noqa: PLC0415
+
+    assert _site_import_kw(Sample(0.0, 5.0, grid_kw=1.0, house_net_kw=5.0)) == 1.0
+    assert _site_import_kw(Sample(0.5, 5.0, house_net_kw=2.0)) == 2.5
+    assert _site_import_kw(Sample(None, None, house_net_kw=2.0)) is None
+    assert _site_import_kw(Sample(0.5, 5.0)) is None
+    # The same for the house's deficit, never below 0.
+    from custom_components.spotnav.battery.control.verify_driver import _house_deficit_kw  # noqa: PLC0415
+
+    assert _house_deficit_kw(1.0, 5.0) == 1.0 and _house_deficit_kw(0.0, 5.0) == 0.0
+    assert _house_deficit_kw(None, 1.7) == 1.7 and _house_deficit_kw(None, -1.0) == 0.0
+    assert _house_deficit_kw(None, None) is None
+
+
+def test_a_sun_surplus_on_the_plants_own_readings_is_not_judged() -> None:
+    # The sun above the house (a negative house less sun): nothing for the battery to cover, never a pass; the same
+    # outcomes as on a site whose grid power is read.
+    found = []
+    for kwargs in ({"grid_read": False, "plant_house": True}, {}):
+        executor, ocean = _ocean()
+        verification, _results, _end = _test_run(ocean, executor, house_kw=-1.0, **kwargs)
+        found.append({mode: row["outcome"] for mode, row in verification.report()["modes"].items()})
+    assert found[0] == found[1]
+    assert found[0]["expiry"] == "not_judgeable:battery_not_discharging"
+    assert found[0]["discharge_house"] == "not_judgeable:too_small_to_judge"
 
 
 def _not_started(results: list[StepResult]) -> list[tuple[datetime, str]]:
