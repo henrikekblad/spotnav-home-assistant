@@ -4,6 +4,7 @@ reading and the hard cap each end it, other integrations are untouched, and a fr
 
 from __future__ import annotations
 
+import math
 from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntryState
@@ -29,6 +30,7 @@ from custom_components.spotnav.site.steady_reading import (
     report_age_s,
     STEADY_CAP_S,
     steady_readings,
+    sun_below_horizon,
     WRITES_ON_CHANGE_ONLY,
 )
 
@@ -232,22 +234,40 @@ async def test_the_grid_currents_beat_only_with_the_meters_own_voltages(hass: Ho
     assert report_age_s(hass, hass.states.get(ids["grid_current_l1"])) == 0.0
 
 
+#: At the home (`_home`): the sun 11 degrees up at 11:00 UTC on 25 December, 55 down at 22:00, 1.5 down at 07:30 on
+#: the 26th and 4 up at 08:30.
+DAY = "2026-12-25T11:00:00+00:00"
+NIGHT = "2026-12-25T22:00:00+00:00"
+
+
+def _home(hass: HomeAssistant, lat: float | None = 55.7, lon: float | None = 13.2) -> None:
+    hass.config.latitude, hass.config.longitude = lat, lon  # type: ignore[assignment]
+
+
+def _house_and_sun(hass: HomeAssistant, ids: dict[str, str]) -> dict[str, str]:
+    """The plant's own house load and solar power, on the inverter's config entry."""
+    registry = er.async_get(hass)
+    entry = hass.config_entries.async_get_entry(registry.async_get(ids["battery_power"]).config_entry_id)
+    return {
+        key: registry.async_get_or_create(
+            "sensor", EF, f"{entry.entry_id}_{key}", config_entry=entry, suggested_object_id=f"{EF}_{key}"
+        ).entity_id
+        for key in ("house_power", "solar_power")
+    }
+
+
 async def test_the_plants_house_and_sun_beat_with_the_inverters_voltages_under_the_cap(
     hass: HomeAssistant, freezer
 ) -> None:
     """The plant's own house load and solar power (the adapter's `plant_load_power`, `plant_pv_power`, which the
     hardware test reads where the site's grid power is not read) beat with the inverter's own voltages, as every
     reading but the grid currents, and keep the cap: only the battery's power is uncapped. The site's listener needs
-    nothing new: the battery's power already has the same heartbeats."""
+    nothing new: the battery's power already has the same heartbeats. In daylight a steady 0 W of solar power keeps
+    the cap too."""
+    _home(hass)
+    freezer.move_to(DAY)
     ids = _plant(hass)
-    registry = er.async_get(hass)
-    entry = hass.config_entries.async_get_entry(registry.async_get(ids["battery_power"]).config_entry_id)
-    plant = {
-        key: registry.async_get_or_create(
-            "sensor", EF, f"{entry.entry_id}_{key}", config_entry=entry, suggested_object_id=f"{EF}_{key}"
-        ).entity_id
-        for key in ("house_power", "solar_power")
-    }
+    plant = _house_and_sun(hass, ids)
     inverter = {ids["voltage_l1"], ids["voltage_l2"], ids["voltage_l3"]}
     for entity_id in plant.values():
         assert set(heartbeat_entity_ids(hass, entity_id)) == inverter
@@ -262,6 +282,76 @@ async def test_the_plants_house_and_sun_beat_with_the_inverters_voltages_under_t
         age = report_age_s(hass, hass.states.get(entity_id))
         assert age is not None and age > STEADY_CAP_S
     assert report_age_s(hass, hass.states.get(ids["battery_power"])) == 0.0
+
+
+async def test_a_nights_steady_zero_solar_power_stays_current_past_the_cap(hass: HomeAssistant, freezer) -> None:
+    """After dark the plant's solar power sits at exactly 0 W for hours, which an integration that writes only on
+    change never re-reports: on its heartbeat it stays current past the cap while the sun is below the horizon, and
+    goes back under the cap once the sun is up. The house load keeps the cap all night."""
+    _home(hass)
+    freezer.move_to(NIGHT)
+    ids = _plant(hass)
+    plant = _house_and_sun(hass, ids)
+    _set(hass, plant["solar_power"], "0", "W")
+    _set(hass, plant["house_power"], "1500", "W")
+    _poll(hass, freezer, ids, 2 * 3600.0)
+    sun = hass.states.get(plant["solar_power"])
+    assert (dt_util.utcnow() - sun.last_updated).total_seconds() >= 2 * 3600.0 - 5.0
+    assert report_age_s(hass, sun) == 0.0
+    assert steady_readings(hass, [plant["solar_power"]])[plant["solar_power"]]["heartbeat_age_s"] == 0.0
+    assert report_age_s(hass, hass.states.get(plant["house_power"])) > STEADY_CAP_S
+    # Its heartbeat stopping still ends it.
+    freezer.tick(150.0)
+    assert report_age_s(hass, hass.states.get(plant["solar_power"])) == 150.0
+    # Sunrise (1.5 degrees down at 07:30, 4 up at 08:30): current until the sun is up, then the cap again.
+    freezer.move_to("2026-12-26T07:30:00+00:00")
+    _poll(hass, freezer, ids, 10.0)
+    assert report_age_s(hass, hass.states.get(plant["solar_power"])) == 0.0
+    freezer.move_to("2026-12-26T08:30:00+00:00")
+    _poll(hass, freezer, ids, 10.0)
+    assert report_age_s(hass, hass.states.get(plant["solar_power"])) > STEADY_CAP_S
+
+
+async def test_a_nights_steady_solar_power_that_is_not_zero_keeps_the_cap(hass: HomeAssistant, freezer) -> None:
+    _home(hass)
+    freezer.move_to(NIGHT)
+    ids = _plant(hass)
+    plant = _house_and_sun(hass, ids)
+    _set(hass, plant["solar_power"], "3", "W")
+    _poll(hass, freezer, ids, STEADY_CAP_S + 10.0)
+    assert report_age_s(hass, hass.states.get(plant["solar_power"])) > STEADY_CAP_S
+
+
+async def test_without_the_homes_location_a_steady_zero_solar_power_keeps_the_cap(hass: HomeAssistant, freezer) -> None:
+    # The sun's elevation cannot be told: the night is never assumed.
+    _home(hass, None, None)
+    freezer.move_to(NIGHT)
+    ids = _plant(hass)
+    plant = _house_and_sun(hass, ids)
+    _set(hass, plant["solar_power"], "0", "W")
+    _poll(hass, freezer, ids, STEADY_CAP_S + 10.0)
+    assert report_age_s(hass, hass.states.get(plant["solar_power"])) > STEADY_CAP_S
+    assert not sun_below_horizon(hass, dt_util.utcnow())
+    _home(hass, math.nan, 13.2)
+    assert not sun_below_horizon(hass, dt_util.utcnow())
+    _home(hass)
+    assert sun_below_horizon(hass, dt_util.utcnow())
+
+
+async def test_the_night_rule_is_only_for_the_plants_solar_power(hass: HomeAssistant, freezer) -> None:
+    # A grid current or any other reading at exactly 0 after dark keeps the cap: the site meter's fuse readings never
+    # take it.
+    _home(hass)
+    freezer.move_to(NIGHT)
+    ids = _plant(hass)
+    _set(hass, ids["grid_current_l1"], "0", "A")
+    _poll(hass, freezer, ids, STEADY_CAP_S + 10.0)
+    assert report_age_s(hass, hass.states.get(ids["grid_current_l1"])) > STEADY_CAP_S
+    # The same key on another integration: no heartbeat at all.
+    other = _plant(hass, platform="sigen")
+    _set(hass, other["battery_power"], "0", "W")
+    _poll(hass, freezer, ids, 30.0)
+    assert report_age_s(hass, hass.states.get(other["battery_power"])) >= 25.0
 
 
 def _site_result(hass: HomeAssistant, ids: dict[str, str]):
@@ -389,3 +479,17 @@ async def test_an_ecoflow_release_that_cannot_be_read_keeps_the_heartbeat(
         _set(hass, ids["battery_power"], "0", "W")
         _poll(hass, freezer, ids, 180.0)
         assert report_age_s(hass, hass.states.get(ids["battery_power"])) == 0.0
+
+
+async def test_ecoflow_2_14_3_has_no_night_rule_either(hass: HomeAssistant, freezer, monkeypatch) -> None:
+    # From 2.14.3 the integration writes every poll: no heartbeat at all, so a solar power it stopped writing ages as
+    # any reading, at night too.
+    _release(monkeypatch, "2.14.3")
+    _home(hass)
+    freezer.move_to(NIGHT)
+    ids = _plant(hass)
+    plant = _house_and_sun(hass, ids)
+    assert heartbeat_entity_ids(hass, plant["solar_power"]) == ()
+    _set(hass, plant["solar_power"], "0", "W")
+    _poll(hass, freezer, ids, 180.0)
+    assert report_age_s(hass, hass.states.get(plant["solar_power"])) >= 175.0

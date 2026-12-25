@@ -1052,6 +1052,46 @@ def test_a_sun_surplus_on_the_plants_own_readings_is_not_judged() -> None:
     assert found[0]["discharge_house"] == "not_judgeable:too_small_to_judge"
 
 
+def _night_house_net_kw(hass: Any, freezer: Any, at: str) -> float | None:
+    """On 2.14.2 (writes only on change) at the home at `at`: the solar power at exactly 0 W and not written for two
+    hours, the house load moving, the inverter's voltages beating; the plant's house less sun as the shell reads it for
+    the hardware test (`VerifyDriver._plant_house_net_kw`)."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from custom_components.spotnav.battery.control.verify_driver import VerifyDriver  # noqa: PLC0415
+    from tests.test_steady_reading import _home, _house_and_sun, _plant, _poll, _set  # noqa: PLC0415
+
+    _home(hass)
+    freezer.move_to(at)
+    ids = _plant(hass)
+    plant = _house_and_sun(hass, ids)
+    _set(hass, plant["solar_power"], "0", "W")
+    for index in range(2 * 60):
+        _set(hass, plant["house_power"], str(2000 + index % 2), "W")
+        _poll(hass, freezer, ids, 60.0)
+    _set(hass, plant["house_power"], "2000", "W")
+    facts = replace(_facts("ecoflow"), plant_load_kw=2.0, plant_pv_kw=0.0,
+                    sources={"plant_load": plant["house_power"], "plant_pv": plant["solar_power"]})
+    return VerifyDriver._plant_house_net_kw(SimpleNamespace(hass=hass), facts)  # type: ignore[arg-type]
+
+
+async def test_after_dark_on_2_14_2_the_hardware_test_is_judged_on_a_steady_zero_sun(hass: Any, freezer: Any) -> None:
+    """A site with only grid currents, the integration at 2.14.2, after dark: the solar power has sat at 0 W for two
+    hours, past the steady reading's cap, and still counts (`site/steady_reading.py`'s night rule), so the dead-man step
+    and the discharge for the house are judged."""
+    house = _night_house_net_kw(hass, freezer, "2026-12-25T22:00:00+00:00")
+    assert house == 2.0
+    executor, ocean = _ocean()
+    verification, _results, _end = _test_run(ocean, executor, grid_read=False, plant_house=True, house_kw=house)
+    outcomes = {mode: row["outcome"] for mode, row in verification.report()["modes"].items()}
+    assert outcomes["expiry"] == "obeyed" and outcomes["discharge_house"] == "obeyed"
+
+
+async def test_in_daylight_a_steady_zero_sun_past_the_cap_is_still_stale(hass: Any, freezer: Any) -> None:
+    # The same two hours at 0 W with the sun up (a broken string, a stuck register): stale, nothing judged.
+    assert _night_house_net_kw(hass, freezer, "2026-12-25T11:00:00+00:00") is None
+
+
 def _not_started(results: list[StepResult]) -> list[tuple[datetime, str]]:
     return [
         (datetime.fromisoformat(event["at"]), event["reason"])

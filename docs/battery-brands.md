@@ -852,8 +852,10 @@ measures only the grid currents (no grid power), the hardware test takes the hou
 solar power is what the battery would cover. Leave both enabled (they are by default). Without them, or while either
 is old or unavailable, the heartbeat step and the discharge for the house cannot be judged on such a site: neither a
 pass nor a failure, and tried again later. They count as current the same way as the grid currents: up to 2.14.2 a
-value that holds still stays current on the voltages for up to 15 minutes only. After dark, once Solar Power has sat
-at 0 W for longer than that, those two steps can therefore not be judged on 2.14.2; from 2.14.3 they can.
+value that holds still stays current on the voltages for up to 15 minutes. One exception: Solar Power at exactly 0 W
+stays current on the voltages for as long as the sun is below the horizon at your home (Home Assistant's location),
+so the test can run after dark. In daylight, or at any other value, the 15 minutes stand; without a location set in
+Home Assistant they stand at night too. From 2.14.3 the integration writes every reading on every poll.
 
 **The hardware test first.** Nobody has run this on a plant yet, so on a Solis SpotNav only shows what it would do (as
 under shadow only, whatever the switch says) until **the site's own hardware test** (Settings → Support → Run

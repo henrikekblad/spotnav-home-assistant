@@ -180,7 +180,8 @@ Sources, read 2026-11-13 (`plans/research_integrations/battery_control_2026-10-0
   it) are `plant_load_power` and `plant_pv_power` (`definitions.py`, `powerocean/registers.py`, 2.14.2: W, positive
   for use and production; enabled by default). A site that measures only the grid-side currents has no grid power, so
   the hardware test reads the house from them (`control/verify_driver.py`); `ecoflow_energy` has no `house_power`
-  and reads none.
+  and reads none. Up to 2.14.2 a steady `solar_power` of exactly 0 W stays current on its heartbeat past the steady
+  cap while the sun is below the horizon (`site/steady_reading.py`, `_NIGHT_ZERO_KEYS`), so the test runs after dark.
 
 * Kostal Plenticore (plus, G1 to G3, with a BYD battery), read 2026-11-23 (`plans/research_integrations/kostal_control_2026-11-23.md`),
   one adapter for two integrations (the control, on `kostal_modbus_control` only, is `commands.KOSTAL_CONTROL`). Core `kostal_plenticore` (home-assistant/core `42f4a32`, pykoplenti
