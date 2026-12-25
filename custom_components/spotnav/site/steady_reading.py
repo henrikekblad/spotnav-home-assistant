@@ -15,9 +15,13 @@ battery's readings both take their report age from (`site/measurement_source.py`
 * the integration's config entry is loaded, and the reading itself is available (not `unavailable` or `unknown`: the
   integration writes `unavailable` on a failed poll and on a reading its own checks distrust);
 * its value is no older than `STEADY_CAP_S`, so a register stuck on one value still ends as stale; except the
-  battery's own power (`_UNCAPPED_KEYS`), which a hold keeps at exactly 0 W for hours. Fuse safety rests on the site
-  meter, which keeps the cap and the frozen-meter rule; the battery's power feeds no fuse reading, and a battery that
-  does not follow a charge or a sale is still taken for frozen (`battery/power_freeze.py`);
+  battery's own power (`_UNCAPPED_KEYS`), which a hold keeps at exactly 0 W for hours, and the plant's own solar power
+  (`_NIGHT_ZERO_KEYS`) at exactly 0 while the sun is below the horizon at the home (`sun_below_horizon`: Home
+  Assistant's location, the sun's elevation under 0; not known, the cap stands), which a night keeps at 0 W for hours.
+  Fuse safety rests on the site meter, which keeps the cap and the frozen-meter rule; the battery's power feeds no
+  fuse reading, and a battery that does not follow a charge or a sale is still taken for frozen
+  (`battery/power_freeze.py`); the plant's solar power feeds no fuse reading either, only the hardware test's house
+  where the site's grid power is not read (`battery/control/verify_driver.py`) and the Now tab's sun;
 * a heartbeat of it is available: an entity of the same config entry read in the same poll from the same source whose
   value moves on nearly every poll (`_HEARTBEAT_KEYS`), found by its unique id. Its newest report, if newer than the
   reading's own, is the reading's report age.
@@ -36,6 +40,7 @@ heartbeat (none enabled, or none that moved within the site's maximum age): toda
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import datetime
 from collections.abc import Callable, Iterable
@@ -49,6 +54,7 @@ from homeassistant.loader import IntegrationNotLoaded, async_get_loaded_integrat
 from homeassistant.util import dt as dt_util
 
 from ..battery.integration_versions import ecoflow_fixed
+from .sun_geometry import sun
 
 #: Integrations (by domain) whose entities write their state only when what they show changed, so a steady value
 #: is never re-reported although the integration polls on. `ef_powerocean_tcpmodbus` (EF-PowerOcean-TcpModbus,
@@ -88,6 +94,13 @@ STEADY_CAP_S: Final = 900.0
 #: module). Only these: every reading the site's measurement is made of keeps `STEADY_CAP_S`.
 _UNCAPPED_KEYS: Final[dict[str, frozenset[str]]] = {
     "ef_powerocean_tcpmodbus": frozenset({"battery_power"}),
+}
+
+#: Per domain: the keys of the plant's own solar power, kept current on a heartbeat however long they hold still, but
+#: only at exactly 0 and while the sun is below the horizon at the home (see the module): EcoFlow's `solar_power`
+#: (40523), the hardware test's sun after dark. In daylight, or at any other value, `STEADY_CAP_S` stands.
+_NIGHT_ZERO_KEYS: Final[dict[str, frozenset[str]]] = {
+    "ef_powerocean_tcpmodbus": frozenset({"solar_power"}),
 }
 
 #: Per domain: for a reading's key (its unique id after `<config entry id>_`), the keys of its heartbeats. A key in
@@ -156,13 +169,36 @@ def _key(entry: er.RegistryEntry) -> str | None:
     return entry.unique_id[len(prefix):]
 
 
-def _capped(hass: HomeAssistant, entity_id: str) -> bool:
-    """Whether a steady reading of `entity_id` counts as current only up to `STEADY_CAP_S`: all but the keys in
-    `_UNCAPPED_KEYS` (and anything unknown)."""
-    entry = er.async_get(hass).async_get(entity_id)
+def sun_below_horizon(hass: HomeAssistant, now: datetime) -> bool:
+    """Whether the sun is below the horizon at Home Assistant's location now (its elevation under 0,
+    `sun_geometry.sun`); false when the location is not known, so a reading that needs the night keeps its cap."""
+    lat, lon = hass.config.latitude, hass.config.longitude
+    if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)) or isinstance(lat, bool) or (
+        isinstance(lon, bool) or not math.isfinite(lat) or not math.isfinite(lon)
+    ):
+        return False
+    cos_zenith, _azimuth = sun(now, float(lat), float(lon))
+    return cos_zenith < 0.0
+
+
+def _exactly_zero(state: Any) -> bool:
+    try:
+        return float(state.state) == 0.0
+    except (TypeError, ValueError):  # not a number: never exactly 0
+        return False
+
+
+def _capped(hass: HomeAssistant, state: Any, now: datetime) -> bool:
+    """Whether a steady reading `state` counts as current only up to `STEADY_CAP_S`: all but the keys in
+    `_UNCAPPED_KEYS`, and those in `_NIGHT_ZERO_KEYS` at exactly 0 after sunset (and anything unknown)."""
+    entry = er.async_get(hass).async_get(state.entity_id)
     if entry is None:
         return True
-    return _key(entry) not in _UNCAPPED_KEYS.get(entry.platform, frozenset())
+    key = _key(entry)
+    if key in _UNCAPPED_KEYS.get(entry.platform, frozenset()):
+        return False
+    night_zero = key in _NIGHT_ZERO_KEYS.get(entry.platform, frozenset())
+    return not (night_zero and _exactly_zero(state) and sun_below_horizon(hass, now))
 
 
 def heartbeat_entity_ids(hass: HomeAssistant, entity_id: str) -> tuple[str, ...]:
@@ -191,7 +227,7 @@ def steady_heartbeat(hass: HomeAssistant, state: Any, now: datetime | None = Non
     if _unusable(state):
         return None
     now = now or dt_util.utcnow()
-    if (now - state.last_updated).total_seconds() > STEADY_CAP_S and _capped(hass, state.entity_id):
+    if (now - state.last_updated).total_seconds() > STEADY_CAP_S and _capped(hass, state, now):
         return None
     listened = _listened(hass)
     heartbeats = [entity_id for entity_id in heartbeat_entity_ids(hass, state.entity_id) if entity_id in listened]
