@@ -385,8 +385,9 @@ The entity keys, options and services below were checked against each integratio
   2.14.3-beta.3 (it also shows while the inverter itself charges to the app's reserve): SpotNav's own state while it
   acts (`own_states` for `battery_heating`; `unknown` and `following_setpoint` only while the integration's Control
   Status sensor says `in_control` in a state the inverter follows, `unread_own` with `adapters.ECOFLOW.control_held`;
-  for the whole of SpotNav's own silence too, whatever the sensor reads then, never a switch someone else turned
-  off), never a takeover then; before SpotNav takes the plant it blocks as any mode but self-consumption does; without the Control
+  in SpotNav's own silence, never a switch someone else turned off, `unknown` for the whole of it whatever the sensor
+  reads then and `following_setpoint` only while it reads `handing_back`, past which a named setpoint is someone
+  else's, handed back without turning Modbus Control on again), never a takeover then; before SpotNav takes the plant it blocks as any mode but self-consumption does; without the Control
   Status' word `unknown` stays no reading (handed back after the grace) and `following_setpoint` is another party
   driving the battery (`self_managed`). The inverter serves one Modbus client: `ecoflow_energy`'s local mode, evcc or an
   installer tool on the same inverter lock the integration out. Not mapped: `ecoflow_energy` (its local controls
@@ -2945,9 +2946,10 @@ ECOFLOW_CONTROL: Final = BrandControl(
     # before it takes (a start needs the modes free, `executor.management_problem` with `active` off). 2.14.3 betas
     # 1-2 read mode 7 `unknown` (no name), 2.14.3-beta.3 on `following_setpoint`, which also shows while the inverter
     # itself charges to the app's reserve: either is SpotNav's own only while the integration's Control Status says
-    # `in_control` in a state the inverter follows (`ECOFLOW.control_held`, `unread_own`), or for the whole of
-    # SpotNav's own silence (the hardware test's switch off: the inverter may follow past the integration's
-    # `handing_back`); otherwise `unknown` is no reading, as before, and `following_setpoint` another party's setpoint.
+    # `in_control` in a state the inverter follows (`ECOFLOW.control_held`, `unread_own`), or in SpotNav's own
+    # silence (the hardware test's switch off) `unknown` for the whole of it (the inverter may follow past the
+    # integration's `handing_back`) and `following_setpoint` only while it reads `handing_back`; otherwise `unknown`
+    # is no reading, as before, and `following_setpoint` another party's setpoint.
     own_states={"Modbus control": frozenset({"on"}), "operating mode": frozenset({"battery_heating"})},
     unread_own={"operating mode": frozenset({"unknown", "following_setpoint"})},
     requires=(("modbus_control", frozenset({"off"}), "modbus_control_already_on"),),

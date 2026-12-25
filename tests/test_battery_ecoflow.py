@@ -1178,12 +1178,18 @@ def test_following_setpoint_in_the_dead_man_steps_handing_back_is_its_own(window
     assert gate.hardware_test_passed(verification.report())
 
 
+def _after_silence(results: list[StepResult]) -> list[tuple[str, Any]]:
+    """What was written from the silence on."""
+    first = next(index for index, result in enumerate(results) if events([result], "silenced"))
+    return written(results[first:])
+
+
 @pytest.mark.parametrize("window_s", [70.0, 75.0])
-def test_a_dead_man_window_past_handing_back_ends_the_same_by_every_name(window_s: float) -> None:
-    # The inverter follows past the integration's `handing_back` (no_modbus_control): still SpotNav's own silence,
-    # so every name of mode 7 is its own for the whole of it.
+def test_a_dead_man_window_past_handing_back_ends_the_same_by_the_missing_names(window_s: float) -> None:
+    # The inverter follows past the integration's `handing_back` (no_modbus_control): still SpotNav's own silence, so
+    # mode 7 read by its old name or as a missing reading (`unknown`) is its own for the whole of it.
     outcomes = []
-    for name in ("battery_heating", "unknown", "following_setpoint"):
+    for name in ("battery_heating", "unknown"):
         executor, ocean = _ocean(mode7=True, mode7_name=name, window_s=window_s)
         verification, results, _end = _test_run(ocean, executor, looks=250)
         reasons = [event["reason"] for event in events(results, "hand_back")]
@@ -1191,22 +1197,72 @@ def test_a_dead_man_window_past_handing_back_ends_the_same_by_every_name(window_
         report = verification.report()
         assert gate.hardware_test_passed(report), name
         outcomes.append({mode: row["outcome"] for mode, row in report["modes"].items()})
-    assert outcomes[0] == outcomes[1] == outcomes[2] and outcomes[0]["normal"] == "restored"
+    assert outcomes[0] == outcomes[1] and outcomes[0]["normal"] == "restored"
 
 
-def test_the_silence_covers_following_setpoint_only_until_it_ends() -> None:
-    # Within the dead-man step, past `handing_back`: the cover is the silence's alone.
+@pytest.mark.parametrize("window_s", [70.0, 75.0])
+def test_following_setpoint_past_handing_back_is_someone_elses_even_in_the_silence(window_s: float) -> None:
+    # A named state is evidence someone drives the battery: past the integration's `handing_back` the silence no longer
+    # covers it, so an inverter that follows SpotNav's hold that long reads as someone else's (the trade-off taken):
+    # handed back at once, never a pass, and Modbus Control is not turned on again to take the battery back.
+    executor, ocean = _ocean(mode7=True, mode7_name="following_setpoint", window_s=window_s)
+    verification, results, _end = _test_run(ocean, executor, looks=250)
+    reason = "management_changed:self_managed:operating mode:following_setpoint"
+    assert reason in [event["reason"] for event in events(results, "hand_back")]
+    report = verification.report()
+    assert report["modes"]["expiry"]["outcome"] == f"aborted:{reason}"
+    assert not gate.hardware_test_passed(report)
+    assert _after_silence(results) == [("modbus_control", False)]
+    assert not events(results, "retaken") and ocean.states["modbus_control"] == "off"
+
+
+def test_an_app_charge_in_the_silence_after_handing_back_is_handed_back_at_once() -> None:
+    # The inverter fell back within its window; the integration's `handing_back` is over while the step still watches.
+    # The person then forces a charge from the (unlocked) app: the inverter follows a setpoint again, which is theirs.
+    # SpotNav hands back at once and never turns Modbus Control on again (that would take the battery from them).
+    forced: list[datetime] = []
+
+    def app_charge(verification: Any, ocean: PowerOcean) -> None:
+        if executor.silenced and ocean.control_status() == "no_modbus_control" and ocean.operating is None:
+            ocean.operating = "following_setpoint"
+            forced.append(ocean.now)
+
+    for name in ("following_setpoint", "unknown"):
+        forced.clear()
+        executor, ocean = _ocean(mode7=True, mode7_name=name, window_s=50.0)
+        verification, results, _end = _test_run(ocean, executor, looks=250, before_look=app_charge)
+        assert forced, name
+        reason = "management_changed:self_managed:operating mode:following_setpoint"
+        assert reason in [event["reason"] for event in events(results, "hand_back")], name
+        assert verification.report()["modes"]["expiry"]["outcome"] == f"aborted:{reason}"
+        assert _after_silence(results) == [("modbus_control", False)], name
+        assert not events(results, "retaken") and executor.state.phase in ("idle", "blocked")
+
+
+def test_the_silence_covers_following_setpoint_only_while_handing_back() -> None:
     from custom_components.spotnav.battery.executor import management_problem  # noqa: PLC0415
 
     executor, ocean = _ocean(mode7=True, mode7_name="following_setpoint", window_s=75.0)
     _verification, _results, now = _test_run(ocean, executor, until_silenced=True)
     assert executor.silenced
-    ocean.at(now + timedelta(seconds=65))
-    assert ocean.control_status() == "no_modbus_control"
+    # Within the integration's `handing_back`: the silence covers the named mode.
+    ocean.at(now + timedelta(seconds=30))
+    assert ocean.control_status() == "handing_back"
     assert ocean.management().settings["operating mode"] == "following_setpoint"
     facts = inputs(ocean, ocean.now, "hold", 0.0).facts
     assert management_problem(facts, ECOFLOW_CONTROL, active=True, own_release=True) is None
     assert management_problem(facts, ECOFLOW_CONTROL, active=True) == "self_managed:operating mode:following_setpoint"
+    # Past it: the named mode is someone else's, silence or not; a missing reading (`unknown`) is still covered.
+    ocean.at(now + timedelta(seconds=65))
+    assert ocean.control_status() == "no_modbus_control"
+    facts = inputs(ocean, ocean.now, "hold", 0.0).facts
+    assert management_problem(facts, ECOFLOW_CONTROL, active=True, own_release=True) == (
+        "self_managed:operating mode:following_setpoint"
+    )
+    unnamed = replace(facts, management=replace(
+        facts.management, settings=facts.management.settings | {"operating mode": "unknown"}
+    ))
+    assert management_problem(unnamed, ECOFLOW_CONTROL, active=True, own_release=True) is None
 
     # The silence over (the plant taken back, the test's next step running): without the integration's word the named
     # mode is someone else's at once, nothing of the silence left.
@@ -1219,7 +1275,7 @@ def test_the_silence_covers_following_setpoint_only_until_it_ends() -> None:
             seen.append(ocean.management().settings["operating mode"])
             ocean.in_control = False
 
-    executor, ocean = _ocean(mode7=True, mode7_name="following_setpoint", window_s=75.0)
+    executor, ocean = _ocean(mode7=True, mode7_name="following_setpoint", window_s=60.0)
     verification, results, _now = _test_run(ocean, executor, looks=250, before_look=lose_the_word)
     assert seen and "following_setpoint" in seen
     reason = "management_changed:self_managed:operating mode:following_setpoint"
