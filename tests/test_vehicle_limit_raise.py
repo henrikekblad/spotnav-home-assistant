@@ -964,6 +964,33 @@ async def test_another_target_or_a_persons_start_expects_a_raise_again_after_one
     assert controller.limit_raise_max(car, 90.0) == 100.0
 
 
+async def test_the_end_after_a_give_up_leaves_a_plan_for_another_target_alone(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    """The plan changed between the give-up and its end taking the lock: the plan in force is not the one given up
+    for, so it is not ended against the car's old limit. The plan given up for is."""
+    controller, halo, _reading, car, _limit = await _charging(hass, freezer, level=80.0)
+    halo.status("suspended_ev")  # the car draws nothing
+    halo.amps(0.0)
+    generation = controller._session_generation  # noqa: SLF001
+    controller._limit_raise_given_up = (generation, car, 90.0)  # noqa: SLF001 - given up for the 90 % plan
+    await controller.async_install(_plan(car, 95.0))  # the target moved meanwhile
+    await hass.async_block_till_done()
+    await controller._async_car_full_after_raise_given_up()  # noqa: SLF001
+    assert controller.plan is not None and controller.plan.target_soc_percent == 95.0, "left alone"
+
+    await controller.async_install(_plan(car, 90.0))
+    await hass.async_block_till_done()
+    controller._limit_raise_given_up = (generation + 1, car, 90.0)  # noqa: SLF001 - an earlier plug-in's
+    await controller._async_car_full_after_raise_given_up()  # noqa: SLF001
+    assert controller.plan is not None, "another plug-in's give-up ends nothing"
+
+    controller._limit_raise_given_up = (generation, car, 90.0)  # noqa: SLF001
+    await controller._async_car_full_after_raise_given_up()  # noqa: SLF001
+    await hass.async_block_till_done()
+    assert controller.plan is None, "full at its own limit for the plan given up for: ended"
+
+
 async def test_a_timed_out_raise_that_lands_later_is_stopped_at_the_target_and_put_back(
     hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
 ) -> None:

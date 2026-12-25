@@ -535,7 +535,8 @@ class CarEnded(ChargerHost):
     async def _async_car_full_after_raise_given_up(self) -> None:
         """No raise of the car's own limit came after the car ended the plan's charge (`_look_at_limit_raise_give_up`):
         its own limit caps the target again, so its level read now may say it is full, which the end itself could not
-        say while a raise was expected. The plan ends then as at the car's end, under the lock and as an automatic
+        say while a raise was expected. Only while the give-up still holds for the plan in force (the same plug-in,
+        car and target). The plan ends then as at the car's end, under the lock and as an automatic
         decision; not while the car draws, a charge that is not the plan's runs, a start is pending, a top-off runs or
         the target is being stopped. The observer is told either way: the planner plans again on the car's own
         limit."""
@@ -544,6 +545,10 @@ class CarEnded(ChargerHost):
             if plan is None or plan.vehicle_id is None:
                 return
             vehicle_id = plan.vehicle_id
+            if not self._limit_raise_given_up_for(vehicle_id, plan.target_soc_percent):
+                # The target, the car or the plug-in changed since the give-up (or a person's Start dropped it): the
+                # plan in force now is not the one given up for, and a raise is expected for it again.
+                return
             reading = self._level_of(vehicle_id)
             full = car_ended_full(
                 reading,
