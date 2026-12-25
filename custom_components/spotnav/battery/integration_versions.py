@@ -247,8 +247,17 @@ def ecoflow_model_defaults_trusted(version: str | None) -> bool:
     return parsed[0] < ECOFLOW_MODEL_DEFAULTS_BEFORE
 
 
-def _setting(data: Mapping[str, Any], options: Mapping[str, Any], key: str) -> Any:
-    """A setting as the integration reads it: its options, else what its setup stored; `None` where neither has it."""
+#: The config entry minor version (EF-PowerOcean-TcpModbus `config_flow.MINOR_VERSION`) from which the integration
+#: has copied its settings from `data` to `options` and reads options only: a value left in `data` is not run on.
+ECOFLOW_OPTIONS_ONLY_MINOR: Final = 2
+
+
+def _setting(data: Mapping[str, Any], options: Mapping[str, Any], key: str, minor_version: int | None = None) -> Any:
+    """A setting as the integration reads it; `None` where it has none. From minor version
+    `ECOFLOW_OPTIONS_ONLY_MINOR` its options only (a stale `battery_hold: native` left in `data` must not block for
+    ever); before it, or where the minor version cannot be read, its options, else what its setup stored."""
+    if isinstance(minor_version, int) and minor_version >= ECOFLOW_OPTIONS_ONLY_MINOR:
+        return options.get(key)
     if key in options:
         return options[key]
     return data.get(key)
@@ -270,7 +279,7 @@ def ecoflow_battery_hold_default(
         or not ecoflow_model_defaults_trusted(version)
     ):
         return "native"
-    model = _setting(data, options, ECOFLOW_MODEL_KEY)
+    model = _setting(data, options, ECOFLOW_MODEL_KEY, minor_version)
     model_text = ECOFLOW_MODEL_DEFAULT if model is None else str(model).strip().lower()
     return ECOFLOW_HOLD_BY_MODEL.get(model_text, "native")
 
@@ -279,7 +288,7 @@ def _ecoflow_settings(
     data: Mapping[str, Any], options: Mapping[str, Any], minor_version: int | None, version: str | None
 ) -> tuple[SettingFlag, ...]:
     flags: list[SettingFlag] = []
-    hold = _setting(data, options, ECOFLOW_HOLD_KEY)
+    hold = _setting(data, options, ECOFLOW_HOLD_KEY, minor_version)
     hold_text = (
         ecoflow_battery_hold_default(data, options, minor_version, version)
         if hold is None else str(hold).strip().lower()
@@ -290,7 +299,7 @@ def _ecoflow_settings(
     if ecoflow_fixed(version):
         # 2.14.3 keeps control available at any poll interval: no check (a version not read keeps it).
         return tuple(flags)
-    scan = _setting(data, options, ECOFLOW_SCAN_KEY)
+    scan = _setting(data, options, ECOFLOW_SCAN_KEY, minor_version)
     try:
         scan_s = ECOFLOW_SCAN_DEFAULT_S if scan is None else float(scan)
     except (TypeError, ValueError):

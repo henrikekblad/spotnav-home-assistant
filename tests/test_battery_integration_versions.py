@@ -311,6 +311,28 @@ def test_the_tested_range_counts_a_pre_release_as_its_release() -> None:
     assert not trusted(None) and not trusted("") and not trusted("dev")
 
 
+def test_from_minor_version_2_settings_are_read_from_the_options_only() -> None:
+    # The integration copied its settings to the options at minor version 2 and reads the options only: a stale
+    # Native left in what the setup stored is not what it runs on, and never blocks for ever.
+    def needs(data: dict[str, Any], options: dict[str, Any], minor: int | None, version: str | None) -> list[str]:
+        return [
+            flag.setting
+            for flag in setting_flags("ecoflow", ECOFLOW_DOMAIN, data, options, minor_version=minor, version=version)
+        ]
+
+    stale = {"battery_hold": "native", "scan_interval": 30, "inverter_model": "powerocean_plus"}
+    assert needs(stale, {"battery_hold": "emulated"}, 2, "2.14.2") == []
+    assert needs(stale, {"battery_hold": "emulated"}, 3, "2.14.3") == []
+    # Nothing in the options: the integration's own defaults, not the stale data (2.14.3: the three-phase default).
+    assert needs(stale, {}, 3, "2.14.3") == []
+    assert needs(stale, {}, 2, "2.14.2") == ["battery_hold"]
+    # Before minor version 2, or where it cannot be read: as before, the options, else what the setup stored.
+    assert needs(stale, {"battery_hold": "emulated"}, 1, "2.14.2") == ["scan_interval"]
+    assert needs(stale, {}, 1, "2.14.2") == ["battery_hold", "scan_interval"]
+    assert needs(stale, {"battery_hold": "emulated"}, None, "2.14.2") == ["scan_interval"]
+    assert needs({"battery_hold": "emulated"}, {}, None, None) == []
+
+
 def test_ecoflow_before_2_14_3_or_unreadable_reads_a_missing_battery_hold_as_native() -> None:
     three_phase = {"inverter_model": "powerocean_three_phase"}
     # An entry from 2.14.2 or older (minor version below 3).
