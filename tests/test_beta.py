@@ -795,7 +795,7 @@ async def test_a_wait_for_room_for_the_grid_charge_is_said_and_ends_as_not_run_w
 
 
 async def test_a_step_that_could_not_be_judged_runs_again_by_itself_at_the_next_suitable_moment(
-    hass: HomeAssistant,
+    hass: HomeAssistant, freezer: Any,
 ) -> None:
     battery = _FakeBattery({"hold": "obeyed", "charge": "not_judgeable:grid_charge_cap",
                             "discharge_house": "obeyed", "normal": "restored"})
@@ -806,9 +806,11 @@ async def test_a_step_that_could_not_be_judged_runs_again_by_itself_at_the_next_
     assert runner.record is not None and runner.record["result"] == "partial"
     assert runner.waiting is not None and runner.waiting["retry"] == 1 and runner.view()["state"] == "waiting"
     for retry in range(2, hardware_test.MAX_RETRIES + 1):
+        freezer.tick(hardware_test.RETRY_SETTLE)
         runner.look_waiting(dt_util.now())
         await _finished(runner)
         assert runner.waiting is not None and runner.waiting["retry"] == retry
+    freezer.tick(hardware_test.RETRY_SETTLE)
     runner.look_waiting(dt_util.now())
     await _finished(runner)
     # Bounded: after `MAX_RETRIES` runs again it stops by itself.
@@ -820,6 +822,87 @@ async def test_a_step_that_could_not_be_judged_runs_again_by_itself_at_the_next_
     runner.look_waiting(dt_util.now())
     await _finished(runner)
     assert runner.waiting is None and runner.record is not None and runner.record["result"] == "passed"
+
+
+@pytest.mark.parametrize("needs", [("hold", "charge", "normal"), None])
+async def test_a_discharge_without_a_rating_runs_no_retry(hass: HomeAssistant, needs: tuple[str, ...] | None) -> None:
+    """EcoFlow, 2026-12-25: no rated power is read, so the discharge is never judged (`rating_unknown`) and the gate
+    does not need it. No later run can change that: the test ends partial, passed by the gate, with no retry."""
+    battery = _FakeBattery({"hold": "obeyed", "charge": "obeyed", "discharge_house": "not_judgeable:rating_unknown",
+                            "normal": "restored"}, needs=needs)
+    runner = await _runner(hass, battery, _FakeHeat(refusal="no_battery_control"))
+    assert await runner.async_start() is None
+    await _finished(runner)
+    assert runner.record is not None and runner.record["result"] == "partial"
+    assert runner.record["missing"] == ([] if needs is not None else None)
+    assert runner.waiting is None and battery.started == 1
+
+
+async def test_a_step_the_gate_needs_unjudged_for_now_still_retries_and_one_it_does_not_need_does_not(
+    hass: HomeAssistant, freezer: Any,
+) -> None:
+    """A hold the gate waits for, unjudged because the battery did not discharge then, runs again (up to the limit);
+    the same reason on the discharge, which the gate does not wait for, does not."""
+    battery = _FakeBattery({"hold": "not_judgeable:battery_not_discharging", "charge": "obeyed",
+                            "discharge_house": "not_judgeable:rating_unknown", "normal": "restored"},
+                           needs=("hold", "charge", "normal"))
+    runner = await _runner(hass, battery, _FakeHeat(refusal="no_battery_control"))
+    assert await runner.async_start() is None
+    await _finished(runner)
+    assert runner.record is not None and runner.record["result"] == "incomplete"
+    assert runner.waiting is not None and runner.waiting["retry"] == 1
+    for _retry in range(hardware_test.MAX_RETRIES):
+        freezer.tick(hardware_test.RETRY_SETTLE)
+        runner.look_waiting(dt_util.now())
+        await _finished(runner)
+    assert runner.waiting is None and battery.started == hardware_test.MAX_RETRIES + 1
+    battery.outcomes.update(hold="obeyed", discharge_house="not_judgeable:battery_not_discharging")
+    runner = await _runner(hass, battery, _FakeHeat(refusal="no_battery_control"))
+    runner.last = None
+    assert await runner.async_start() is None
+    await _finished(runner)
+    assert runner.record is not None and runner.record["missing"] == [] and runner.waiting is None
+
+
+async def test_a_retry_waits_for_the_hand_back_and_the_plant_to_settle_in_its_own_mode(
+    hass: HomeAssistant, freezer: Any,
+) -> None:
+    """EcoFlow, 2026-12-25: a retry begun a minute after the last run's hand-back found the plant still in mode 7
+    ("following setpoint") from that run, and its hold was aborted at once. A retry waits `RETRY_SETTLE` after the
+    run's end, as a pressed test waits after a counted one, and until the battery reads handed back."""
+    freezer.move_to("2026-12-25T18:00:00+01:00")
+    battery = _FakeBattery({"hold": "obeyed", "charge": "not_judgeable:fuse_headroom",
+                            "discharge_house": "obeyed", "normal": "restored"})
+    runner = await _runner(hass, battery, _FakeHeat(refusal="no_battery_control"))
+    assert await runner.async_start() is None
+    await _finished(runner)
+    assert runner.waiting is not None and runner.waiting["retry"] == 1
+    assert runner.waiting["not_before"] == (dt_util.now() + hardware_test.RETRY_SETTLE).isoformat()
+    freezer.tick(timedelta(minutes=1))
+    runner.look_waiting(dt_util.now())
+    assert not runner.running and battery.started == 1 and runner.waiting["why"] == "settling"
+    assert runner.view()["state"] == "waiting" and runner.view()["waiting_for"] is None
+    # Past the settle, but the battery still reads a command of the test's: not yet.
+    freezer.tick(hardware_test.RETRY_SETTLE)
+    progress = battery.hardware_test_progress
+    battery.hardware_test_progress = lambda: {**progress(), "holding": True}  # type: ignore[method-assign]
+    runner.look_waiting(dt_util.now())
+    assert not runner.running and battery.started == 1
+    battery.hardware_test_progress = progress  # type: ignore[method-assign]
+    runner.look_waiting(dt_util.now())
+    assert runner.running
+    await _finished(runner)
+    assert battery.started == 2
+    assert runner.waiting is not None and runner.waiting["retry"] == 2 and "not_before" in runner.waiting
+
+
+def test_retry_worth_reads_permanent_reasons_and_what_the_gate_waits_for() -> None:
+    unjudged = [{"part": "battery", "step": "discharge", "status": "not_judgeable", "reason": "soc_near_empty"}]
+    assert hardware_test.retry_worth(unjudged)
+    assert hardware_test.retry_worth(unjudged, [{"step": "discharge", "reason": "soc_near_empty"}])
+    assert not hardware_test.retry_worth(unjudged, [])
+    assert not hardware_test.retry_worth([{**unjudged[0], "reason": "rating_unknown"}])
+    assert not hardware_test.retry_worth([{**unjudged[0], "status": "passed"}])
 
 
 async def test_a_waiting_test_goes_on_waiting_after_a_restart(hass: HomeAssistant) -> None:
