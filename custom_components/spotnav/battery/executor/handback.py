@@ -135,7 +135,10 @@ class HandBack:
             entity_id = state.entities.get(state.altered)
             if entity_id is not None:
                 self.ledger.release(entity_id)
-        if state.retake and not self._can_retake():
+        if state.retake and (not self._can_retake() or reason.startswith("management_changed:")):
+            # Someone else drives the battery in SpotNav's own silence (EcoFlow's app forcing a charge, read as the
+            # inverter following a setpoint past the integration's `handing_back`): the silence is not undone, since
+            # turning Modbus Control on again would take the battery from them; the plain hand-back writes the rest.
             state = replace(state, retake=False)
         target = self._retake_target(state) if state.retake else self._restore_target(state)
         command = self.control.command_role

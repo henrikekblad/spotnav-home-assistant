@@ -186,39 +186,120 @@ ECOFLOW_DOMAIN: Final = "ef_powerocean_tcpmodbus"
 #: which the recipe (`commands.ECOFLOW_CONTROL`) relies on. The emulated hold ends with the heartbeat's window.
 ECOFLOW_HOLD_KEY: Final = "battery_hold"
 ECOFLOW_HOLD_OK: Final = "emulated"
-#: Its Poll Interval (`scan_interval`, s, 2-30, default 5). At 30 s the inverter closed the Modbus TCP link between
-#: polls (hardware test 2026-12-22): the integration's entities are then unavailable and Home Assistant drops every
-#: service call to them with no more than a warning, so SpotNav's writes never land. At 5 s the link stayed up.
+#: Its Poll Interval (`scan_interval`, s, 2-30, default 5). Up to 2.14.2 the inverter closed the Modbus TCP link
+#: between polls at 30 s (hardware test 2026-12-22): the integration's entities are then unavailable and Home
+#: Assistant drops every service call to them with no more than a warning, so SpotNav's writes never land. At 5 s the
+#: link stayed up. 2.14.3 keeps control available on an idle link (upstream PR #305) and raises its own Repairs issue,
+#: so the check holds only up to 2.14.2 (`ECOFLOW_FIXED_IN`).
 ECOFLOW_SCAN_KEY: Final = "scan_interval"
 ECOFLOW_SCAN_DEFAULT_S: Final = 5.0
 ECOFLOW_SCAN_MAX_S: Final = 10.0
+#: The release that keeps control available at any poll interval (PR #305) and writes its values on every poll
+#: (PR #306, so `site/steady_reading.py`'s heartbeat is needed only before it). A pre-release of it counts as it.
+ECOFLOW_FIXED_IN: Final = "2.14.3"
+#: Its model (`inverter_model`) and the default where none is stored (`DEFAULT_INVERTER_MODEL`).
+ECOFLOW_MODEL_KEY: Final = "inverter_model"
+ECOFLOW_MODEL_DEFAULT: Final = "powerocean_three_phase"
+#: The config entry minor version (2.14.3's `config_flow.MINOR_VERSION`) from which a Battery Hold equal to the
+#: model's default is not stored: a missing value means the model's default (`ECOFLOW_HOLD_BY_MODEL`).
+ECOFLOW_MODEL_DEFAULTS_MINOR: Final = 3
+#: The integration releases whose per-model Battery Hold defaults (`ECOFLOW_HOLD_BY_MODEL`) were read and tested:
+#: from 2.14.3 (a pre-release of it, and of any 2.14.x after it, counting) up to, not including, 2.15. Any other
+#: release (a later one may change a model's default, an older one has no per-model defaults) reads a missing Battery
+#: Hold as `native` (fail closed) until the table is checked against it.
+ECOFLOW_MODEL_DEFAULTS_FROM: Final = "2.14.3"
+ECOFLOW_MODEL_DEFAULTS_BEFORE: Final = (2, 15)
+#: Each known model's default Battery Hold (2.14.3 `ModelTraits.battery_hold`): native on the PowerOcean Plus only.
+#: A model not named here is taken as native (fail closed).
+ECOFLOW_HOLD_BY_MODEL: Final[dict[str, str]] = {
+    "powerocean_single_phase": "emulated",
+    "powerocean_three_phase": "emulated",
+    "powerocean_plus": "native",
+    "powerocean_dc_fit": "emulated",
+    "ocean_2": "emulated",
+    "ocean_2_single_phase": "emulated",
+    "ocean_2_plus_single_phase": "emulated",
+}
 
 
-def _setting(data: Mapping[str, Any], options: Mapping[str, Any], key: str) -> Any:
-    """A setting as the integration reads it: its options, else what its setup stored; `None` where neither has it."""
+def from_release(version: str | None, release: str) -> bool | None:
+    """Whether `version` is `release` or later, a pre-release of `release` counting as it (`2.14.3b1` is 2.14.3);
+    `None` when either does not parse."""
+    ours, theirs = parse(version), parse(release)
+    if ours is None or theirs is None:
+        return None
+    return ours[0] >= theirs[0]
+
+
+def ecoflow_fixed(version: str | None) -> bool:
+    """Whether the integration's loaded version is `ECOFLOW_FIXED_IN` or later; `False` when it cannot be read or
+    parsed (fail closed: the checks and the heartbeat of 2.14.2 and older stay)."""
+    return from_release(version, ECOFLOW_FIXED_IN) is True
+
+
+def ecoflow_model_defaults_trusted(version: str | None) -> bool:
+    """Whether the per-model Battery Hold defaults hold for the loaded release `version`: in
+    [`ECOFLOW_MODEL_DEFAULTS_FROM`, `ECOFLOW_MODEL_DEFAULTS_BEFORE`), a pre-release counting as its release (`2.14.3b2`
+    and `2.14.4-beta.1` in, `2.15.0b1` out); `False` when it cannot be read or parsed (fail closed)."""
+    parsed = parse(version)
+    if parsed is None or from_release(version, ECOFLOW_MODEL_DEFAULTS_FROM) is not True:
+        return False
+    return parsed[0] < ECOFLOW_MODEL_DEFAULTS_BEFORE
+
+
+#: The config entry minor version (EF-PowerOcean-TcpModbus `config_flow.MINOR_VERSION`) from which the integration
+#: has copied its settings from `data` to `options` and reads options only: a value left in `data` is not run on.
+ECOFLOW_OPTIONS_ONLY_MINOR: Final = 2
+
+
+def _setting(data: Mapping[str, Any], options: Mapping[str, Any], key: str, minor_version: int | None = None) -> Any:
+    """A setting as the integration reads it; `None` where it has none. From minor version
+    `ECOFLOW_OPTIONS_ONLY_MINOR` its options only (a stale `battery_hold: native` left in `data` must not block for
+    ever); before it, or where the minor version cannot be read, its options, else what its setup stored."""
+    if isinstance(minor_version, int) and minor_version >= ECOFLOW_OPTIONS_ONLY_MINOR:
+        return options.get(key)
     if key in options:
         return options[key]
     return data.get(key)
 
 
-def ecoflow_battery_hold_default(data: Mapping[str, Any], options: Mapping[str, Any]) -> str:
-    """The Battery Hold the integration runs on where none is stored: `native` in 2.14.2 (`DEFAULT_BATTERY_HOLD`).
+def ecoflow_battery_hold_default(
+    data: Mapping[str, Any], options: Mapping[str, Any], minor_version: int | None = None, version: str | None = None
+) -> str:
+    """The Battery Hold the integration runs on where none is stored.
 
-    The one place for the default: an upstream change (MaxGrmm/EF-PowerOcean-TcpModbus PR #296, open on 2026-12-22)
-    makes it depend on the model (the Ocean 2 models emulated) and removes a stored value equal to the model's default.
-    Once released, read the model from `data` here."""
-    del data, options
-    return "native"
+    `native` up to 2.14.2 (`DEFAULT_BATTERY_HOLD`). From 2.14.3 (config entry `minor_version` 3, whose migration drops
+    a stored value equal to the model's default) the model's default (`ECOFLOW_HOLD_BY_MODEL`; no model stored: the
+    three-phase PowerOcean). Only where the entry's minor version says 2.14.3 and the loaded release is one the table
+    was tested on (`ecoflow_model_defaults_trusted`: 2.14.3 up to 2.15): an entry or a release that cannot be read,
+    an older release (a downgrade keeps the entry's minor version), a later one (its defaults not checked) or an
+    unknown model read as `native` (fail closed)."""
+    if (
+        not isinstance(minor_version, int) or minor_version < ECOFLOW_MODEL_DEFAULTS_MINOR
+        or not ecoflow_model_defaults_trusted(version)
+    ):
+        return "native"
+    model = _setting(data, options, ECOFLOW_MODEL_KEY, minor_version)
+    model_text = ECOFLOW_MODEL_DEFAULT if model is None else str(model).strip().lower()
+    return ECOFLOW_HOLD_BY_MODEL.get(model_text, "native")
 
 
-def _ecoflow_settings(data: Mapping[str, Any], options: Mapping[str, Any]) -> tuple[SettingFlag, ...]:
+def _ecoflow_settings(
+    data: Mapping[str, Any], options: Mapping[str, Any], minor_version: int | None, version: str | None
+) -> tuple[SettingFlag, ...]:
     flags: list[SettingFlag] = []
-    hold = _setting(data, options, ECOFLOW_HOLD_KEY)
-    hold_text = ecoflow_battery_hold_default(data, options) if hold is None else str(hold).strip().lower()
+    hold = _setting(data, options, ECOFLOW_HOLD_KEY, minor_version)
+    hold_text = (
+        ecoflow_battery_hold_default(data, options, minor_version, version)
+        if hold is None else str(hold).strip().lower()
+    )
     if hold_text != ECOFLOW_HOLD_OK:
         # Anything but Emulated (an unknown value too) holds control back: fail closed.
         flags.append(SettingFlag(ECOFLOW_DOMAIN, ECOFLOW_HOLD_KEY, hold_text))
-    scan = _setting(data, options, ECOFLOW_SCAN_KEY)
+    if ecoflow_fixed(version):
+        # 2.14.3 keeps control available at any poll interval: no check (a version not read keeps it).
+        return tuple(flags)
+    scan = _setting(data, options, ECOFLOW_SCAN_KEY, minor_version)
     try:
         scan_s = ECOFLOW_SCAN_DEFAULT_S if scan is None else float(scan)
     except (TypeError, ValueError):
@@ -236,7 +317,9 @@ class SettingCheck:
     brand: str
     #: The integration (the platform of the plant's control entities, the domain of their config entry).
     domain: str
-    check: Callable[[Mapping[str, Any], Mapping[str, Any]], tuple[SettingFlag, ...]]
+    #: Called with the config entry's `data`, `options`, `minor_version` and the integration's loaded version
+    #: (`None` where either cannot be read: the check must then fail closed).
+    check: Callable[[Mapping[str, Any], Mapping[str, Any], int | None, str | None], tuple[SettingFlag, ...]]
 
 
 SETTING_CHECKS: Final[tuple[SettingCheck, ...]] = (
@@ -254,9 +337,16 @@ def setting_check(brand: str | None, domain: str | None = None) -> SettingCheck 
 
 
 def setting_flags(
-    brand: str | None, domain: str | None, data: Mapping[str, Any], options: Mapping[str, Any]
+    brand: str | None,
+    domain: str | None,
+    data: Mapping[str, Any],
+    options: Mapping[str, Any],
+    *,
+    minor_version: int | None = None,
+    version: str | None = None,
 ) -> tuple[SettingFlag, ...]:
-    """The flags of an integration's config entry (`data`, `options`) for a recipe's brand: each setting that breaks
-    the control; none for a brand and integration `SETTING_CHECKS` does not name."""
+    """The flags of an integration's config entry (`data`, `options`, its `minor_version`) and its loaded `version`
+    for a recipe's brand: each setting that breaks the control; none for a brand and integration `SETTING_CHECKS`
+    does not name. An entry or a version not given counts as unreadable (fail closed)."""
     check = setting_check(brand, domain)
-    return () if check is None or domain is None else check.check(data, options)
+    return () if check is None or domain is None else check.check(data, options, minor_version, version)

@@ -167,8 +167,8 @@ class Rules:
         else:
             self.state = replace(self.state, management_unknown_since=None)
             if unread_own_labels(facts.management, self.control, own_release=own_release):
-                # An `unknown` mode reading taken as SpotNav's own (`BrandControl.unread_own`): counted for the
-                # diagnostics, so a field report shows how often the integration's word carried a look.
+                # A mode reading taken as SpotNav's own by the integration's word (`BrandControl.unread_own`): counted
+                # for the diagnostics, so a field report shows how often that word carried a look.
                 self.state = replace(
                     self.state, unread_own_looks=self.state.unread_own_looks + 1, unread_own_at=inputs.now
                 )

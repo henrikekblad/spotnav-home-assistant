@@ -64,7 +64,7 @@ class Management:
     #: (`commands.BrandControl.unread_own`). `False` where the adapter has no such entity or it does not say so.
     control_held: bool = False
     #: It says it let go of the control and the plant still follows the last command (`adapters.ControlHeld.releasing`:
-    #: EcoFlow's `handing_back`). Counted only where SpotNav itself let go (`executor.unread_own`'s `own_release`).
+    #: EcoFlow's `handing_back`). Counted only after SpotNav itself let go (`verify.own_leftover`).
     control_releasing: bool = False
 
 

@@ -10,13 +10,16 @@ from datetime import datetime
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from ...planning.grid_voltage import stored_voltage_between_phases_v
+from ...site.steady_reading import report_age_s
 from .. import gate
 from ..commands import WATCHDOG_S, BrandControl, control_for
 from ..executor import Executor, StepResult, preview
-from ..monitor import Capability
+from ..facts import BatteryFacts
+from ..monitor import READING_MAX_AGE_S, Capability
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD
 from ..runtime import plant_entity_id
 from ..verify import Sample, Verification, phase_charge_step
@@ -26,6 +29,15 @@ from .helpers import _float, _least
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
 
+def _house_deficit_kw(from_grid_kw: float | None, house_net_kw: float | None) -> float | None:
+    """What the house needs beyond the sun (kW) for the hardware test: the site's own (`ExecInputs.house_deficit_kw`,
+    the grid's import less the battery's charge), else, where the grid is not read, the plant's own house less its sun
+    (`VerifyDriver._plant_house_net_kw`), none below 0 as the site's."""
+    if from_grid_kw is not None:
+        return from_grid_kw
+    return None if house_net_kw is None else max(house_net_kw, 0.0)
+
+
 class VerifyDriver:
     """The routine's check of a key. A mixin of `BatteryControl`, on its state."""
 
@@ -33,6 +45,8 @@ class VerifyDriver:
     _export_cap_kw: Callable[[], float]
 
     if TYPE_CHECKING:
+        # `BatteryControl`'s Home Assistant.
+        hass: HomeAssistant
         # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
         def _tou_after_battery_steps(self, passed: bool) -> None: ...
         def _tou_holds(self) -> bool: ...
@@ -200,8 +214,10 @@ class VerifyDriver:
         if verification is None or executor is None:
             return None
         inputs = self.inputs(now, executor.control, slot=None)
+        house_net_kw = self._plant_house_net_kw(inputs.facts, now) if inputs.measurement_ok else None
         sample = Sample(
-            inputs.facts.power_kw, inputs.battery_age_s, inputs.facts.soc_pct, inputs.house_deficit_kw,
+            inputs.facts.power_kw, inputs.battery_age_s, inputs.facts.soc_pct,
+            _house_deficit_kw(inputs.house_deficit_kw, house_net_kw),
             inputs.grid_import_kw if inputs.measurement_ok else None,
             self._grid_phase_kw() if inputs.measurement_ok else None, inputs.plant_phase_kw,
             curtailing=self._curtailing(), soc_min_pct=inputs.facts.reserve_soc_pct or 0.0,
@@ -209,6 +225,7 @@ class VerifyDriver:
             volts_between_phases=inputs.volts_between_phases,
             reads={name: read.state for name, read in inputs.reads.items()},
             management=inputs.facts.management,
+            house_net_kw=house_net_kw,
         )
         # The charge step never asks for more than the battery's rating, its own charge power entity or its BMS takes.
         charge_max_kw = _least(
@@ -352,5 +369,31 @@ class VerifyDriver:
             car_charging=bool(chargers),
             blocker=blocker,
             executor_idle=executor.state.phase == "idle" and not executor.state.holds_snapshot,
-            house_deficit_kw=inputs.house_deficit_kw,
+            house_deficit_kw=_house_deficit_kw(
+                inputs.house_deficit_kw, self._plant_house_net_kw(inputs.facts, now) if inputs.measurement_ok else None
+            ),
         )
+
+    def _plant_house_net_kw(self, facts: BatteryFacts, now: datetime) -> float | None:
+        """The house less the sun as the plant itself reads them (kW: `BatteryFacts.plant_load_kw` less
+        `plant_pv_kw`), for the hardware test where the site's grid power is not read (`Sample.house_net_kw`); `None`
+        unless both are read, finite and current: each reported within `READING_MAX_AGE_S`, its value's age or its
+        last report's, whichever is newer (a steady reading of an integration that writes only on change counts on its
+        heartbeat, `site/steady_reading.py`, and only up to its cap). Never a reading of the fuse: the hardware test's
+        own headroom rule stands as before. The ages are reckoned at the look's `now`."""
+        load, pv = facts.plant_load_kw, facts.plant_pv_kw
+        if load is None or pv is None or not math.isfinite(load) or not math.isfinite(pv):
+            return None
+        hass = self.hass
+        for key in ("plant_load", "plant_pv"):
+            entity_id = facts.sources.get(key)
+            state = None if entity_id is None else hass.states.get(entity_id)
+            if state is None:
+                return None
+            ages = [(now - state.last_updated).total_seconds()]
+            reported = report_age_s(hass, state, now)
+            if reported is not None:
+                ages.append(reported)
+            if min(ages) > READING_MAX_AGE_S:
+                return None
+        return load - pv

@@ -262,3 +262,135 @@ async def test_a_setting_check_never_reads_or_blocks_another_brand(
     assert not control.options().shadow_only
     assert battery_block(hass, control)["integration_settings"] == []
     await control.async_stop()
+
+
+# ---- EcoFlow 2.14.3: Battery Hold by model, Poll Interval free -------------------------------------------------------
+
+
+def _ef_needs(options: dict[str, Any], *, minor: int | None, version: str | None) -> list[str]:
+    return [
+        flag.setting
+        for flag in setting_flags("ecoflow", ECOFLOW_DOMAIN, {}, options, minor_version=minor, version=version)
+    ]
+
+
+@pytest.mark.parametrize(
+    "options, needs",
+    [
+        ({}, []),  # no model stored: the three-phase PowerOcean, emulated
+        ({"inverter_model": "powerocean_three_phase"}, []),
+        ({"inverter_model": "powerocean_single_phase"}, []),
+        ({"inverter_model": "ocean_2"}, []),
+        ({"inverter_model": "powerocean_plus"}, ["battery_hold"]),  # native by default
+        ({"inverter_model": "powerocean_9000"}, ["battery_hold"]),  # unknown: fail closed
+        ({"inverter_model": "powerocean_three_phase", "battery_hold": "native"}, ["battery_hold"]),
+        ({"inverter_model": "powerocean_plus", "battery_hold": "emulated"}, []),
+        ({"battery_hold": "something new"}, ["battery_hold"]),
+    ],
+)
+def test_ecoflow_2_14_3_reads_a_missing_battery_hold_as_the_models_default(
+    options: dict[str, Any], needs: list[str]
+) -> None:
+    for version in ("2.14.3", "2.14.3b1", "2.14.3b2", "2.14.3-beta.1", "2.14.4", "2.14.4-beta.1", "2.14.10"):
+        assert _ef_needs(options, minor=3, version=version) == needs
+
+
+@pytest.mark.parametrize("version", ["2.15.0", "2.15.0b1", "2.15", "3.0.0", "2.14.2", None, "main"])
+def test_the_models_battery_hold_defaults_hold_only_on_the_releases_they_were_tested_on(version: str | None) -> None:
+    # A later release may change a model's default, an older one has none: a missing Battery Hold is native there,
+    # an emulated one stored still runs.
+    assert _ef_needs({"inverter_model": "powerocean_three_phase"}, minor=3, version=version) == ["battery_hold"]
+    assert _ef_needs({}, minor=3, version=version) == ["battery_hold"]
+    assert "battery_hold" not in _ef_needs({"battery_hold": "emulated"}, minor=3, version=version)
+
+
+def test_the_tested_range_counts_a_pre_release_as_its_release() -> None:
+    trusted = versions.ecoflow_model_defaults_trusted
+    assert trusted("2.14.3") and trusted("2.14.3b2") and trusted("2.14.4-beta.1") and trusted("2.14.99")
+    assert not trusted("2.14.2") and not trusted("2.15.0") and not trusted("2.15.0b1") and not trusted("2.16")
+    assert not trusted(None) and not trusted("") and not trusted("dev")
+
+
+def test_from_minor_version_2_settings_are_read_from_the_options_only() -> None:
+    # The integration copied its settings to the options at minor version 2 and reads the options only: a stale
+    # Native left in what the setup stored is not what it runs on, and never blocks for ever.
+    def needs(data: dict[str, Any], options: dict[str, Any], minor: int | None, version: str | None) -> list[str]:
+        return [
+            flag.setting
+            for flag in setting_flags("ecoflow", ECOFLOW_DOMAIN, data, options, minor_version=minor, version=version)
+        ]
+
+    stale = {"battery_hold": "native", "scan_interval": 30, "inverter_model": "powerocean_plus"}
+    assert needs(stale, {"battery_hold": "emulated"}, 2, "2.14.2") == []
+    assert needs(stale, {"battery_hold": "emulated"}, 3, "2.14.3") == []
+    # Nothing in the options: the integration's own defaults, not the stale data (2.14.3: the three-phase default).
+    assert needs(stale, {}, 3, "2.14.3") == []
+    assert needs(stale, {}, 2, "2.14.2") == ["battery_hold"]
+    # Before minor version 2, or where it cannot be read: as before, the options, else what the setup stored.
+    assert needs(stale, {"battery_hold": "emulated"}, 1, "2.14.2") == ["scan_interval"]
+    assert needs(stale, {}, 1, "2.14.2") == ["battery_hold", "scan_interval"]
+    assert needs(stale, {"battery_hold": "emulated"}, None, "2.14.2") == ["scan_interval"]
+    assert needs({"battery_hold": "emulated"}, {}, None, None) == []
+
+
+def test_ecoflow_before_2_14_3_or_unreadable_reads_a_missing_battery_hold_as_native() -> None:
+    three_phase = {"inverter_model": "powerocean_three_phase"}
+    # An entry from 2.14.2 or older (minor version below 3).
+    assert _ef_needs(three_phase, minor=2, version="2.14.3") == ["battery_hold"]
+    assert _ef_needs(three_phase, minor=1, version="2.14.2") == ["battery_hold"]
+    # The entry's minor version not read.
+    assert _ef_needs(three_phase, minor=None, version="2.14.3") == ["battery_hold"]
+    # The loaded release older than 2.14.3 (a downgrade keeps the entry's minor version) or not read.
+    assert _ef_needs(three_phase, minor=3, version="2.14.2") == ["battery_hold"]
+    assert _ef_needs(three_phase, minor=3, version=None) == ["battery_hold"]
+    assert _ef_needs(three_phase, minor=3, version="dev") == ["battery_hold"]
+    # A stored Emulated always wins.
+    assert _ef_needs({"battery_hold": "emulated"}, minor=None, version=None) == []
+
+
+def test_ecoflow_poll_interval_is_checked_only_up_to_2_14_2() -> None:
+    slow = {"battery_hold": "emulated", "scan_interval": 30}
+    assert _ef_needs(slow, minor=1, version="2.14.2") == ["scan_interval"]
+    assert _ef_needs(slow, minor=3, version="2.14.2") == ["scan_interval"]
+    assert _ef_needs(slow, minor=3, version="2.14.3") == []
+    assert _ef_needs(slow, minor=3, version="2.14.3b1") == []
+    assert _ef_needs(slow, minor=3, version="2.14.3-beta.1") == []
+    # Not read: checked as before (fail closed).
+    assert _ef_needs(slow, minor=3, version=None) == ["scan_interval"]
+    assert _ef_needs(slow, minor=3, version="main") == ["scan_interval"]
+
+
+def test_from_release_counts_a_pre_release_as_the_release() -> None:
+    assert versions.from_release("2.14.3b1", "2.14.3") is True
+    assert versions.from_release("2.14.3", "2.14.3") is True
+    assert versions.from_release("2.14.2", "2.14.3") is False
+    assert versions.from_release("2.14.10", "2.14.3") is True
+    assert versions.from_release(None, "2.14.3") is None
+    assert versions.from_release("dev", "2.14.3") is None
+
+
+async def test_an_ecoflow_2_14_3_plant_on_its_defaults_with_a_slow_poll_is_controlled(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, freezer: Any, hass_storage: dict[str, Any]
+) -> None:
+    """The plant as 2.14.3's migration leaves it: minor version 3, the default Emulated dropped, a 30 s poll."""
+    world, control = await _ecoflow(hass, monkeypatch, freezer, hass_storage)
+    owner = world.plant.owner
+    hass.config_entries.async_update_entry(
+        owner, minor_version=3, options={"inverter_model": "powerocean_three_phase", "scan_interval": 30}
+    )
+    # The release not read: held back as on 2.14.2.
+    monkeypatch.setattr(BatteryControl, "_integration_version", lambda self, domain: None)
+    assert [flag.setting for flag in control.integration_setting_flags()] == ["battery_hold", "scan_interval"]
+    assert control.options().shadow_only
+    monkeypatch.setattr(BatteryControl, "_integration_version", lambda self, domain: "2.14.2")
+    assert [flag.setting for flag in control.integration_setting_flags()] == ["battery_hold", "scan_interval"]
+    monkeypatch.setattr(
+        BatteryControl, "_integration_version", lambda self, domain: "2.14.3b1" if domain == ECOFLOW_DOMAIN else None
+    )
+    assert control.integration_setting_flags() == ()
+    assert not control.options().shadow_only and control.state() == "on"
+    # On a PowerOcean Plus the default is Native: held back.
+    hass.config_entries.async_update_entry(owner, options={"inverter_model": "powerocean_plus", "scan_interval": 30})
+    assert [flag.setting for flag in control.integration_setting_flags()] == ["battery_hold"]
+    assert control.options().shadow_only
+    await control.async_stop()

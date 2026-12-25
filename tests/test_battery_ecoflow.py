@@ -140,6 +140,47 @@ def test_ecoflow_energy_modbus_control_switch_on_is_not_free() -> None:
     assert facts.management.state == "self_managed"
 
 
+def _with_house(*, house: str = "1500", sun: str = "300") -> list[EntityFact]:
+    from tests.test_battery_facts import BRANDS, _entities  # noqa: PLC0415
+
+    entry = "01JEFPOWEROCEANENTRY0000"
+    return [*_entities(BRANDS["ecoflow"]), *(
+        EntityFact(entity_id=f"sensor.ecoflow_powerocean_{key}", platform="ef_powerocean_tcpmodbus",
+                   unique_id=f"{entry}_{key}", device_id="inv", config_entry_id="entry", disabled=False,
+                   device_class="power", state=state, unit="W")
+        for key, state in (("house_power", house), ("solar_power", sun), ("solar_surplus", "-1200"))
+    )]
+
+
+def test_modbus_reads_the_plants_own_house_and_sun_in_watts() -> None:
+    # `house_power` (40519) and `solar_power` (40523): W, positive for use and production; never `solar_surplus`.
+    entities = _with_house()
+    battery = next(entity for entity in entities if entity.entity_id == "sensor.ecoflow_powerocean_battery_power")
+    facts = battery_facts(battery, entities, manufacturer="EcoFlow", power_kw=-0.8)
+    assert (facts.plant_load_kw, facts.plant_pv_kw) == (1.5, 0.3)
+    assert facts.sources["plant_load"] == "sensor.ecoflow_powerocean_house_power"
+    assert facts.sources["plant_pv"] == "sensor.ecoflow_powerocean_solar_power"
+    # The battery's power is not marked DC: no inverter loss is learnt from them.
+    assert not facts.power_dc
+    # Without them (an older registry, or disabled), nothing is read, as before.
+    plain = _facts("ecoflow")
+    assert plain.plant_load_kw is None and plain.plant_pv_kw is None
+    assert "plant_load" not in plain.sources and "plant_pv" not in plain.sources
+
+
+def test_an_unavailable_house_or_sun_is_no_reading() -> None:
+    entities = _with_house(house="unavailable")
+    battery = next(entity for entity in entities if entity.entity_id == "sensor.ecoflow_powerocean_battery_power")
+    facts = battery_facts(battery, entities, manufacturer="EcoFlow", power_kw=-0.8)
+    assert facts.plant_load_kw is None and "plant_load" not in facts.sources and facts.plant_pv_kw == 0.3
+
+
+def test_ecoflow_energy_reads_no_plant_house() -> None:
+    # Its home power is `home_power`-like, not `house_power`: no house is read, so the hardware test cannot take one.
+    _entities_, facts = _energy([_fact(f"{SN}_home_w", "1500", "W")])
+    assert facts.plant_load_kw is None and "plant_load" not in facts.sources
+
+
 # ---- the power, charge-positive on both ------------------------------------------------------------------------
 
 
@@ -202,6 +243,8 @@ class PowerOcean(FakeBattery):
     sensor_window_s: float | None = None
     #: `ef_powerocean_tcpmodbus` 2.14.3 and later: mode 7 reads `unknown` (the name `battery_heating` removed).
     unnamed: bool = False
+    #: The name the integration gives mode 7, over `unnamed`: `following_setpoint` from 2.14.3-beta.3.
+    mode7_name: str | None = None
     #: The Control Status sensor's state and its `in_control` attribute. `None`: as the integration derives them,
     #: `in_control` "enabled and heartbeat written within the window" (Modbus Control on while Home Assistant runs),
     #: and the state `active` with it on, `handing_back` for `status_window_s` after the last heartbeat once it is
@@ -281,7 +324,7 @@ class PowerOcean(FakeBattery):
             (self.now - self.beat_at).total_seconds() <= self.sensor_window_s
         ):
             switch = "on"
-        mode7 = "unknown" if self.unnamed else "battery_heating"
+        mode7 = self.mode7_name or ("unknown" if self.unnamed else "battery_heating")
         operating = self.operating or (
             mode7 if self.mode7 and self.following() not in ("app", "automatic") else "self_consumption"
         )
@@ -521,7 +564,7 @@ def test_handing_back_is_read_apart_from_in_control() -> None:
     assert _with_status(_status("handing_back", in_control=False)).as_dict()["management"]["control_releasing"] is True
 
 
-def test_handing_back_covers_an_unknown_mode_only_in_spotnavs_own_silence() -> None:
+def test_spotnavs_own_silence_covers_an_unknown_mode_whatever_control_status_says() -> None:
     from custom_components.spotnav.battery.executor import management_problem  # noqa: PLC0415
 
     switch_off = _UNKNOWN_UNDER_CONTROL | {"binary_sensor.ecoflow_powerocean_modbus_control": {"state": "off"}}
@@ -533,10 +576,12 @@ def test_handing_back_covers_an_unknown_mode_only_in_spotnavs_own_silence() -> N
     assert management_problem(facts, ECOFLOW_CONTROL, active=False, own_release=True) == (
         "unknown:operating mode:unavailable"
     )
-    # Only `handing_back`: another status in SpotNav's silence is no word from the integration.
+    # The whole silence, past the integration's `handing_back` too: SpotNav writes nothing in it and its grace bounds it.
     for state in ("no_modbus_control", "automatic", *_EXCLUDED):
         other = _with_status(_status(state, in_control=False), **switch_off)
-        assert management_problem(other, ECOFLOW_CONTROL, active=True, own_release=True) == "unknown", state
+        assert management_problem(other, ECOFLOW_CONTROL, active=True, own_release=True) is None, state
+        assert management_problem(other, ECOFLOW_CONTROL, active=True) == "unknown", state
+        assert management_problem(other, ECOFLOW_CONTROL, active=False, own_release=True) is not None, state
     unavailable = _with_status(_status("handing_back", in_control=False), **(
         switch_off | {"sensor.ecoflow_powerocean_operating_mode": {"state": "unavailable"}}
     ))
@@ -568,10 +613,13 @@ def test_no_other_recipe_reads_an_unknown_mode_as_its_own() -> None:
     assert [control.brand for control in (*commands.CONTROLS, *commands.EXPORT_CONTROLS)
             if control.unread_own] == ["ecoflow"]
     assert [adapter.brand for adapter in ADAPTERS if adapter.control_held is not None] == ["ecoflow"]
-    assert ECOFLOW_CONTROL.unread_own == {"operating mode": frozenset({"unknown"})}
-    # Never `unavailable`, never without the integration's word, never a label the adapter does not read.
-    with pytest.raises(ValueError):
-        replace(ECOFLOW_CONTROL, unread_own={"operating mode": frozenset({"unavailable"})})
+    assert ECOFLOW_CONTROL.unread_own == {"operating mode": frozenset({"unknown", "following_setpoint"})}
+    # Never `unavailable` or empty, never a free state or one already its own, never without the integration's word,
+    # never a label the adapter does not read.
+    for states in ({"unavailable"}, {"Unavailable"}, {""}, {" unknown"}, set(), {"self_consumption"},
+                   {"battery_heating"}):
+        with pytest.raises(ValueError):
+            replace(ECOFLOW_CONTROL, unread_own={"operating mode": frozenset(states)})
     with pytest.raises(ValueError):
         replace(ECOFLOW_CONTROL, adapter=replace(ECOFLOW, control_held=None))
     with pytest.raises(ValueError):
@@ -598,6 +646,72 @@ def test_mode_7_read_unknown_under_control_status_is_its_own_and_the_hold_runs_o
     now, results = _run(executor, ocean, now, 6, "self_consume")
     assert written(results) == [("battery_mode", "automatic"), ("modbus_control", False)]
     assert executor.state.phase == "idle"
+
+
+def test_following_setpoint_under_control_status_is_its_own_and_the_hold_runs_on() -> None:
+    executor, ocean = _ocean(mode7=True, mode7_name="following_setpoint")
+    now, results = _run(executor, ocean, T0, 8, "hold")
+    assert written(results) == [("modbus_control", True), ("battery_mode", "hold_battery")]
+    assert ocean.management().settings["operating mode"] == "following_setpoint" and ocean.power_kw() == 0.0
+    now, results = _run(executor, ocean, now, 20, "hold")
+    assert written(results) == [] and executor.state.phase == "active"
+    assert not events(results, "hand_back")
+    assert executor.state.unread_own_looks >= 20
+    now, results = _run(executor, ocean, now, 6, "self_consume")
+    assert written(results) == [("battery_mode", "automatic"), ("modbus_control", False)]
+    assert executor.state.phase == "idle"
+
+
+@pytest.mark.parametrize(
+    "overrides", [{"status": state} for state in _EXCLUDED] + [{"in_control": False}],
+    ids=[*_EXCLUDED, "not_in_control"],
+)
+def test_following_setpoint_without_control_status_is_someone_elses_and_handed_back(
+    overrides: dict[str, Any],
+) -> None:
+    # Another party drives the battery (another Modbus client, or the inverter charging to the app's reserve): no
+    # grace, as any mode of someone else's.
+    executor, ocean = _ocean(mode7=True, mode7_name="following_setpoint", **overrides)
+    now, results = _run(executor, ocean, T0, 3, "hold")
+    _now, more = _run(executor, ocean, now, 3, "hold")
+    [hand_back] = events([*results, *more], "hand_back")
+    assert hand_back["reason"] == "management_changed:self_managed:operating mode:following_setpoint"
+    assert executor.state.management_unknown_since is None and executor.state.unread_own_looks == 0
+
+
+def test_following_setpoint_is_no_problem_only_while_active_and_held() -> None:
+    from custom_components.spotnav.battery.executor import management_problem  # noqa: PLC0415
+
+    following = _UNKNOWN_UNDER_CONTROL | {"sensor.ecoflow_powerocean_operating_mode": {"state": "following_setpoint"}}
+    facts = _with_status(_status(), **following)
+    assert facts.management.control_held
+    assert management_problem(facts, ECOFLOW_CONTROL, active=True) is None
+    assert management_problem(facts, ECOFLOW_CONTROL, active=False) == (
+        "self_managed:operating mode:following_setpoint, Modbus control:on"
+    )
+    for status in (*(_status(state) for state in _EXCLUDED), _status(in_control=False), None):
+        lost = _with_status(status, **following)
+        assert management_problem(lost, ECOFLOW_CONTROL, active=True) == (
+            "self_managed:operating mode:following_setpoint"
+        )
+    # Handing back covers it in SpotNav's own silence only.
+    switch_off = following | {"binary_sensor.ecoflow_powerocean_modbus_control": {"state": "off"}}
+    releasing = _with_status(_status("handing_back", in_control=False), **switch_off)
+    assert management_problem(releasing, ECOFLOW_CONTROL, active=True, own_release=True) is None
+    assert management_problem(releasing, ECOFLOW_CONTROL, active=True) == (
+        "self_managed:operating mode:following_setpoint"
+    )
+
+
+def test_following_setpoint_never_lets_a_start_through_whatever_control_status_says() -> None:
+    for switch in ("on", "off"):
+        executor, ocean = _ocean(operating="following_setpoint", in_control=True)
+        ocean.states["modbus_control"] = switch
+        ocean._shown()
+        _now, results = _run(executor, ocean, T0, 3, "hold")
+        assert written(results) == [] and executor.state.phase == "idle", switch
+        reason = events(results, "not_started")[0]["reason"]
+        assert reason.startswith("self_managed:") and "operating mode:following_setpoint" in reason, reason
 
 
 def test_the_2_14_2_name_counts_nothing_and_stores_nothing_new() -> None:
@@ -741,9 +855,13 @@ async def test_control_waits_as_shadow_only_until_the_sites_hardware_test_passed
 
 def _test_run(ocean: PowerOcean, executor: Executor, *, looks: int = 150, house_kw: float = 2.0,
               headroom_a: float = 20.0, until_silenced: bool = False,
-              before_look: Any = None) -> tuple[Any, list[StepResult], datetime]:
+              before_look: Any = None, grid_read: bool = True,
+              plant_house: bool = False) -> tuple[Any, list[StepResult], datetime]:
     """The hardware test's battery part (`Timing.quick`, `stop_on_fail`) with the dead-man step, as
-    `BatteryControl.async_hardware_test_start` builds it, on the fake's own clock."""
+    `BatteryControl.async_hardware_test_start` builds it, on the fake's own clock. `grid_read` false: a site that
+    measures only the grid-side currents (no grid power, so no house from the grid); `plant_house`: the plant's own
+    house load and solar power read (`house_kw` and no sun), as the shell passes them (`verify_driver`)."""
+    from custom_components.spotnav.battery.control.verify_driver import _house_deficit_kw  # noqa: PLC0415
     from custom_components.spotnav.battery.monitor import Capability  # noqa: PLC0415
     from custom_components.spotnav.battery.verify import (  # noqa: PLC0415
         TEST_CHARGE_SOC_MAX_PCT, Sample, Timing, Verification,
@@ -762,12 +880,17 @@ def _test_run(ocean: PowerOcean, executor: Executor, *, looks: int = 150, house_
         if before_look is not None:
             before_look(verification, ocean)
         power = ocean.at(now).power_kw()
-        grid = house_kw + power
-        sample = Sample(power, 5.0, ocean.soc_pct, house_kw, grid_kw=grid, headroom_a=headroom_a)
+        grid = house_kw + power if grid_read else None
+        house_net = house_kw if plant_house else None
+        from_grid = house_kw if grid_read else None
+        sample = Sample(
+            power, 5.0, ocean.soc_pct, _house_deficit_kw(from_grid, house_net), grid_kw=grid, headroom_a=headroom_a,
+            house_net_kw=house_net,
+        )
         action, rate = verification.command(now, sample, 10.0)
         result = executor.step(inputs(
-            ocean, now, action, rate, power_kw=power, house_deficit_kw=house_kw, headroom_a=headroom_a,
-            grid_import_kw=max(grid, 0.0), expiry_probe=verification.expiry_probe(),
+            ocean, now, action, rate, power_kw=power, house_deficit_kw=from_grid, headroom_a=headroom_a,
+            grid_import_kw=None if grid is None else max(grid, 0.0), expiry_probe=verification.expiry_probe(),
         ))
         results.append(result)
         for op in result.ops:
@@ -866,6 +989,113 @@ def test_the_dead_man_step_turns_modbus_control_off_alone_and_times_the_inverter
     assert end - T0 <= timedelta(minutes=15)
 
 
+def test_a_site_with_only_grid_currents_is_judged_on_the_plants_own_house_and_sun() -> None:
+    """A site that measures only the grid-side currents (no grid power): the plant's own house load and solar power
+    stand in for the grid's, so the dead-man step and the discharge for the house are judged as on a site with a grid
+    power meter, with the same outcomes and the same writes."""
+    executor, ocean = _ocean()
+    verification, results, _end = _test_run(ocean, executor, grid_read=False, plant_house=True)
+    report = verification.report()
+    outcomes = {mode: row["outcome"] for mode, row in report["modes"].items()}
+    assert outcomes == {
+        "hold": "obeyed", "expiry": "obeyed", "charge": "obeyed", "discharge_house": "obeyed", "normal": "restored"
+    }
+    row = report["modes"]["expiry"]
+    assert row["scope"] == "hold" and 60.0 <= row["fallback_s"] <= 70.0
+    # The house the step held steady is the plant's own (the grid not read).
+    readings = [reading for reading in row["readings"] if "house_kw" in reading]
+    assert readings and all(reading["house_kw"] == 2.0 and reading["grid_kw"] is None for reading in readings)
+    reference_executor, reference_ocean = _ocean()
+    _reference, reference_results, _end = _test_run(reference_ocean, reference_executor)
+    assert written(results) == written(reference_results)
+
+
+def test_without_the_grid_or_the_plants_house_nothing_is_judged_as_before() -> None:
+    # Up to now on such a site: the dead-man step cannot tell the house (`readings_stale`), the discharge for the
+    # house its deficit (`house_deficit_unknown`); neither a pass nor a failure, and the plant handed back.
+    executor, ocean = _ocean()
+    verification, _results, _end = _test_run(ocean, executor, grid_read=False)
+    outcomes = {mode: row["outcome"] for mode, row in verification.report()["modes"].items()}
+    assert outcomes["expiry"] == "not_judgeable:readings_stale"
+    assert outcomes["discharge_house"] == "not_judgeable:house_deficit_unknown"
+    assert outcomes["hold"] == "obeyed" and outcomes["normal"] == "restored"
+    assert executor.state.phase == "idle" and ocean.states["modbus_control"] == "off"
+
+
+def test_the_plants_house_never_overrides_a_grid_that_is_read() -> None:
+    # The grid read: its import is the one judged, whatever the plant's own house says; without it, the plant's house
+    # plus the battery's charge; without the battery's power, nothing.
+    from custom_components.spotnav.battery.verify import Sample, _site_import_kw  # noqa: PLC0415
+
+    assert _site_import_kw(Sample(0.0, 5.0, grid_kw=1.0, house_net_kw=5.0)) == 1.0
+    assert _site_import_kw(Sample(0.5, 5.0, house_net_kw=2.0)) == 2.5
+    assert _site_import_kw(Sample(None, None, house_net_kw=2.0)) is None
+    assert _site_import_kw(Sample(0.5, 5.0)) is None
+    # The same for the house's deficit, never below 0.
+    from custom_components.spotnav.battery.control.verify_driver import _house_deficit_kw  # noqa: PLC0415
+
+    assert _house_deficit_kw(1.0, 5.0) == 1.0 and _house_deficit_kw(0.0, 5.0) == 0.0
+    assert _house_deficit_kw(None, 1.7) == 1.7 and _house_deficit_kw(None, -1.0) == 0.0
+    assert _house_deficit_kw(None, None) is None
+
+
+def test_a_sun_surplus_on_the_plants_own_readings_is_not_judged() -> None:
+    # The sun above the house (a negative house less sun): nothing for the battery to cover, never a pass; the same
+    # outcomes as on a site whose grid power is read.
+    found = []
+    for kwargs in ({"grid_read": False, "plant_house": True}, {}):
+        executor, ocean = _ocean()
+        verification, _results, _end = _test_run(ocean, executor, house_kw=-1.0, **kwargs)
+        found.append({mode: row["outcome"] for mode, row in verification.report()["modes"].items()})
+    assert found[0] == found[1]
+    assert found[0]["expiry"] == "not_judgeable:battery_not_discharging"
+    assert found[0]["discharge_house"] == "not_judgeable:too_small_to_judge"
+
+
+def _night_house_net_kw(hass: Any, freezer: Any, at: str) -> float | None:
+    """On 2.14.2 (writes only on change) at the home at `at`: the solar power at exactly 0 W and not written for two
+    hours, the house load moving, the inverter's voltages beating; the plant's house less sun as the shell reads it for
+    the hardware test (`VerifyDriver._plant_house_net_kw`)."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+    from custom_components.spotnav.battery.control.verify_driver import VerifyDriver  # noqa: PLC0415
+    from tests.test_steady_reading import _home, _house_and_sun, _plant, _poll, _set  # noqa: PLC0415
+
+    _home(hass)
+    freezer.move_to(at)
+    ids = _plant(hass)
+    plant = _house_and_sun(hass, ids)
+    _set(hass, plant["solar_power"], "0", "W")
+    for index in range(2 * 60):
+        _set(hass, plant["house_power"], str(2000 + index % 2), "W")
+        _poll(hass, freezer, ids, 60.0)
+    _set(hass, plant["house_power"], "2000", "W")
+    facts = replace(_facts("ecoflow"), plant_load_kw=2.0, plant_pv_kw=0.0,
+                    sources={"plant_load": plant["house_power"], "plant_pv": plant["solar_power"]})
+    return VerifyDriver._plant_house_net_kw(  # type: ignore[arg-type]
+        SimpleNamespace(hass=hass), facts, dt_util.utcnow()
+    )
+
+
+async def test_after_dark_on_2_14_2_the_hardware_test_is_judged_on_a_steady_zero_sun(hass: Any, freezer: Any) -> None:
+    """A site with only grid currents, the integration at 2.14.2, after dark: the solar power has sat at 0 W for two
+    hours, past the steady reading's cap, and still counts (`site/steady_reading.py`'s night rule), so the dead-man step
+    and the discharge for the house are judged."""
+    house = _night_house_net_kw(hass, freezer, "2026-12-25T22:00:00+00:00")
+    assert house == 2.0
+    executor, ocean = _ocean()
+    verification, _results, _end = _test_run(ocean, executor, grid_read=False, plant_house=True, house_kw=house)
+    outcomes = {mode: row["outcome"] for mode, row in verification.report()["modes"].items()}
+    assert outcomes["expiry"] == "obeyed" and outcomes["discharge_house"] == "obeyed"
+
+
+async def test_in_daylight_a_steady_zero_sun_past_the_cap_is_still_stale(hass: Any, freezer: Any) -> None:
+    # The same two hours at 0 W with the sun up (a broken string, a stuck register): stale, nothing judged.
+    assert _night_house_net_kw(hass, freezer, "2026-12-25T11:00:00+00:00") is None
+
+
 def _not_started(results: list[StepResult]) -> list[tuple[datetime, str]]:
     return [
         (datetime.fromisoformat(event["at"]), event["reason"])
@@ -903,11 +1133,13 @@ def test_spotnavs_own_state_that_does_not_clear_within_the_bound_still_ends_the_
     assert 80.0 <= waited <= 100.0
 
 
-@pytest.mark.parametrize("unnamed", [False, True], ids=["battery_heating", "unknown"])
-def test_the_hardware_test_passes_with_mode_7_by_either_name(unnamed: bool) -> None:
-    # 2.14.3 reads mode 7 `unknown`: under the integration's in_control it is SpotNav's own as `battery_heating` was;
-    # in the dead-man step's silence (Modbus Control off, so not in control) it is no reading, within the grace.
-    executor, ocean = _ocean(mode7=True, unnamed=unnamed, sensor_window_s=60.0)
+@pytest.mark.parametrize("name", ["battery_heating", "unknown", "following_setpoint"])
+def test_the_hardware_test_passes_with_mode_7_by_any_name(name: str) -> None:
+    # 2.14.3 betas 1-2 read mode 7 `unknown`, beta 3 on `following_setpoint`: under the integration's in_control
+    # either is SpotNav's own as `battery_heating` was; in the dead-man step's silence (Modbus Control off, so not in
+    # control) the integration reads `handing_back`, SpotNav's own silence.
+    unnamed = name != "battery_heating"
+    executor, ocean = _ocean(mode7=True, mode7_name=name, sensor_window_s=60.0)
     verification, results, _end = _test_run(ocean, executor)
 
     outcomes = {mode: row["outcome"] for mode, row in verification.report()["modes"].items()}
@@ -934,6 +1166,136 @@ def test_a_dead_man_window_past_the_grace_ends_the_same_by_either_name(window_s:
     assert gate.hardware_test_passed(reports[1])
 
 
+@pytest.mark.parametrize("window_s", [50.0, 60.0, 66.0])
+def test_following_setpoint_in_the_dead_man_steps_handing_back_is_its_own(window_s: float) -> None:
+    # The inverter lets go within the integration's `handing_back`: SpotNav's own silence covers the name as `unknown`.
+    executor, ocean = _ocean(mode7=True, mode7_name="following_setpoint", window_s=window_s)
+    verification, results, _end = _test_run(ocean, executor, looks=250)
+    reasons = [event["reason"] for event in events(results, "hand_back")]
+    assert not any(reason.startswith("management_") for reason in reasons), reasons
+    outcomes = {mode: row["outcome"] for mode, row in verification.report()["modes"].items()}
+    assert outcomes["expiry"] in ("obeyed", "not_judgeable:late_look") and outcomes["normal"] == "restored"
+    assert gate.hardware_test_passed(verification.report())
+
+
+def _after_silence(results: list[StepResult]) -> list[tuple[str, Any]]:
+    """What was written from the silence on."""
+    first = next(index for index, result in enumerate(results) if events([result], "silenced"))
+    return written(results[first:])
+
+
+@pytest.mark.parametrize("window_s", [70.0, 75.0])
+def test_a_dead_man_window_past_handing_back_ends_the_same_by_the_missing_names(window_s: float) -> None:
+    # The inverter follows past the integration's `handing_back` (no_modbus_control): still SpotNav's own silence, so
+    # mode 7 read by its old name or as a missing reading (`unknown`) is its own for the whole of it.
+    outcomes = []
+    for name in ("battery_heating", "unknown"):
+        executor, ocean = _ocean(mode7=True, mode7_name=name, window_s=window_s)
+        verification, results, _end = _test_run(ocean, executor, looks=250)
+        reasons = [event["reason"] for event in events(results, "hand_back")]
+        assert not any(reason.startswith("management_") for reason in reasons), (name, reasons)
+        report = verification.report()
+        assert gate.hardware_test_passed(report), name
+        outcomes.append({mode: row["outcome"] for mode, row in report["modes"].items()})
+    assert outcomes[0] == outcomes[1] and outcomes[0]["normal"] == "restored"
+
+
+@pytest.mark.parametrize("window_s", [70.0, 75.0])
+def test_following_setpoint_past_handing_back_is_someone_elses_even_in_the_silence(window_s: float) -> None:
+    # A named state is evidence someone drives the battery: past the integration's `handing_back` the silence no longer
+    # covers it, so an inverter that follows SpotNav's hold that long reads as someone else's (the trade-off taken):
+    # handed back at once, never a pass, and Modbus Control is not turned on again to take the battery back.
+    executor, ocean = _ocean(mode7=True, mode7_name="following_setpoint", window_s=window_s)
+    verification, results, _end = _test_run(ocean, executor, looks=250)
+    reason = "management_changed:self_managed:operating mode:following_setpoint"
+    assert reason in [event["reason"] for event in events(results, "hand_back")]
+    report = verification.report()
+    assert report["modes"]["expiry"]["outcome"] == f"aborted:{reason}"
+    assert not gate.hardware_test_passed(report)
+    assert _after_silence(results) == [("modbus_control", False)]
+    assert not events(results, "retaken") and ocean.states["modbus_control"] == "off"
+
+
+def test_an_app_charge_in_the_silence_after_handing_back_is_handed_back_at_once() -> None:
+    # The inverter fell back within its window; the integration's `handing_back` is over while the step still watches.
+    # The person then forces a charge from the (unlocked) app: the inverter follows a setpoint again, which is theirs.
+    # SpotNav hands back at once and never turns Modbus Control on again (that would take the battery from them).
+    forced: list[datetime] = []
+
+    def app_charge(verification: Any, ocean: PowerOcean) -> None:
+        if executor.silenced and ocean.control_status() == "no_modbus_control" and ocean.operating is None:
+            ocean.operating = "following_setpoint"
+            forced.append(ocean.now)
+
+    for name in ("following_setpoint", "unknown"):
+        forced.clear()
+        executor, ocean = _ocean(mode7=True, mode7_name=name, window_s=50.0)
+        verification, results, _end = _test_run(ocean, executor, looks=250, before_look=app_charge)
+        assert forced, name
+        reason = "management_changed:self_managed:operating mode:following_setpoint"
+        assert reason in [event["reason"] for event in events(results, "hand_back")], name
+        assert verification.report()["modes"]["expiry"]["outcome"] == f"aborted:{reason}"
+        assert _after_silence(results) == [("modbus_control", False)], name
+        assert not events(results, "retaken") and executor.state.phase in ("idle", "blocked")
+
+
+def test_the_silence_covers_following_setpoint_only_while_handing_back() -> None:
+    from custom_components.spotnav.battery.executor import management_problem  # noqa: PLC0415
+
+    executor, ocean = _ocean(mode7=True, mode7_name="following_setpoint", window_s=75.0)
+    _verification, _results, now = _test_run(ocean, executor, until_silenced=True)
+    assert executor.silenced
+    # Within the integration's `handing_back`: the silence covers the named mode.
+    ocean.at(now + timedelta(seconds=30))
+    assert ocean.control_status() == "handing_back"
+    assert ocean.management().settings["operating mode"] == "following_setpoint"
+    facts = inputs(ocean, ocean.now, "hold", 0.0).facts
+    assert management_problem(facts, ECOFLOW_CONTROL, active=True, own_release=True) is None
+    assert management_problem(facts, ECOFLOW_CONTROL, active=True) == "self_managed:operating mode:following_setpoint"
+    # Past it: the named mode is someone else's, silence or not; a missing reading (`unknown`) is still covered.
+    ocean.at(now + timedelta(seconds=65))
+    assert ocean.control_status() == "no_modbus_control"
+    facts = inputs(ocean, ocean.now, "hold", 0.0).facts
+    assert management_problem(facts, ECOFLOW_CONTROL, active=True, own_release=True) == (
+        "self_managed:operating mode:following_setpoint"
+    )
+    unnamed = replace(facts, management=replace(
+        facts.management, settings=facts.management.settings | {"operating mode": "unknown"}
+    ))
+    assert management_problem(unnamed, ECOFLOW_CONTROL, active=True, own_release=True) is None
+
+    # The silence over (the plant taken back, the test's next step running): without the integration's word the named
+    # mode is someone else's at once, nothing of the silence left.
+    seen: list[str] = []
+
+    def lose_the_word(verification: Any, ocean: PowerOcean) -> None:
+        current = verification.current
+        if (current is not None and current.mode == "charge" and executor.state.phase == "active"
+                and not executor.silenced and not executor.state.retake):
+            seen.append(ocean.management().settings["operating mode"])
+            ocean.in_control = False
+
+    executor, ocean = _ocean(mode7=True, mode7_name="following_setpoint", window_s=60.0)
+    verification, results, _now = _test_run(ocean, executor, looks=250, before_look=lose_the_word)
+    assert seen and "following_setpoint" in seen
+    reason = "management_changed:self_managed:operating mode:following_setpoint"
+    assert reason in [event["reason"] for event in events(results, "hand_back")]
+    outcomes = {mode: row["outcome"] for mode, row in verification.report()["modes"].items()}
+    assert outcomes["expiry"] in ("obeyed", "not_judgeable:late_look") and outcomes["charge"] == f"aborted:{reason}"
+
+
+def test_following_setpoint_after_someone_else_turned_modbus_control_off_is_handed_back_at_once() -> None:
+    # Not SpotNav's silence: `handing_back` and the inverter still following the hold cover nothing.
+    executor, ocean = _ocean(mode7=True, mode7_name="following_setpoint", window_s=200.0)
+    now, _results = _run(executor, ocean, T0, 8, "hold")
+    assert executor.state.phase == "active"
+    ocean.at(now).apply(_op("modbus_control", False))
+    assert ocean.control_status() == "handing_back"
+    _now, results = _run(executor, ocean, now, 3, "hold")
+    [hand_back] = events(results, "hand_back")
+    assert hand_back["reason"] == "management_changed:self_managed:operating mode:following_setpoint"
+
+
 def test_a_mode_rule_reading_someone_elses_state_after_the_hand_back_ends_the_step_at_once() -> None:
     def foreign(verification: Any, ocean: PowerOcean) -> None:
         current = verification.current
@@ -958,6 +1320,12 @@ def test_only_spotnavs_own_states_are_its_leftover() -> None:
     assert not own_leftover(ECOFLOW_CONTROL, "self_managed:operating mode:ai")
     assert not own_leftover(ECOFLOW_CONTROL, "self_managed:operating mode:ai, Modbus control:on")
     assert not own_leftover(ECOFLOW_CONTROL, "externally_controlled:Modbus control:on")
+    # The integration's word carries `following_setpoint` too, never without it.
+    following = _UNKNOWN_UNDER_CONTROL | {"sensor.ecoflow_powerocean_operating_mode": {"state": "following_setpoint"}}
+    reason = "self_managed:operating mode:following_setpoint, Modbus control:on"
+    assert own_leftover(ECOFLOW_CONTROL, reason, _with_status(_status(), **following).management)
+    assert not own_leftover(ECOFLOW_CONTROL, reason, _with_status(_status(in_control=False), **following).management)
+    assert not own_leftover(ECOFLOW_CONTROL, reason)
     # Mode 7 read `unknown` (2.14.3): own only with the same look's management, while Control Status says in control.
     unread = "unknown:operating mode:unavailable"
 

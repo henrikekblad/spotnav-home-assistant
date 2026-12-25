@@ -162,7 +162,15 @@ class Report:
             config_entry = self.hass.config_entries.async_get_entry(entry.config_entry_id)
             if config_entry is None or config_entry.domain != entry.platform:
                 continue
-            return setting_flags(control.brand, config_entry.domain, config_entry.data, config_entry.options)
+            minor_version = getattr(config_entry, "minor_version", None)
+            return setting_flags(
+                control.brand,
+                config_entry.domain,
+                config_entry.data,
+                config_entry.options,
+                minor_version=minor_version if isinstance(minor_version, int) else None,
+                version=self._integration_version(config_entry.domain),
+            )
         return ()
 
     def integration_blocks(self) -> bool:

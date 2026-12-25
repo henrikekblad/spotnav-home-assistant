@@ -299,8 +299,8 @@ def own_leftover(control: BrandControl, reason: str, management: Management | No
     `BrandControl.own_states[label]`. With the battery's `management` read in the same look, also a refusal
     (`self_managed:` or `unknown:`) while the integration says it still holds the control, or is handing it back
     after this run's own hand-back (the only place this is asked: `own_release`), and every mode rule reads free or
-    SpotNav's own (`executor.own_state`: a mode EcoFlow's integration has no name for, read `unknown`, mode 7 under
-    a setpoint, `BrandControl.unread_own`)."""
+    SpotNav's own (`executor.own_state`: EcoFlow's mode 7 read `unknown` or `following_setpoint`,
+    `BrandControl.unread_own`)."""
     prefix = "self_managed:"
     if reason.startswith(prefix):
         own = {f"{label}:{state}" for label, states in control.own_states.items() for state in states}
@@ -492,6 +492,10 @@ class Sample:
     #: The battery's management as read in this look (`facts.Management`), for the leftover wait's
     #: `own_leftover`; `None` when not given.
     management: Management | None = None
+    #: The house less the sun as the plant itself reads them (kW: its own load less its own PV, `adapters`
+    #: `plant_load_power` and `plant_pv_power`), `None` when not read or stale. Only where `grid_kw` is not read, the
+    #: mode `expiry` on the whole site takes the site's import from it (`_site_import_kw`).
+    house_net_kw: float | None = None
 
 
 @dataclass(slots=True)
@@ -1339,7 +1343,8 @@ class Verification:
             # The house moved: a load that stops on the phase reads as the plant leaving its target.
             self._expiry_outcome(now, result, "not_judgeable:house_changed")
             return
-        if sample.grid_kw is not None and sample.grid_kw < -FLOOR_KW:
+        site = _site_import_kw(sample)
+        if site is not None and site < -FLOOR_KW:
             self._expiry_outcome(now, result, "not_judgeable:sun_surplus")
             return
         if phase is not None:
@@ -1401,11 +1406,12 @@ class Verification:
                 self._expiry_outcome(now, result, "not_judgeable:not_obeying")
                 return
         else:
-            assert sample.grid_kw is not None and sample.power_kw is not None
+            site = _site_import_kw(sample)
+            assert site is not None and sample.power_kw is not None
             if sample.power_kw < -FLOOR_KW:
                 self._expiry_outcome(now, result, "not_judgeable:not_obeying")
                 return
-            if sample.grid_kw <= FLOOR_KW and not self._by_register(self.expiry, None):
+            if site <= FLOOR_KW and not self._by_register(self.expiry, None):
                 # Nothing for the battery to cover: a fallback could not show.
                 self._expiry_outcome(now, result, "not_judgeable:battery_not_discharging")
                 return
@@ -1444,8 +1450,9 @@ class Verification:
         plant = sample.plant_phase_kw
         assert sample.power_kw is not None
         # On any phase: the executor counts no runaway in the silence, so this is the one check for a charge.
+        site = _site_import_kw(sample)
         charging = (
-            sample.grid_kw is not None and min(sample.power_kw, sample.grid_kw) > FLOOR_KW
+            site is not None and min(sample.power_kw, site) > FLOOR_KW
         ) or (phase is not None and plant is not None and min(plant) < -PROBE_POWER_TOLERANCE_KW)
         if charging:
             # The battery took from the grid: never a fallback, handed back at once.
@@ -1537,13 +1544,15 @@ class Verification:
 
     def _expiry_house_kw(self, sample: Sample, phase: int | None) -> float | None:
         """The house the mode `expiry` holds steady: on the probed phase (the meter's import plus the plant's output
-        there), or for a hold the whole site's (the grid's import plus the battery's discharge)."""
+        there), or for a hold the whole site's (the grid's import plus the battery's discharge; where the grid is not
+        read, the plant's own load less its own PV, `_site_import_kw`)."""
         if phase is not None:
             house = _house_kw(sample)
             return None if house is None else house[phase]
-        if sample.grid_kw is None or sample.power_kw is None:
+        site = _site_import_kw(sample)
+        if site is None or sample.power_kw is None:
             return None
-        return sample.grid_kw - sample.power_kw
+        return site - sample.power_kw
 
     def _grid_target(self) -> bool:
         """Whether the phase spec's targets are the grid's power at a point (`PhaseControl.target_kind` `grid`)."""
@@ -1740,6 +1749,17 @@ def _probe_unfit(sample: Sample, *, before: bool, soc_max_pct: float | None = No
     ):
         return "sun_surplus"
     return None
+
+
+def _site_import_kw(sample: Sample) -> float | None:
+    """The site's grid power (kW, + import) for the mode `expiry`: the meter's, else, where that is not read, the
+    plant's own house less its sun plus the battery's charge (`Sample.house_net_kw`; the inverter's own use and losses
+    left out, so the house the mode holds steady is then the plant's own reading alone); `None` when neither is known."""
+    if sample.grid_kw is not None:
+        return sample.grid_kw
+    if sample.house_net_kw is None or sample.power_kw is None:
+        return None
+    return sample.house_net_kw + sample.power_kw
 
 
 def _house_kw(sample: Sample) -> Phases | None:
