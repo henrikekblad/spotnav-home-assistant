@@ -3330,6 +3330,7 @@ class AutoPlannerController:
             age_s=facts.soc_age_s,
             plugged_in_at=None if controller is None else controller.plugged_in_for_count,
             now=calculated_at,
+            floor_percent=floor,
         )
         if floor is None or known is None or known >= floor:
             return live_soc
