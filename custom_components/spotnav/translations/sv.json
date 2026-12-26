@@ -1034,14 +1034,14 @@
       "title": "{charger} sänkte inte strömmen",
       "fix_flow": {
         "abort": {
-          "session_number_not_needed": "Laddboxen styr inte längre strömmen via AssignedCurrent, så inget behöver ändras.",
-          "session_number_missing": "Laddboxens uttag har inte längre något nummer för laddsessionens strömgräns, så det finns inget att byta till.",
-          "session_number_not_saved": "Ändringen kunde inte sparas. Välj numret under laddboxens Konfigurera i stället."
+          "session_number_not_needed": "Laddaren styr inte längre strömmen via AssignedCurrent, så inget behöver ändras.",
+          "session_number_missing": "Laddarens uttag har inte längre något nummer för laddsessionens strömgräns, så det finns inget att byta till.",
+          "session_number_not_saved": "Ändringen kunde inte sparas. Välj numret under laddarens Konfigurera i stället."
         },
         "step": {
           "confirm": {
             "title": "Styra strömmen med laddsessionens strömgräns?",
-            "description": "När SpotNav sänkte strömmen för **{charger}** via OCPP:s ChangeConfiguration (AssignedCurrent) tog laddboxen emot det nya värdet men fortsatte att dra mer. SpotNav fick stoppa laddningen för att skydda huvudsäkringen, mer än en gång medan bilen var inkopplad. Laddboxens nummer för laddsessionens strömgräns ({number}) är ett annat sätt att styra strömmen, och sådana laddboxar följer det. Ska SpotNav byta till det numret? Du kan byta tillbaka under laddboxens Konfigurera."
+            "description": "När SpotNav sänkte strömmen för **{charger}** via OCPP:s ChangeConfiguration (AssignedCurrent) tog laddaren emot det nya värdet men fortsatte att dra mer. SpotNav fick stoppa laddningen för att skydda huvudsäkringen, mer än en gång medan bilen var inkopplad. Laddarens nummer för laddsessionens strömgräns ({number}) är ett annat sätt att styra strömmen, och sådana laddare följer det. Ska SpotNav byta till det numret? Du kan byta tillbaka under laddarens Konfigurera."
           }
         }
       }
