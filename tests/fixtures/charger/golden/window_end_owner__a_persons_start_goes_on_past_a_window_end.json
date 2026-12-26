@@ -102,6 +102,8 @@
 "_last_switch_own_solar": false,
 "_left_to_car": null,
 "_legacy_person_stopped": false,
+"_limit_raise_given_up": null,
+"_limit_raise_started_at": null,
 "_lock": "<Lock>",
 "_missed_unplug": null,
 "_missed_unplug_not_before": null,
@@ -1074,6 +1076,7 @@ null
 "after": "notify entry_a",
 "diff": {
 "_command_unfed": "start",
+"_limit_raise_started_at": "2026-11-20T09:00:00+00:00",
 "_owner_told": [
 "manual",
 false

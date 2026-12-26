@@ -204,11 +204,12 @@ ECOFLOW_MODEL_DEFAULT: Final = "powerocean_three_phase"
 #: model's default is not stored: a missing value means the model's default (`ECOFLOW_HOLD_BY_MODEL`).
 ECOFLOW_MODEL_DEFAULTS_MINOR: Final = 3
 #: The integration releases whose per-model Battery Hold defaults (`ECOFLOW_HOLD_BY_MODEL`) were read and tested:
-#: from 2.14.3 (a pre-release of it, and of any 2.14.x after it, counting) up to, not including, 2.15. Any other
+#: from 2.14.3 (a pre-release of it, and of any later release in the range, counting) up to, not including, 2.16
+#: (2.15.0-beta.2 keeps 2.14.3's per-model defaults and its config entry minor version 3). Any other
 #: release (a later one may change a model's default, an older one has no per-model defaults) reads a missing Battery
 #: Hold as `native` (fail closed) until the table is checked against it.
 ECOFLOW_MODEL_DEFAULTS_FROM: Final = "2.14.3"
-ECOFLOW_MODEL_DEFAULTS_BEFORE: Final = (2, 15)
+ECOFLOW_MODEL_DEFAULTS_BEFORE: Final = (2, 16)
 #: Each known model's default Battery Hold (2.14.3 `ModelTraits.battery_hold`): native on the PowerOcean Plus only.
 #: A model not named here is taken as native (fail closed).
 ECOFLOW_HOLD_BY_MODEL: Final[dict[str, str]] = {
@@ -240,7 +241,7 @@ def ecoflow_fixed(version: str | None) -> bool:
 def ecoflow_model_defaults_trusted(version: str | None) -> bool:
     """Whether the per-model Battery Hold defaults hold for the loaded release `version`: in
     [`ECOFLOW_MODEL_DEFAULTS_FROM`, `ECOFLOW_MODEL_DEFAULTS_BEFORE`), a pre-release counting as its release (`2.14.3b2`
-    and `2.14.4-beta.1` in, `2.15.0b1` out); `False` when it cannot be read or parsed (fail closed)."""
+    `2.14.4-beta.1` and `2.15.0b1` in, `2.16.0b1` out); `False` when it cannot be read or parsed (fail closed)."""
     parsed = parse(version)
     if parsed is None or from_release(version, ECOFLOW_MODEL_DEFAULTS_FROM) is not True:
         return False
@@ -271,7 +272,7 @@ def ecoflow_battery_hold_default(
     `native` up to 2.14.2 (`DEFAULT_BATTERY_HOLD`). From 2.14.3 (config entry `minor_version` 3, whose migration drops
     a stored value equal to the model's default) the model's default (`ECOFLOW_HOLD_BY_MODEL`; no model stored: the
     three-phase PowerOcean). Only where the entry's minor version says 2.14.3 and the loaded release is one the table
-    was tested on (`ecoflow_model_defaults_trusted`: 2.14.3 up to 2.15): an entry or a release that cannot be read,
+    was tested on (`ecoflow_model_defaults_trusted`: 2.14.3 up to 2.16): an entry or a release that cannot be read,
     an older release (a downgrade keeps the entry's minor version), a later one (its defaults not checked) or an
     unknown model read as `native` (fail closed)."""
     if (

@@ -176,7 +176,8 @@ def test_control_refuses_a_report_that_is_not_a_passed_test_or_a_brand_without_c
         with pytest.raises(SystemExit):
             tool.issue(codes, _key(), tool.tester_facts(meta, report), date(2026, 11, 25))
     meta, report = tool.read_local(_report(tmp_path))
-    for change in ({"result": "failed"}, {"result": "partial"}, {"gate_passed": False}):
+    for change in ({"result": "failed"}, {"result": "partial"}, {"result": "partial", "missing": []},
+                   {"gate_passed": False}):
         facts = tool.tester_facts(meta, report) | change
         with pytest.raises(SystemExit):
             tool.issue(codes, _key(), facts, date(2026, 11, 25))
@@ -185,6 +186,26 @@ def test_control_refuses_a_report_that_is_not_a_passed_test_or_a_brand_without_c
     meta, report = tool.read_local(_report(tmp_path, brand="sigenergy"))
     with pytest.raises(SystemExit):
         tool.issue(codes, _key(), tool.tester_facts(meta, report), date(2026, 11, 25))
+
+
+def test_control_takes_a_partial_test_whose_gate_recorded_the_pass(tmp_path: Path) -> None:
+    """EcoFlow, 2026-12-25: no rated power, so the discharge is never judged and the result is `partial`, yet the gate
+    needs no discharge and recorded the pass. That takes a code; a partial test the gate did not pass, an incomplete
+    or a failed one does not."""
+    tool = _tool()
+    meta, report = tool.read_local(_report(tmp_path, brand="ecoflow"))
+    report["battery"]["test"] |= {"result": "partial", "gate_passed": True, "missing": []}
+    facts = tool.tester_facts(meta, report)
+    assert tool.refusal(facts) is None
+    assert codes.verify(tool.issue(codes, _key(), facts, date(2026, 12, 25)), _public(_key())).brand == "ecoflow"
+    for change in (
+        {"gate_passed": False}, {"gate_passed": None}, {"missing": None},
+        {"missing": [{"step": "hold", "reason": "battery_not_discharging"}]},
+        {"result": "incomplete", "missing": [{"step": "hold", "reason": None}]}, {"result": "failed"},
+    ):
+        assert tool.refusal(facts | change) is not None, change
+        with pytest.raises(SystemExit):
+            tool.issue(codes, _key(), facts | change, date(2026, 12, 25))
 
 
 def test_control_says_an_incomplete_test_is_incomplete_and_which_steps_are_missing(tmp_path: Path) -> None:

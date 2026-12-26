@@ -356,7 +356,7 @@ class Target(ChargerHost):
         unknown or nothing reads it."""
         plan = self.plan
         target = None if plan is None or plan.vehicle_id != vehicle_id else plan.target_soc_percent
-        return _limit_raise.ceiling_for(self.vehicle_own_limit_percent(vehicle_id), target, self.limit_raise_max(vehicle_id))
+        return _limit_raise.ceiling_for(self.vehicle_own_limit_percent(vehicle_id), target, self.limit_raise_max(vehicle_id, target))
 
     def vehicle_own_limit_percent(self, vehicle_id: str | None) -> float | None:
         """The vehicle's own charge limit as it reads, or `None` when unknown or nothing reads it."""

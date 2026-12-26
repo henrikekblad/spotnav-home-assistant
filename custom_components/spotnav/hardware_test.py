@@ -8,7 +8,9 @@ gives, so the battery covers it; its level between `gate.SUITABLE_SOC_PCT`; no c
 for all of the test's grid charge once the battery stops covering the house) for
 at most `WAIT_MAX`, and the card says when it is likely to run (`state` `waiting`, `next_at`), or that it waits for
 the house to use less power (`waiting_for`, `SAID_WAITS`). A run where a battery
-step could not be judged (and none failed) runs again by itself at the next such moment, up to `MAX_RETRIES` times.
+step could not be judged (and none failed) runs again by itself at the next such moment, up to `MAX_RETRIES` times,
+where another run could judge it (`retry_worth`: never for a reason fixed on the plant, `PERMANENT_UNJUDGED`, nor for a
+step the battery's gate does not wait for), and never before the battery reads handed back and `RETRY_SETTLE` is over.
 A brand's **first** pass on the plant (the battery's recipe waits for a person's hardware test,
 `BatteryControl.hardware_test_due` `hardware_test_first`: never run on this plant) runs only in waking hours
 (`WAKING_HOURS`, local), and when it starts writing each phone that is on for SpotNav's notices gets one notification
@@ -138,6 +140,17 @@ SAID_WAITS: Final = frozenset({"charge_no_room"})
 WAIT_POLL_S: Final = 60.0
 #: How many times a run with a battery step that could not be judged runs again by itself.
 MAX_RETRIES: Final = 3
+#: Why a battery step could not be judged that no later run changes on this plant: no rated power read for the
+#: discharge (`monitor.deliverable_kw`; EcoFlow, Marstek, Kostal, Ferroamp, Tesla, Deye), no phase control for a
+#: charge per phase (`verify`'s `not_supported`). A step left so asks for no retry; every other reason (the fuse's
+#: room, the state of charge near an end, stale readings, the house or the sun changing) may differ next time.
+PERMANENT_UNJUDGED: Final = frozenset({"rating_unknown", "not_supported"})
+#: The least time from a run's end to its retry's start (`waiting["not_before"]`), with the battery read handed back
+#: as well: as long as a pressed test waits after a counted one (`TEST_PAUSE`), so the plant is back in its own mode
+#: after the run's hand-back before the retry's first step is commanded. The verification waits out SpotNav's own
+#: leftover state only after a write of the same run (`verify.Verification._own_leftover_wait`), never at a new run's
+#: first step: EcoFlow's mode 7 ("following setpoint"), still read a minute after the hand-back, aborted that step.
+RETRY_SETTLE: Final = TEST_PAUSE
 #: The local hour a daytime wait is likely to end at (the evening's house load over the sun).
 LIKELY_HOUR: Final = 17
 #: After a start, how long a stored wait keeps waiting for a battery part that is not there yet (an integration that
@@ -303,6 +316,20 @@ def result_of(steps: list[dict[str, Any]], missing: Any = None) -> str:
     if any(_part_skipped(step) or step.get("status") == "not_judgeable" for step in steps):
         return "partial"
     return "passed"
+
+
+def retry_worth(battery: list[dict[str, Any]], missing: Any = None) -> bool:
+    """Whether another run could judge what this one left unjudged: a battery step `not_judgeable` for a reason
+    that is not `PERMANENT_UNJUDGED`, and, where the plant's gate waits for the test (`missing` a list), one that the
+    gate still waits for. A step the gate does not need (EcoFlow's discharge without a rating) asks for no run."""
+    needed = None if not isinstance(missing, list) else {
+        row.get("step") for row in missing if isinstance(row, Mapping)
+    }
+    return any(
+        step.get("status") == "not_judgeable" and step.get("reason") not in PERMANENT_UNJUDGED
+        and (needed is None or step.get("step") in needed)
+        for step in battery
+    )
 
 
 #: Results that leave the day's slot (a part did not run, or the battery's steps were not all shown: it may be run
@@ -543,9 +570,14 @@ class HardwareTest:
             _LOGGER.info("SpotNav hardware test: stopped from a phone")
             self.hass.async_create_task(self.async_stop("phone"), f"{DOMAIN} hardware test stop")
 
-    def _schedule(self, now: datetime, version: str | None, *, retry: int, why: str) -> None:
+    def _schedule(
+        self, now: datetime, version: str | None, *, retry: int, why: str, not_before: datetime | None = None
+    ) -> None:
         self.waiting = {"since": now.isoformat(), "until": (now + WAIT_MAX).isoformat(), "version": version,
                         "retry": retry, "why": why}
+        if not_before is not None:
+            # A retry: not before the plant settled back in its own mode after the run's hand-back (`RETRY_SETTLE`).
+            self.waiting["not_before"] = not_before.isoformat()
         self._save()
         _LOGGER.info("SpotNav hardware test: waits for a suitable moment (%s)%s", why,
                      f", run {retry + 1}" if retry else "")
@@ -589,7 +621,12 @@ class HardwareTest:
         if parts["battery"] is not None:
             waiting["why"] = parts["battery"]  # starting, verifying, a trial: not yet
             return
-        why = self._wait_reason(now)
+        not_before = _time(waiting.get("not_before"))
+        if (not_before is not None and now < not_before) or self._battery_holding():
+            # A retry: the last run's hand-back read back, and the plant settled in its own mode (`RETRY_SETTLE`).
+            why = "settling"
+        else:
+            why = self._wait_reason(now)
         if why is not None:
             if why != waiting.get("why"):
                 waiting["why"] = why
@@ -791,18 +828,20 @@ class HardwareTest:
         await self._async_send_after()
 
     def _retry_if_unjudged(self, retry: int, version: str | None) -> None:
-        """A run whose battery steps all passed or could not be judged, some not: it runs again by itself at the
-        next suitable moment (up to `MAX_RETRIES` times); nothing is asked of the person."""
+        """A run whose battery steps all passed or could not be judged, some for a reason another run may not have
+        (`retry_worth`): it runs again by itself at the next suitable moment, no sooner than `RETRY_SETTLE` after this
+        one ended and with the battery read handed back (up to `MAX_RETRIES` times); nothing is asked of the person."""
         record = self.record
         if record is None or record.get("stopped") is not None or record.get("error") is not None or self._closed:
             return
         battery = [step for step in record.get("steps") or () if step.get("part") == "battery"]
         statuses = {step.get("status") for step in battery}
-        if "not_judgeable" not in statuses or not statuses <= {"passed", "not_judgeable", "skipped"}:
+        if not statuses <= {"passed", "not_judgeable", "skipped"} or not retry_worth(battery, record.get("missing")):
             return
         if retry >= MAX_RETRIES:
             return
-        self._schedule(dt_util.now(), version, retry=retry + 1, why="not_judgeable")
+        now = dt_util.now()
+        self._schedule(now, version, retry=retry + 1, why="not_judgeable", not_before=now + RETRY_SETTLE)
 
     def _failed(self) -> bool:
         """Whether a part failed so far (the other then ends at once)."""

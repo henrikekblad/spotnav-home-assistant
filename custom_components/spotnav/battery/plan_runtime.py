@@ -377,7 +377,11 @@ def site_car_windows(
     """The site's chargers' installed plans: `(start, end, kW)` per window; all but `exclude`'s when one is named.
     A charger whose car is known to be unplugged (`car_known_unplugged`) adds none: its plan draws nothing until a car
     is plugged in, and the plug-in changes these windows, which every reader takes as a reason to plan again (the
-    battery plan within `CHECK_S`, its `inputs_key`)."""
+    battery plan within `CHECK_S`, its `inputs_key`). Nor does one whose plan is done for the plug-in
+    (`car_plan_done`): the car stopped taking its charge by itself and no window starts it again. That ends as soon
+    as the car draws, a level read shows room, the need changes or a person presses Start, and the windows come back
+    then, a change the readers plan again for in the same way. Planned windows only: the fuse guard caps on what the
+    meters measure, whatever is planned here."""
     from ..runtime import controller_for  # noqa: PLC0415 - the charger side imports the site
 
     windows: list[tuple[datetime, datetime, float]] = []
@@ -386,7 +390,7 @@ def site_car_windows(
         if charger_entry_id == exclude:
             continue
         charger = controller_for(hass, charger_entry_id)
-        if charger is None or car_known_unplugged(charger):
+        if charger is None or car_known_unplugged(charger) or car_plan_done(charger):
             continue
         windows.extend(plan_windows(getattr(charger, "plan", None), volts))
     return windows
@@ -398,6 +402,14 @@ def car_known_unplugged(charger: Any) -> bool:
     switch, an unreadable or unsure status) counts as plugged in, the safe side for the fuse and the plans."""
     reader = getattr(getattr(charger, "adapter", None), "vehicle_connected", None)
     return callable(reader) and reader() is False
+
+
+def car_plan_done(charger: Any) -> bool:
+    """Whether the charger's plan is done for the plug-in (`ChargingController.car_ended_done`): the car stopped taking
+    the plan's charge by itself and is not drawing now. Decided again at every read: a car that draws, a level read
+    that shows room, another need or a person's Start makes it `None` again. A charger that cannot say counts as
+    not done, the safe side for the plans."""
+    return getattr(charger, "car_ended_done", None) is not None
 
 
 def plan_windows(plan: Any, volts: float | None) -> list[tuple[datetime, datetime, float]]:
