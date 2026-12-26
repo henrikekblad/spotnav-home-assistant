@@ -70,8 +70,9 @@ the charger's current number. With **Do not set a current** the requested curren
 planning and reporting but never applied, and the charger runs at its own configured maximum.
 
 Later, **Configure** on the charger's entry shows **Set the charger current** with **Do not set a
-current** and **ChangeConfiguration (AssignedCurrent)** for an OCPP connector. The session limit
-number is chosen when the charger is added.
+current** and **ChangeConfiguration (AssignedCurrent)** for an OCPP connector, and the charger's
+current number when the connector has a session current limit number (or the entry already uses it);
+choose that number in **Charge current** too.
 
 Without any of these, SpotNav still starts and stops the charge.
 
