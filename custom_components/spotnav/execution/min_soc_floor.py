@@ -14,9 +14,10 @@ The rules:
   person's amps, capped by load balancing as any start), under every strategy: the plan's windows and the sun do
   not hold it back, and a charge the plan or the sun runs is taken over. A person's pause or Stop wins (they
   decided), and a charge a person started stays theirs.
-* Known: a fresh reading, an estimate carried from delivered energy (`soc_estimate`), or a reading taken while
-  the car has been plugged in (it cannot have been driven since, and nothing was delivered since, or it would be
-  an estimate). With none of these the floor does not apply.
+* Known: a fresh reading, an estimate carried from delivered energy (`soc_estimate`), a reading taken while the
+  car has been plugged in (it cannot have been driven since, and nothing was delivered since, or it would be an
+  estimate), or a reading from before the plug-in that is already below the floor (driving since only lowers it).
+  With none of these the floor does not apply.
 * At the floor (floor + 0) the strategy decides from there: a plan window open now takes the charge over, the sun
   takes it (solar, hybrid) and decides it on its next reading, else it is stopped once. A floor charge that
   ended at the floor starts again in the same plug-in only `FLOOR_RESTART_MARGIN_PERCENT` below it, so a reading's
@@ -78,6 +79,7 @@ def known_soc(
     age_s: float | None,
     plugged_in_at: datetime | None,
     now: datetime,
+    floor_percent: float | None = None,
 ) -> float | None:
     """The state of charge the floor decides on, or `None` when it is not known well enough."""
     if soc_percent is None:
@@ -89,6 +91,12 @@ def known_soc(
     if age_s <= SOC_FRESH_MAX_AGE_S:
         return soc_percent
     if plugged_in_at is not None and now - timedelta(seconds=age_s) >= plugged_in_at:
+        return soc_percent
+    # From before the plug-in but already below the floor: driving since only lowers it. A car that read the same
+    # level since it parked keeps an old timestamp (an unchanged value is not written anew), and the planner plans
+    # from that same reading. Only a charge elsewhere in between could lift it; the floor charge then ends at the
+    # first new reading or estimate at the floor, so at most the floor's worth is charged outside a plan.
+    if plugged_in_at is not None and floor_percent is not None and soc_percent < floor_percent:
         return soc_percent
     return None
 
@@ -229,6 +237,7 @@ class MinSocFloor:
                 age_s=inputs.soc_age_s,
                 plugged_in_at=plugged_in_at,
                 now=now,
+                floor_percent=floor,
             )
         from .auto_execution import pause_blocks_execution  # noqa: PLC0415 - the boundary imports this module's users
 
