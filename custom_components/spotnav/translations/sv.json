@@ -1029,6 +1029,22 @@
     "charger_current_unread": {
       "title": "Strömmen för {charger} kan inte läsas",
       "description": "SpotNav kan inte läsa vad **{charger}** drar: strömsensorn ger inget användbart värde ({sensor}). Lastbalanseringen kan inte reglera laddaren under tiden. Om huvudsäkringen överbelastas sänks laddaren till sin lägsta ström, och pausas om det inte räcker. Den ligger sedan kvar på sin lägsta ström eller pausad, och en pausad laddning återupptas när det finns utrymme för hela den ström den begär. Kontrollera att sensorns integration är igång, eller välj en annan sensor för laddarens ström i anläggningens inställningar i SpotNav-kortet. Meddelandet försvinner av sig självt när sensorn läser igen, och senast när bilen kopplas ur."
+    },
+    "assigned_current_not_followed": {
+      "title": "{charger} sänkte inte strömmen",
+      "fix_flow": {
+        "abort": {
+          "session_number_not_needed": "Laddboxen styr inte längre strömmen via AssignedCurrent, så inget behöver ändras.",
+          "session_number_missing": "Laddboxens uttag har inte längre något nummer för laddsessionens strömgräns, så det finns inget att byta till.",
+          "session_number_not_saved": "Ändringen kunde inte sparas. Välj numret under laddboxens Konfigurera i stället."
+        },
+        "step": {
+          "confirm": {
+            "title": "Styra strömmen med laddsessionens strömgräns?",
+            "description": "När SpotNav sänkte strömmen för **{charger}** via OCPP:s ChangeConfiguration (AssignedCurrent) tog laddboxen emot det nya värdet men fortsatte att dra mer. SpotNav fick stoppa laddningen för att skydda huvudsäkringen, mer än en gång medan bilen var inkopplad. Laddboxens nummer för laddsessionens strömgräns ({number}) är ett annat sätt att styra strömmen, och sådana laddboxar följer det. Ska SpotNav byta till det numret? Du kan byta tillbaka under laddboxens Konfigurera."
+          }
+        }
+      }
     }
   },
   "exceptions": {

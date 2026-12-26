@@ -1029,6 +1029,22 @@
     "charger_current_unread": {
       "title": "Strømmen for {charger} kan ikke leses",
       "description": "SpotNav kan ikke lese hva **{charger}** trekker: strømsensoren gir ingen brukbar verdi ({sensor}). Lastbalanseringen kan ikke regulere laderen imens. Hvis hovedsikringen overbelastes, senkes laderen til sin laveste strøm og settes på pause hvis det ikke er nok. Den blir deretter på sin laveste strøm eller på pause, og en lading på pause gjenopptas når det er plass til hele strømmen den ber om. Kontroller at sensorens integrasjon kjører, eller velg en annen sensor for laderens strøm i anleggets innstillinger i SpotNav-kortet. Meldingen forsvinner av seg selv når sensoren leser igjen, og senest når bilen kobles fra."
+    },
+    "assigned_current_not_followed": {
+      "title": "{charger} senket ikke strømmen",
+      "fix_flow": {
+        "abort": {
+          "session_number_not_needed": "Laderen styrer ikke lenger strømmen via AssignedCurrent, så ingenting trenger å endres.",
+          "session_number_missing": "Laderens kontakt har ikke lenger noe nummer for ladeøktens strømgrense, så det er ingenting å bytte til.",
+          "session_number_not_saved": "Endringen kunne ikke lagres. Velg nummeret under laderens Konfigurer i stedet."
+        },
+        "step": {
+          "confirm": {
+            "title": "Styre strømmen med ladeøktens strømgrense?",
+            "description": "Da SpotNav senket strømmen for **{charger}** via OCPPs ChangeConfiguration (AssignedCurrent), tok laderen imot den nye verdien, men fortsatte å trekke mer. SpotNav måtte stoppe ladingen for å beskytte hovedsikringen, mer enn én gang mens bilen var tilkoblet. Laderens nummer for ladeøktens strømgrense ({number}) er en annen måte å styre strømmen på, og ladere som denne følger det. Skal SpotNav bytte til det nummeret? Du kan bytte tilbake under laderens Konfigurer."
+          }
+        }
+      }
     }
   },
   "exceptions": {
