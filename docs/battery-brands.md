@@ -838,8 +838,8 @@ test action back until they are right; the checklist names them. **Battery Hold*
 switches the battery off in the inverter, which a plain PowerOcean ignored, and the inverter keeps it when Home
 Assistant stops. Where none is stored, 2.14.3 and later run on the model's default (*Emulated* on every model but
 the PowerOcean Plus, whose default is *Native*); 2.14.2 and older run on *Native*. SpotNav trusts those defaults
-only on the 2.14 releases from 2.14.3 it was checked against: on 2.15 or later, or a version it cannot read, it
-counts a missing Battery Hold as *Native* until you set *Emulated* yourself. Only the integration's own settings
+only on the releases from 2.14.3 it was checked against, 2.14.3 up to 2.15.x: on 2.16 or later, or a version it
+cannot read, it counts a missing Battery Hold as *Native* until SpotNav is checked against that release. Only the integration's own settings
 (Configure) count, not what its first setup stored, as the integration itself reads them. Up to 2.14.2 the **Poll
 Interval** must also be 10 seconds or less (5 is its default): at 30 seconds the inverter dropped the link between
 polls and every command was lost. From 2.14.3 any poll interval works. While SpotNav cannot read the integration's
@@ -1133,8 +1133,8 @@ test action back until they are right; the checklist names them. **Battery Hold*
 switches the battery off in the inverter, which a plain PowerOcean ignored, and the inverter keeps it when Home
 Assistant stops. Where none is stored, 2.14.3 and later run on the model's default (*Emulated* on every model but
 the PowerOcean Plus, whose default is *Native*); 2.14.2 and older run on *Native*. SpotNav trusts those defaults
-only on the 2.14 releases from 2.14.3 it was checked against: on 2.15 or later, or a version it cannot read, it
-counts a missing Battery Hold as *Native* until you set *Emulated* yourself. Only the integration's own settings
+only on the releases from 2.14.3 it was checked against, 2.14.3 up to 2.15.x: on 2.16 or later, or a version it
+cannot read, it counts a missing Battery Hold as *Native* until SpotNav is checked against that release. Only the integration's own settings
 (Configure) count, not what its first setup stored, as the integration itself reads them. Up to 2.14.2 the **Poll
 Interval** must also be 10 seconds or less (5 is its default): at 30 seconds the inverter dropped the link between
 polls and every command was lost. From 2.14.3 any poll interval works. While SpotNav cannot read the integration's

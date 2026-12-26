@@ -291,11 +291,14 @@ def _ef_needs(options: dict[str, Any], *, minor: int | None, version: str | None
 def test_ecoflow_2_14_3_reads_a_missing_battery_hold_as_the_models_default(
     options: dict[str, Any], needs: list[str]
 ) -> None:
-    for version in ("2.14.3", "2.14.3b1", "2.14.3b2", "2.14.3-beta.1", "2.14.4", "2.14.4-beta.1", "2.14.10"):
+    for version in (
+        "2.14.3", "2.14.3b1", "2.14.3b2", "2.14.3-beta.1", "2.14.4", "2.14.4-beta.1", "2.14.10", "2.15.0b1", "2.15.0-beta.2",
+        "2.15.0", "2.15.3",
+    ):
         assert _ef_needs(options, minor=3, version=version) == needs
 
 
-@pytest.mark.parametrize("version", ["2.15.0", "2.15.0b1", "2.15", "3.0.0", "2.14.2", None, "main"])
+@pytest.mark.parametrize("version", ["2.16.0", "2.16.0b1", "2.16", "3.0.0", "2.14.2", None, "main"])
 def test_the_models_battery_hold_defaults_hold_only_on_the_releases_they_were_tested_on(version: str | None) -> None:
     # A later release may change a model's default, an older one has none: a missing Battery Hold is native there,
     # an emulated one stored still runs.
@@ -307,7 +310,8 @@ def test_the_models_battery_hold_defaults_hold_only_on_the_releases_they_were_te
 def test_the_tested_range_counts_a_pre_release_as_its_release() -> None:
     trusted = versions.ecoflow_model_defaults_trusted
     assert trusted("2.14.3") and trusted("2.14.3b2") and trusted("2.14.4-beta.1") and trusted("2.14.99")
-    assert not trusted("2.14.2") and not trusted("2.15.0") and not trusted("2.15.0b1") and not trusted("2.16")
+    assert trusted("2.15.0") and trusted("2.15.0b1") and trusted("2.15.0-beta.2")
+    assert not trusted("2.14.2") and not trusted("2.16.0") and not trusted("2.16.0b1") and not trusted("2.16")
     assert not trusted(None) and not trusted("") and not trusted("dev")
 
 
