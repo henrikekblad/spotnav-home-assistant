@@ -581,6 +581,9 @@ class _EnergyResolution:
     #: A target above `TAPER_PERCENT` on a known level: the part of the need above it (wall kWh), which the plan
     #: counts at `planner.TAPER_POWER_SHARE` of the power (`PlanRequest.taper_kwh`). `0.0` otherwise.
     taper_kwh: float = 0.0
+    #: A target only: the car the need was worked out for (`live_vehicle_facts`), so the plan names that car and
+    #: not one resolved again after the calculation's awaits.
+    vehicle_id: str | None = None
 
 
 def _departure_fields(settings: AutoSettings) -> tuple[Any, ...]:
@@ -1803,7 +1806,8 @@ class AutoPlannerController:
                     if early is not None:
                         return self._fresh_snapshot(
                             settings, early[0], early[1], calculated_at,
-                            entry=entry, price_snapshot=area_snapshot, proposal=result, **wait_facts,
+                            entry=entry, price_snapshot=area_snapshot, proposal=result,
+                            planned_vehicle_id=resolved.vehicle_id, **wait_facts,
                         )
         except PlannerInputError as err:
             # Validated inputs: anything the planner still refuses is a named state, never a crash.
@@ -1841,7 +1845,7 @@ class AutoPlannerController:
             reason = "charging_without_prices"
         snapshot = self._fresh_snapshot(
             settings, state, reason, calculated_at, entry=entry, price_snapshot=area_snapshot,
-            proposal=result, attempt=attempt, **wait_facts,
+            proposal=result, attempt=attempt, planned_vehicle_id=resolved.vehicle_id, **wait_facts,
         )
         if result.short_of_deadline:
             # Best effort: the departure leaves too little time for the need, so every slot up to it is
@@ -1916,6 +1920,7 @@ class AutoPlannerController:
             price_snapshot=area_snapshot,
             proposal=proposal,
             attempt=attempt,
+            planned_vehicle_id=resolved.vehicle_id if isinstance(resolved, _EnergyResolution) else None,
         )
         # The plan's deadline is the catch-up's own end: a top-off after its period never runs past it.
         energy["departure_at"] = record.until
@@ -3275,6 +3280,7 @@ class AutoPlannerController:
             soc_basis=None if basis is None else basis[0],
             soc_basis_percent=None if basis is None or basis[0] == SOC_BASIS_FULL_CHARGE else live_soc,
             soc_basis_read_at=None if basis is None else basis[1],
+            vehicle_id=facts.vehicle_id,
         )
 
     @staticmethod
@@ -4351,8 +4357,10 @@ class AutoPlannerController:
         must_buy_kwh: float | None = None,
         history: history_wait.HistoryDecision | None = None,
         wait_rule: str | None = None,
+        planned_vehicle_id: str | None = None,
     ) -> AutoSnapshot:
-        """Build one immutable snapshot from the settings and whatever is known."""
+        """Build one immutable snapshot from the settings and whatever is known. `planned_vehicle_id` is the car a
+        proposal's need was worked out for (`_EnergyResolution.vehicle_id`); without one the car is resolved here."""
         execution, applied_identity, pending_identity, latest_attempt = self._execution_facts()
         area_snapshot = price_snapshot
         fetched_at = None if area_snapshot is None else area_snapshot.fetched_at
@@ -4395,14 +4403,17 @@ class AutoPlannerController:
             history=history,
             wait_rule=wait_rule,
             price_revision=self._price_revision,
-            vehicle_id=self._target_vehicle(settings),
+            vehicle_id=self._target_vehicle(settings, planned_vehicle_id),
         )
 
-    def _target_vehicle(self, settings: AutoSettings) -> str | None:
-        """The car a target is planned for (`AutoSnapshot.vehicle_id`), resolved as `live_vehicle_facts` resolves it;
-        `None` for a plan of kWh, without a target percentage or with no car resolving."""
+    def _target_vehicle(self, settings: AutoSettings, planned: str | None = None) -> str | None:
+        """The car a target is planned for (`AutoSnapshot.vehicle_id`): `planned`, the car the proposal's need was
+        worked out for, else resolved as `live_vehicle_facts` resolves it; `None` for a plan of kWh, without a target
+        percentage or with no car resolving."""
         if settings.driver != DRIVER_TARGET_SOC or settings.target.target_percent is None:
             return None
+        if planned:
+            return planned
         return resolve_target_vehicle(self._hass, settings.target.vehicle_id or None, settings.vehicle_ids)[0]
 
     async def _state_only(self, state: AutoState, reason: AutoReason) -> AutoSnapshot:
