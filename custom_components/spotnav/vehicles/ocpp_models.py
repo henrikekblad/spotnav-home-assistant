@@ -53,13 +53,14 @@ def charge_point_make(
     model: str | None = None
     entry = er.async_get(hass).async_get(charge_control)
     devices = dr.async_get(hass)
-    device = None if entry is None or entry.device_id is None else devices.async_get(entry.device_id)
-    seen = 0
-    while device is not None and seen < 3 and (vendor is None or model is None):
-        vendor = vendor or device.manufacturer or None
-        model = model or device.model or None
-        device = None if device.via_device_id is None else devices.async_get(device.via_device_id)
-        seen += 1
+    device_id = None if entry is None else entry.device_id
+    for _ in range(3):  # the connector's device, the charge point's it hangs from, at most one more
+        device = None if device_id is None else devices.async_get(device_id)
+        if device is None or (vendor is not None and model is not None):
+            break
+        vendor = vendor or getattr(device, "manufacturer", None) or None
+        model = model or getattr(device, "model", None) or None
+        device_id = getattr(device, "via_device_id", None)
     for key, known in (("vendor", vendor), ("model", model)):
         if known is not None:
             continue
