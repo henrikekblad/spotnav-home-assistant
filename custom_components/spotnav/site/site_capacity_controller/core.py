@@ -470,6 +470,9 @@ class SiteCapacityController(
         self._unread_judged = False
         # A charger seen drawing above what was written to it in an overload (`_lowering_not_followed`).
         self._drawn_above: dict[str, DrawnAbove] = {}
+        # A charger's own reading taken for what is on it this pass, above what was written (`_overload_from_charger`):
+        # the "previous" the next active-control line tells is that reading, not a write (`_log_active_control_outcome`).
+        self._previous_read_a: dict[str, float] = {}
         self._measurement_lost_last_step_at: datetime | None = None
         # Since when (`_yield_now`) the site's measurement has been unhealthy at all (`UNHEALTHY_STATES`), whichever
         # charger it concerns; the status line waits on it (`lasting_measurement_problem`).

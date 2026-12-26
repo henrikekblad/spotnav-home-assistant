@@ -157,6 +157,7 @@ class SiteHost(Protocol):
     _phase_conflict_issue_settings: str | None
     _phase_conflict_since: float | None
     _phase_peaks_cancel: Callable[[], None] | None
+    _previous_read_a: dict[str, float]
     _probe_checks_due: set[float]
     _probe_timer_cancel: Callable[[], None] | None
     _probe_timer_due: float | None
