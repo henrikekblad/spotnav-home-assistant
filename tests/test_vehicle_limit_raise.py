@@ -964,6 +964,40 @@ async def test_another_target_or_a_persons_start_expects_a_raise_again_after_one
     assert controller.limit_raise_max(car, 90.0) == 100.0
 
 
+async def test_a_persons_start_keeps_the_give_up_dropped_until_the_car_ends_the_charge_again(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    """After a person's Start the car's earlier end of the plan's charge gives up the raise no more: the car drawing
+    nothing for a while after the Start is no new end. Only an end of the plan's charge after the Start counts again.
+    Before, the give-up came back within one look, and the plan was ended at the car's own limit once more."""
+    controller, halo, _reading, car, _limit = await _charging(hass, freezer, level=80.0)
+    halo.status("suspended_ev")  # the car draws nothing
+    halo.amps(0.0)
+    controller._plan_car_ended = (controller._session_generation, T0)  # noqa: SLF001 - the plan's watch saw it end
+    freezer.move_to(T0 + timedelta(seconds=lrc.RAISE_AFTER_PLAN_END_S + 30))
+    controller._look_at_limit_raise_give_up()  # noqa: SLF001
+    await hass.async_block_till_done()
+    assert controller._limit_raise_given_up_for(car, 90.0)  # noqa: SLF001
+    await controller.async_install(_plan(car, 90.0))
+    await hass.async_block_till_done()
+    await controller.async_start(manual=True)
+    await hass.async_block_till_done()
+    assert not controller._limit_raise_given_up_for(car, 90.0)  # noqa: SLF001
+    # The car still draws nothing; look after look, well past the time a raise may come.
+    for _ in range(3):
+        freezer.tick(timedelta(seconds=lrc.RAISE_AFTER_PLAN_END_S))
+        controller._look_at_limit_raise_give_up()  # noqa: SLF001
+        await hass.async_block_till_done()
+        assert not controller._limit_raise_given_up_for(car, 90.0), "the end before the Start counts no more"  # noqa: SLF001
+    # The car ends a charge of the plan's after the Start: no raise came after that end either, so it is given up.
+    ended_at = dt_util.utcnow()
+    controller._plan_car_ended = (controller._session_generation, ended_at)  # noqa: SLF001
+    freezer.move_to(ended_at + timedelta(seconds=lrc.RAISE_AFTER_PLAN_END_S + 30))
+    controller._look_at_limit_raise_give_up()  # noqa: SLF001
+    await hass.async_block_till_done()
+    assert controller._limit_raise_given_up_for(car, 90.0)  # noqa: SLF001
+
+
 async def test_the_end_after_a_give_up_leaves_a_plan_for_another_target_alone(
     hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
 ) -> None:

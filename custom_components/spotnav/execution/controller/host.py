@@ -123,6 +123,7 @@ class ChargerHost(Protocol):
     _left_to_car: ChargingPlan | None
     _legacy_person_stopped: bool
     _limit_raise_given_up: tuple[int, str, float] | None
+    _limit_raise_started_at: datetime | None
     _listeners: set[Callable[[], None]]
     _lock: asyncio.Lock
     _missed_unplug: str | None
