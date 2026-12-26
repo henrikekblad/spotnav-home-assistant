@@ -404,6 +404,9 @@ class CarEnded(ChargerHost):
         """
         entry_id = self.entry_id
         async with self._automatic(AUTOMATIC_STOP) as allowed:
+            if self._shut_down:
+                # Unloaded while this waited for the lock: nothing is decided or saved for a controller that is gone.
+                return
             plan = self.plan
             paused = self._balancing.charge
             end = decide.PlanChargeEnd(
@@ -541,6 +544,9 @@ class CarEnded(ChargerHost):
         the target is being stopped. The observer is told either way: the planner plans again on the car's own
         limit."""
         async with self._automatic(AUTOMATIC_STOP) as allowed:
+            if self._shut_down:
+                # Unloaded while this waited for the lock: nothing is ended or told for a controller that is gone.
+                return
             plan = self.plan
             if plan is None or plan.vehicle_id is None:
                 return
