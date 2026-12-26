@@ -177,6 +177,10 @@ class ChargingController(
         # raise again. Memory only, as `_plan_car_ended`: after a restart a raise is expected again until the car ends a
         # charge of the plan's once more.
         self._limit_raise_given_up: tuple[int, str, float] | None = None
+        # When a person last pressed Start (`clear_limit_raise_given_up`): the give-up counts only a car's end of the
+        # plan's charge after it, so a Start keeps it dropped for the plug-in until the car ends a charge again.
+        # Memory only, as `_limit_raise_given_up`.
+        self._limit_raise_started_at: datetime | None = None
         # Asks the car's integration for a fresh reading of a car (`set_reading_asker`); answers whether it could.
         self._reading_asker: Callable[[str | None], bool] | None = None
         # The car Auto plans for, for a plan that names none (`set_planned_car`).

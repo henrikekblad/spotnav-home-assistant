@@ -11,6 +11,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.spotnav.const import GUEST_VEHICLE_ID
+from custom_components.spotnav.execution import solar_execution
 from custom_components.spotnav.execution.auto_execution import resolved_target_vehicle_id
 from custom_components.spotnav.execution.target_stop import SocReading
 from custom_components.spotnav.planning.auto_settings import (
@@ -101,3 +102,41 @@ async def test_the_suns_rules_read_the_level_and_limit_of_the_car_the_target_res
     _plugged, soc, limit, target = coordinator._vehicle_context()  # noqa: SLF001
     assert (soc, limit, target) == (80.0, 90.0, 80.0)
     assert asked and {vehicle for _what, vehicle in asked} == {car}, asked
+
+
+async def test_the_suns_rules_resolve_the_target_car_once_while_the_settings_stand(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Resolving the target's car scans the registries, and the sun's rules read it on nearly every evaluation: it is
+    kept while the settings it resolved from stand, for `TARGET_VEHICLE_TTL_S` at most."""
+    charger, _site_entry, _controller, coordinator, clock, _on, _off = await solar_setup(hass, strategy=STRATEGY_SOLAR)
+    car = vehicle_device(hass, unique_id="the_only_car", name="Car")["device_id"]
+    resolved: list[str | None] = []
+
+    def resolve(hass_: HomeAssistant, settings: AutoSettings) -> str | None:
+        vehicle_id = resolved_target_vehicle_id(hass_, settings)
+        resolved.append(vehicle_id)
+        return vehicle_id
+
+    monkeypatch.setattr(solar_execution, "resolved_target_vehicle_id", resolve)
+    await coordinator._store.async_update(  # noqa: SLF001
+        charger.entry_id,
+        mutate=lambda s: replace(
+            s, strategy=STRATEGY_SOLAR, driver=DRIVER_TARGET_SOC, target=TargetSocIntent(vehicle_id=GONE, target_percent=80.0)
+        ),
+    )
+
+    for _ in range(5):
+        coordinator._sun_fill_limit()  # noqa: SLF001
+        coordinator._vehicle_context()  # noqa: SLF001
+    assert resolved == [car], "resolved once, then kept"
+
+    await coordinator._store.async_update(  # noqa: SLF001
+        charger.entry_id, mutate=lambda s: replace(s, target=replace(s.target, target_percent=90.0))
+    )
+    coordinator._vehicle_context()  # noqa: SLF001
+    assert resolved == [car, car], "a changed setting resolves again at once"
+
+    clock.value += solar_execution.TARGET_VEHICLE_TTL_S
+    coordinator._vehicle_context()  # noqa: SLF001
+    assert resolved == [car, car, car], "and so does the time running out"

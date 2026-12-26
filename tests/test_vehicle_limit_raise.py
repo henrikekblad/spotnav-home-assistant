@@ -964,6 +964,40 @@ async def test_another_target_or_a_persons_start_expects_a_raise_again_after_one
     assert controller.limit_raise_max(car, 90.0) == 100.0
 
 
+async def test_a_persons_start_keeps_the_give_up_dropped_until_the_car_ends_the_charge_again(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    """After a person's Start the car's earlier end of the plan's charge gives up the raise no more: the car drawing
+    nothing for a while after the Start is no new end. Only an end of the plan's charge after the Start counts again.
+    Before, the give-up came back within one look, and the plan was ended at the car's own limit once more."""
+    controller, halo, _reading, car, _limit = await _charging(hass, freezer, level=80.0)
+    halo.status("suspended_ev")  # the car draws nothing
+    halo.amps(0.0)
+    controller._plan_car_ended = (controller._session_generation, T0)  # noqa: SLF001 - the plan's watch saw it end
+    freezer.move_to(T0 + timedelta(seconds=lrc.RAISE_AFTER_PLAN_END_S + 30))
+    controller._look_at_limit_raise_give_up()  # noqa: SLF001
+    await hass.async_block_till_done()
+    assert controller._limit_raise_given_up_for(car, 90.0)  # noqa: SLF001
+    await controller.async_install(_plan(car, 90.0))
+    await hass.async_block_till_done()
+    await controller.async_start(manual=True)
+    await hass.async_block_till_done()
+    assert not controller._limit_raise_given_up_for(car, 90.0)  # noqa: SLF001
+    # The car still draws nothing; look after look, well past the time a raise may come.
+    for _ in range(3):
+        freezer.tick(timedelta(seconds=lrc.RAISE_AFTER_PLAN_END_S))
+        controller._look_at_limit_raise_give_up()  # noqa: SLF001
+        await hass.async_block_till_done()
+        assert not controller._limit_raise_given_up_for(car, 90.0), "the end before the Start counts no more"  # noqa: SLF001
+    # The car ends a charge of the plan's after the Start: no raise came after that end either, so it is given up.
+    ended_at = dt_util.utcnow()
+    controller._plan_car_ended = (controller._session_generation, ended_at)  # noqa: SLF001
+    freezer.move_to(ended_at + timedelta(seconds=lrc.RAISE_AFTER_PLAN_END_S + 30))
+    controller._look_at_limit_raise_give_up()  # noqa: SLF001
+    await hass.async_block_till_done()
+    assert controller._limit_raise_given_up_for(car, 90.0)  # noqa: SLF001
+
+
 async def test_the_end_after_a_give_up_leaves_a_plan_for_another_target_alone(
     hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
 ) -> None:
@@ -989,6 +1023,30 @@ async def test_the_end_after_a_give_up_leaves_a_plan_for_another_target_alone(
     await controller._async_car_full_after_raise_given_up()  # noqa: SLF001
     await hass.async_block_till_done()
     assert controller.plan is None, "full at its own limit for the plan given up for: ended"
+
+
+async def test_the_end_after_a_give_up_does_nothing_once_unloaded_while_it_waited_for_the_lock(
+    hass: HomeAssistant, freezer: Any, car_here: dict[str, bool]
+) -> None:
+    """The entry is unloaded while the end after a give-up waits for the controller's lock: once it has the lock it
+    ends no plan and tells nobody. The same end on a controller still loaded ends the plan."""
+    controller, halo, _reading, car, _limit = await _charging(hass, freezer, level=80.0)
+    halo.status("suspended_ev")  # the car draws nothing
+    halo.amps(0.0)
+    told: list[tuple[str | None, bool]] = []
+    controller.set_car_ended_observer(lambda vehicle_id, full: told.append((vehicle_id, full)))
+    controller._limit_raise_given_up = (controller._session_generation, car, 90.0)  # noqa: SLF001
+    async with controller._lock:  # noqa: SLF001 - something else holds the lock while the entry unloads
+        ending = hass.async_create_task(controller._async_car_full_after_raise_given_up())  # noqa: SLF001
+        await asyncio.sleep(0)
+        controller._shut_down = True  # noqa: SLF001
+    await ending
+    assert controller.plan is not None and told == [], "nothing ended or told after the unload"
+
+    controller._shut_down = False  # noqa: SLF001 - loaded after all: the same end ends the plan
+    await controller._async_car_full_after_raise_given_up()  # noqa: SLF001
+    await hass.async_block_till_done()
+    assert controller.plan is None and told == [(car, True)]
 
 
 async def test_a_timed_out_raise_that_lands_later_is_stopped_at_the_target_and_put_back(

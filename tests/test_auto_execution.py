@@ -270,6 +270,32 @@ async def test_a_target_whose_stored_car_is_gone_is_planned_and_installed_for_th
     assert applied is not None and applied.identity == snapshot.proposal_identity
 
 
+async def test_a_target_plan_names_the_car_its_need_was_worked_out_for(
+    hass: HomeAssistant,
+    transport: StubTransport,
+    clock: Clock,
+    timers: FakeScheduler,
+    install_spy: list[ChargingPlan],
+) -> None:
+    """The plan names the car the planner read the level of (`live_vehicle_facts`), not one resolved again after the
+    calculation's awaits: a need worked out for one car is never installed for another."""
+    vehicle_device(hass, unique_id="another_car", name="Other")
+    session = Session(hass, transport, clock, timers)
+    session.vehicle_reader = lambda _stored: LiveVehicleFacts(
+        vehicle_id="the-car-read", soc_percent=50.0, reported_capacity_kwh=60.0
+    )
+    await session.start()
+    serve(transport)
+
+    snapshot = await session.set_auto(
+        driver=DRIVER_TARGET_SOC,
+        target=TargetSocIntent(vehicle_id="a-car-since-removed", target_percent=80.0),
+    )
+
+    assert snapshot.state == "proposal_ready" and snapshot.vehicle_id == "the-car-read"
+    assert len(install_spy) == 1 and install_spy[0].vehicle_id == "the-car-read"
+
+
 async def test_a_manual_plan_never_carries_a_target_it_was_not_planned_from(
     session: Session, install_spy: list[ChargingPlan]
 ) -> None:

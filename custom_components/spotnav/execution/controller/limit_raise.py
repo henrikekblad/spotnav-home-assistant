@@ -77,8 +77,10 @@ class LimitRaise(ChargerHost):
         )
 
     def clear_limit_raise_given_up(self) -> None:
-        """A raise is expected again in this plug-in (a person's Start): the give-up is dropped."""
+        """A raise is expected again in this plug-in (a person's Start): the give-up is dropped, and not given again
+        for a car's end of the plan's charge before this Start (`_look_at_limit_raise_give_up`)."""
         self._limit_raise_given_up = None
+        self._limit_raise_started_at = dt_util.utcnow()
 
     def limit_raise_owns_target(self, vehicle_id: str | None, target_percent: float | None) -> bool:
         """Whether `target_percent` is one SpotNav raises (or raised) the car's limit to in this plug-in: at most
@@ -184,12 +186,15 @@ class LimitRaise(ChargerHost):
         expected in this plug-in any more: the car's own limit caps the target again, the plan is ended when the car
         reads full at it (`_async_car_full_after_raise_given_up`), and the planner plans again. Not for a car whose
         level reads well below its own limit (by more than `RAISE_WITHIN_PCT`): it stopped for a reason of its own,
-        and a later charge of the plan's that nears the limit may still raise it. A new plug-in expects a raise again."""
+        and a later charge of the plan's that nears the limit may still raise it. A new plug-in expects a raise again,
+        and so does a person's Start until the car ends the plan's charge again after it (`clear_limit_raise_given_up`)."""
         ended = self._plan_car_ended
+        started = self._limit_raise_started_at
         if (
             self._shut_down
             or ended is None
             or ended[0] != self._session_generation
+            or (started is not None and ended[1] <= started)
             or (dt_util.utcnow() - ended[1]).total_seconds() <= RAISE_AFTER_PLAN_END_S
             or self._car_drawing_now()
         ):

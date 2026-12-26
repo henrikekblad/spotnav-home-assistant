@@ -123,7 +123,7 @@ from ..core.ownership import SOC_DROP_PCT as CORE_SOC_DROP_PCT
 from ..planning.first_run import site_for_charger
 from ..planning.phases import effective_phases
 from ..planning.grid_voltage import stored_voltage_between_phases_v
-from ..planning.auto_settings import AutoSettingsStore, DRIVER_TARGET_SOC, STRATEGY_HYBRID, STRATEGY_SOLAR
+from ..planning.auto_settings import AutoSettings, AutoSettingsStore, DRIVER_TARGET_SOC, STRATEGY_HYBRID, STRATEGY_SOLAR
 from ..runtime import charger_data, controller_for, preview_for, site_controller_for
 from ..site.measurement_problem import UNHEALTHY_STATES
 from ..site.measurement_source import grid_power_source_from_dict, source_from_dict
@@ -200,6 +200,11 @@ WRITER_NONE: Final = "none"
 
 #: Token for hybrid arbitration handoff logs.
 HYBRID_LOG_TOKEN: Final = "HYBRID"
+
+#: How long the car the stored target resolves to (`resolved_target_vehicle_id`) is kept before it is resolved again.
+#: Resolving scans the device and entity registries, and evaluations run several times a second; a changed setting
+#: resolves at once, a car added or removed in the registries within this.
+TARGET_VEHICLE_TTL_S: Final = 30.0
 
 
 
@@ -1046,6 +1051,9 @@ class SolarExecutionCoordinator:
         # The charger's plug-in this coordinator last saw (`ChargingController.plug_in_generation`): a new one gives
         # the solar controller the whole phase-switch budget again.
         self._phase_generation: int | None = None
+        # The car the stored target last resolved to (`_target_vehicle_id`): the settings it resolved from (revision,
+        # stored car, the charger's cars), when (this coordinator's clock) and the car.
+        self._target_vehicle: tuple[tuple[Any, ...], float, str | None] | None = None
 
     @property
     def state(self) -> SolarExecutionState | None:
@@ -1583,11 +1591,24 @@ class SolarExecutionCoordinator:
         )
         return solar.charge_ended(now, cause)
 
+    def _target_vehicle_id(self, settings: AutoSettings) -> str | None:
+        """The car the stored target is for (`resolved_target_vehicle_id`), kept for `TARGET_VEHICLE_TTL_S` while the
+        settings it resolved from stand: resolving scans the registries, and this is read on nearly every
+        evaluation."""
+        key = (settings.revision, settings.target.vehicle_id, settings.vehicle_ids)
+        now = self._now()
+        kept = self._target_vehicle
+        if kept is not None and kept[0] == key and 0.0 <= now - kept[1] < TARGET_VEHICLE_TTL_S:
+            return kept[2]
+        vehicle_id = resolved_target_vehicle_id(self._hass, settings)
+        self._target_vehicle = (key, now, vehicle_id)
+        return vehicle_id
+
     def _vehicle_context(self) -> tuple[datetime | None, float | None, float | None, float | None]:
         """What a charge the car ended is ended at: the plug-in, the state of charge, the car's own limit
         and the target (each `None` when unknown)."""
         settings = self._store.settings(self._charger_entry_id)
-        vehicle_id = resolved_target_vehicle_id(self._hass, settings)
+        vehicle_id = self._target_vehicle_id(settings)
         data = charger_data(self._hass, self._charger_entry_id)
         reading = None if data is None else data.soc_reader.peek(vehicle_id)
         soc = None if reading is None else reading.soc_percent
@@ -2216,7 +2237,7 @@ class SolarExecutionCoordinator:
             return None
         if settings.strategy == STRATEGY_HYBRID and not self._hybrid_satisfied():
             return None
-        vehicle_id = resolved_target_vehicle_id(self._hass, settings)
+        vehicle_id = self._target_vehicle_id(settings)
         data = charger_data(self._hass, self._charger_entry_id)
         return sun_fill_limit_percent(
             target_soc_percent=settings.target.target_percent,
