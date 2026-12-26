@@ -29,12 +29,17 @@ AMPERE = {"unit_of_measurement": "A", "min": 6, "max": 16}
 
 
 def _connector(
-    hass: HomeAssistant, cpid: str = "halo_charger", *, session_number: bool = True
+    hass: HomeAssistant,
+    cpid: str = "halo_charger",
+    *,
+    session_number: bool = True,
+    vendor: str | None = None,
+    model: str | None = None,
 ) -> tuple[str, str]:
     owner = make_ocpp_config_entry(hass, entry_id="owner")
     devices = dr.async_get(hass)
     station = devices.async_get_or_create(
-        config_entry_id=owner.entry_id, identifiers={("ocpp", cpid)}, name=cpid,
+        config_entry_id=owner.entry_id, identifiers={("ocpp", cpid)}, name=cpid, manufacturer=vendor, model=model,
     )
     connector = devices.async_get_or_create(
         config_entry_id=owner.entry_id,
@@ -235,3 +240,60 @@ async def test_automatic_flow_asks_when_the_current_default_is_not_determined(ha
     result = await _automatic(hass, device_id)
 
     assert result["step_id"] == "ocpp_entities"
+
+
+async def test_a_luna_with_a_session_number_defaults_to_the_number(hass: HomeAssistant) -> None:
+    # It answers the probe (AssignedCurrent is there) but does not follow it: the session number is its default.
+    device_id, _ = _connector(hass, "luna_charger", vendor="Charge Amps", model="Luna 2.0")
+    _probe_answers(hass)
+
+    result = await _automatic(hass, device_id)
+    assert result["step_id"] == "ocpp_confirm"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CURRENT_CONTROL] == "number"
+    assert result["data"][CONF_CURRENT_LIMIT] == "number.luna_charger_connector_1_session_current_limit"
+
+
+async def test_a_luna_named_in_its_sensors_defaults_to_the_number(hass: HomeAssistant) -> None:
+    device_id, _ = _connector(hass, "luna_charger")
+    hass.states.async_set("sensor.luna_charger_vendor", "ChargeAmps")
+    hass.states.async_set("sensor.luna_charger_model", "LUNA")
+    _probe_answers(hass)
+
+    result = await _automatic(hass, device_id)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+
+    assert result["data"][CONF_CURRENT_CONTROL] == "number"
+
+
+async def test_a_halo_keeps_assigned_current(hass: HomeAssistant) -> None:
+    device_id, _ = _connector(hass, vendor="Charge Amps", model="Halo")
+    _probe_answers(hass)
+
+    result = await _automatic(hass, device_id)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+
+    assert result["data"][CONF_CURRENT_CONTROL] == "change_configuration"
+    assert result["data"][CONF_CURRENT_LIMIT] == ""
+
+
+async def test_a_luna_without_a_session_number_keeps_assigned_current(hass: HomeAssistant) -> None:
+    device_id, _ = _connector(hass, "luna_charger", session_number=False, vendor="Charge Amps", model="Luna")
+    _probe_answers(hass)
+
+    result = await _automatic(hass, device_id)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+
+    assert result["data"][CONF_CURRENT_CONTROL] == "change_configuration"
+
+
+def test_the_model_table_matches_case_and_spacing_loosely() -> None:
+    from custom_components.spotnav.vehicles.ocpp_models import prefers_session_number
+
+    assert prefers_session_number("CHARGE AMPS", "luna")
+    assert prefers_session_number("Charge-Amps", "Luna 22")
+    assert not prefers_session_number("Charge Amps", "Halo")
+    assert not prefers_session_number("Other", "Luna")
+    assert not prefers_session_number(None, None)
