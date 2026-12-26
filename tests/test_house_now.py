@@ -416,6 +416,34 @@ async def test_a_solar_source_is_read_now_from_the_power_sensor_on_its_device(ha
     assert solar_live_ids(hass, _solar("sensor.plain_yield", "sensor.vague_energy")) == ()
 
 
+async def test_a_huawei_inverter_is_read_from_its_input_power_in_any_language(hass: HomeAssistant) -> None:
+    """Its active power is the AC output with the battery's discharge in it: never the sun, even alone."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    entry = MockConfigEntry(domain="huawei_solar")
+    entry.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    registry = er.async_get(hass)
+    layout = {
+        "HV1": (("total_dc_input_energy", "garage_onduleur_cumul_de_l_energie_entrante_continue", "energy"),
+                ("active_power", "garage_onduleur_puissance_active", "power"),
+                ("input_power", "garage_onduleur_puissance_d_entree", "power"),
+                ("storage_charge_discharge_power", "garage_batterie_puissance", "power")),
+        "HV2": (("total_dc_input_energy", "abri_onduleur_cumul_de_l_energie_entrante_continue", "energy"),
+                ("active_power", "abri_onduleur_puissance_active", "power")),
+    }
+    for serial, sensors in layout.items():
+        device = devices.async_get_or_create(config_entry_id=entry.entry_id, identifiers={("huawei_solar", serial)})
+        for key, object_id, kind in sensors:
+            registry.async_get_or_create("sensor", "huawei_solar", f"{serial}_{key}", suggested_object_id=object_id,
+                                         device_id=device.id, original_device_class=kind)
+    assert solar_live_ids(hass, _solar("sensor.garage_onduleur_cumul_de_l_energie_entrante_continue")) == (
+        "sensor.garage_onduleur_puissance_d_entree",)
+    # Without an input power its lone active power is still not the sun: the card falls back to the statistic.
+    assert solar_live_ids(hass, _solar("sensor.abri_onduleur_cumul_de_l_energie_entrante_continue")) == ()
+
+
 async def test_the_sun_from_found_sensors_is_only_a_plausible_production(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.a", "1500", {"unit_of_measurement": "W", "state_class": "measurement"})
     hass.states.async_set("sensor.b", "0.5", {"unit_of_measurement": "kW"})

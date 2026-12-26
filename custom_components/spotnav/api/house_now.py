@@ -108,6 +108,9 @@ _STEM_ENERGY_WORDS: Final = frozenset(
 _STEM_POWER_WORDS: Final = frozenset({"power", "w", "kw", "active", "current", "now", "instant", "realtime"})
 #: A PV power below this (kW) is no production read with a little offset but a sensor of the wrong sign.
 _PV_NEGATIVE_KW: Final = -0.05
+#: The huawei_solar key of the inverter's DC input from the panels (`<serial>_input_power`); its `active_power` is the
+#: AC output, which holds the battery's discharge.
+_HUAWEI_PV_KEY: Final = re.compile(r"(?:^|_)input_power$")
 
 
 def _words(entry: Any) -> list[str]:
@@ -124,12 +127,19 @@ def solar_live_power_id(hass: HomeAssistant, energy_id: str) -> str | None:
     (`site/heat_meter.device_power_sensors`): the one whose name pairs with the energy sensor's
     (`sensor.pv_energy` ↔ `sensor.pv_power`), else the device's only one unless its name says battery, grid, load or
     output, else the only one named pv or solar. `None` where none or more than one could be it: a hybrid's total
-    output includes its battery, so it is never guessed."""
+    output includes its battery, so it is never guessed. A huawei_solar inverter is read from its input power by
+    unique id, in any language, and never from another of its sensors."""
+    from homeassistant.helpers import entity_registry as er  # noqa: PLC0415 - kept beside its only use
+
     from ..site.heat_meter import device_power_sensors  # noqa: PLC0415 - the site imports this module's neighbours
 
     found = device_power_sensors(hass, energy_id)
     if not found:
         return None
+    energy = er.async_get(hass).async_get(energy_id)
+    if energy is not None and energy.platform == "huawei_solar":
+        inputs = [entry for entry in found if _HUAWEI_PV_KEY.search(entry.unique_id or "")]
+        return inputs[0].entity_id if len(inputs) == 1 else None
     stem = _stem(energy_id, _STEM_ENERGY_WORDS)
     named_stem = any(_PV_WORD.match(word) for word in stem)
     paired = [entry for entry in found if named_stem and _stem(entry.entity_id, _STEM_POWER_WORDS) == stem]
