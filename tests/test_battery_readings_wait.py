@@ -53,3 +53,17 @@ async def test_the_control_stopping_clears_it(hass: HomeAssistant) -> None:
     assert _issue(hass) is not None
     wait.clear(hass)
     assert _issue(hass) is None
+
+
+async def test_control_leaving_on_ends_the_wait_and_its_notice(hass: HomeAssistant) -> None:
+    """Off, shadow only or a start wait: no step looks at the wait any more, so the notice must go with "on"."""
+    wait = ReadingsWait()
+    wait.stop(hass)
+    assert wait.since is None and not wait.told, "nothing waited: nothing to do"
+    wait.look(hass, "site", "Home", T0, True, [])
+    wait.look(hass, "site", "Home", T0 + timedelta(hours=1), True, [])
+    assert _issue(hass) is not None
+    wait.stop(hass)
+    assert _issue(hass) is None and wait.since is None and not wait.told
+    wait.look(hass, "site", "Home", T0 + timedelta(hours=2), True, [])
+    assert _issue(hass) is None, "a wait after control is on again counts from its own start"

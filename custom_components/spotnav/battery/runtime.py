@@ -656,6 +656,11 @@ class BatteryShadow:
         if self._loaded:
             await self._store.async_save(self.book.as_dict())
         await self.plan.async_shutdown()
+        # The notice says SpotNav takes the battery back: an unloaded site does not, so it goes with it.
+        if self._outside_told:
+            self._outside_told = False
+            with contextlib.suppress(Exception):
+                ir.async_delete_issue(self.hass, DOMAIN, outside_control_issue_id(self.site.entry_id))
 
     @staticmethod
     async def async_remove_stored(hass: HomeAssistant, entry_id: str) -> None:
@@ -810,7 +815,9 @@ class BatteryShadow:
         verdict = self.outside.verdict
         control_on = False
         with contextlib.suppress(Exception):  # words only: no control read, nothing told
-            control_on = bool(self.site.battery_control.options().enabled)
+            options = self.site.battery_control.options()
+            # Shadow only writes nothing and takes nothing back: nothing to tell.
+            control_on = bool(options.enabled) and not bool(options.shadow_only)
         wanted = control_on and verdict.told and self.outside.clearable
         if wanted == self._outside_told:
             return

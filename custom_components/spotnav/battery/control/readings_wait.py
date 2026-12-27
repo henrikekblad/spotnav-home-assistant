@@ -73,6 +73,13 @@ class ReadingsWait:
                 },
             )
 
+    def stop(self, hass: HomeAssistant) -> None:
+        """The control left "on" (off, shadow only, a start wait): nothing is waited for, and a notice already told
+        goes, as it would when the readings return."""
+        self.since = None
+        if self.told:
+            self.clear(hass)
+
     def clear(self, hass: HomeAssistant) -> None:
         """The control stops (an unload): nothing is waited for any more."""
         self.since = None
