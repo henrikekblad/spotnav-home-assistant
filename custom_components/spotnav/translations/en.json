@@ -240,7 +240,7 @@
       },
       "price_fees": {
         "title": "Fees and VAT",
-        "description": "Price area {area}. Its suggestions: VAT {vat_suggestion}, energy tax {tax_suggestion}, grid fee {transfer_suggestion}. For each, use the suggestion, a figure of your own, or nothing. A ✓ means the published price already includes it and nothing is added.",
+        "description": "Price area {area}. Its suggestions: VAT {vat_suggestion}, energy tax {tax_suggestion}, grid fee {transfer_suggestion}. For each, use the suggestion, a figure of your own, or nothing. A ✓ means the published price already includes it and nothing is added. A price sensor of your own (for a price integration SpotNav does not read directly) is picked afterwards, under this electricity price's Configure, on its second page.",
         "data": {
           "vat_mode": "VAT",
           "vat_value": "VAT, my own figure",
@@ -481,7 +481,7 @@
       },
       "price_init": {
         "title": "Electricity price",
-        "description": "Prices for automations that are not about a car, such as floor heating or a washing machine. Which price area?",
+        "description": "Prices for automations that are not about a car, such as floor heating or a washing machine. Which price area? The next page has a price sensor of your own (for a price integration SpotNav does not read directly), VAT, energy tax and the grid fee.",
         "data": {
           "area_id": "Price area",
           "entsoe_key": "ENTSO-E key (whole installation, optional)",

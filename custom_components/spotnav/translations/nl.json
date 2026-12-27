@@ -240,7 +240,7 @@
       },
       "price_fees": {
         "title": "Heffingen en btw",
-        "description": "Prijsgebied {area}. De voorstellen: btw {vat_suggestion}, energiebelasting {tax_suggestion}, nettarief {transfer_suggestion}. Kies per onderdeel het voorstel, een eigen bedrag of niets. Een ✓ betekent dat de gepubliceerde prijs het al bevat en er niets bij komt.",
+        "description": "Prijsgebied {area}. De voorstellen: btw {vat_suggestion}, energiebelasting {tax_suggestion}, nettarief {transfer_suggestion}. Kies per onderdeel het voorstel, een eigen bedrag of niets. Een ✓ betekent dat de gepubliceerde prijs het al bevat en er niets bij komt. Een eigen prijssensor (voor een prijsintegratie die SpotNav niet direct leest) kies je daarna bij Configureren van deze stroomprijs, op de tweede pagina.",
         "data": {
           "vat_mode": "Btw",
           "vat_value": "Btw, eigen bedrag",
@@ -481,7 +481,7 @@
       },
       "price_init": {
         "title": "Elektriciteitsprijs",
-        "description": "Prijzen voor automatiseringen die niet over een auto gaan, zoals vloerverwarming of een wasmachine. Welk prijsgebied?",
+        "description": "Prijzen voor automatiseringen die niet over een auto gaan, zoals vloerverwarming of een wasmachine. Welk prijsgebied? Op de volgende pagina kies je een eigen prijssensor (voor een prijsintegratie die SpotNav niet direct leest), btw, energiebelasting en netbeheerkosten.",
         "data": {
           "area_id": "Prijsgebied",
           "entsoe_key": "ENTSO-E-sleutel (hele installatie, optioneel)",

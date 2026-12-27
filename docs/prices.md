@@ -108,7 +108,7 @@ source an area uses follows from what you have set up; there is no setting to ch
 
 - **A price sensor of your own.** For a price integration SpotNav does not read directly (Frank Energie, Nord Pool
   or ENTSO-E from HACS, EPEX Spot, Energi Data Service, Ostrom, ...), pick its price sensor in the electricity
-  price's **Configure** (*Price sensor*). It then comes before every other source for that area. While it is picked,
+  price's **Configure**, on its second page after the area (*Price sensor*). It then comes before every other source for that area. While it is picked,
   only that sensor's prices count: if it is missing, as a template sensor can be just after a start, SpotNav waits
   for it and never falls back to another source. Picking, changing or removing the sensor drops the prices and the
   price history of the source before it. Removing an area's last electricity price also forgets its sensor. SpotNav reads

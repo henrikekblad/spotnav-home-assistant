@@ -240,7 +240,7 @@
       },
       "price_fees": {
         "title": "Afgifter og moms",
-        "description": "Prisområde {area}. Dets forslag: moms {vat_suggestion}, elafgift {tax_suggestion}, nettarif {transfer_suggestion}. Vælg for hver forslaget, dit eget tal eller intet. Et ✓ betyder, at den offentliggjorte pris allerede indeholder den, og at intet lægges til.",
+        "description": "Prisområde {area}. Dets forslag: moms {vat_suggestion}, elafgift {tax_suggestion}, nettarif {transfer_suggestion}. Vælg for hver forslaget, dit eget tal eller intet. Et ✓ betyder, at den offentliggjorte pris allerede indeholder den, og at intet lægges til. En egen prissensor (til en prisintegration, som SpotNav ikke læser direkte) vælger du bagefter under elprisens Konfigurer, på den anden side.",
         "data": {
           "vat_mode": "Moms",
           "vat_value": "Moms, mit eget tal",
@@ -481,7 +481,7 @@
       },
       "price_init": {
         "title": "Elpris",
-        "description": "Priser til automatiseringer, der ikke handler om en bil, for eksempel gulvvarme eller vaskemaskine. Hvilket prisområde?",
+        "description": "Priser til automatiseringer, der ikke handler om en bil, for eksempel gulvvarme eller vaskemaskine. Hvilket prisområde? På næste side vælger du din egen prissensor (til en prisintegration, som SpotNav ikke læser direkte), moms, elafgift og nettarif.",
         "data": {
           "area_id": "Prisområde",
           "entsoe_key": "ENTSO-E-nøgle (hele installationen, valgfri)",

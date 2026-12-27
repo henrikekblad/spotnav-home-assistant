@@ -240,7 +240,7 @@
       },
       "price_fees": {
         "title": "Avgifter og MVA",
-        "description": "Prisområde {area}. Forslagene: MVA {vat_suggestion}, energiavgift {tax_suggestion}, nettleie {transfer_suggestion}. Velg for hver forslaget, ditt eget tall eller ingenting. En ✓ betyr at den publiserte prisen allerede inneholder den, og at ingenting legges til.",
+        "description": "Prisområde {area}. Forslagene: MVA {vat_suggestion}, energiavgift {tax_suggestion}, nettleie {transfer_suggestion}. Velg for hver forslaget, ditt eget tall eller ingenting. En ✓ betyr at den publiserte prisen allerede inneholder den, og at ingenting legges til. En egen prissensor (for en prisintegrasjon SpotNav ikke leser direkte) velger du etterpå, under strømprisens Konfigurer, på den andre siden.",
         "data": {
           "vat_mode": "MVA",
           "vat_value": "MVA, mitt eget tall",
@@ -481,7 +481,7 @@
       },
       "price_init": {
         "title": "Strømpris",
-        "description": "Priser for automasjoner som ikke handler om en bil, for eksempel gulvvarme eller vaskemaskin. Hvilket prisområde?",
+        "description": "Priser for automasjoner som ikke handler om en bil, for eksempel gulvvarme eller vaskemaskin. Hvilket prisområde? På neste side velger du en egen prissensor (for en prisintegrasjon SpotNav ikke leser direkte), mva., elavgift og nettleie.",
         "data": {
           "area_id": "Prisområde",
           "entsoe_key": "ENTSO-E-nøkkel (hele installasjonen, valgfri)",

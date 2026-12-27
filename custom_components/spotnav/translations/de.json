@@ -240,7 +240,7 @@
       },
       "price_fees": {
         "title": "Abgaben und MwSt.",
-        "description": "Preiszone {area}. Ihre Vorschläge: MwSt. {vat_suggestion}, Stromsteuer {tax_suggestion}, Netzentgelt {transfer_suggestion}. Wähle jeweils den Vorschlag, einen eigenen Wert oder nichts. Ein ✓ heißt, dass der veröffentlichte Preis ihn schon enthält und nichts hinzukommt.",
+        "description": "Preiszone {area}. Ihre Vorschläge: MwSt. {vat_suggestion}, Stromsteuer {tax_suggestion}, Netzentgelt {transfer_suggestion}. Wähle jeweils den Vorschlag, einen eigenen Wert oder nichts. Ein ✓ heißt, dass der veröffentlichte Preis ihn schon enthält und nichts hinzukommt. Einen eigenen Preissensor (für eine Preisintegration, die SpotNav nicht direkt liest) wählst du danach unter Konfigurieren dieses Strompreises, auf dessen zweiter Seite.",
         "data": {
           "vat_mode": "MwSt.",
           "vat_value": "MwSt., eigener Wert",
@@ -481,7 +481,7 @@
       },
       "price_init": {
         "title": "Strompreis",
-        "description": "Preise für Automationen, die nichts mit einem Auto zu tun haben, etwa Fußbodenheizung oder Waschmaschine. Welche Preiszone?",
+        "description": "Preise für Automationen, die nichts mit einem Auto zu tun haben, etwa Fußbodenheizung oder Waschmaschine. Welche Preiszone? Auf der nächsten Seite wählst du einen eigenen Preissensor (für eine Preisintegration, die SpotNav nicht direkt liest), die Mehrwertsteuer, die Stromsteuer und das Netzentgelt.",
         "data": {
           "area_id": "Preiszone",
           "entsoe_key": "ENTSO-E-Schlüssel (ganze Installation, optional)",
