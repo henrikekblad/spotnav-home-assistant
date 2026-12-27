@@ -8,7 +8,7 @@ import asyncio
 import logging
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
@@ -39,6 +39,9 @@ class WritePath:
     executor: Executor | None
     export_executor: Executor | None
     phase_wait: readings_wait.ReadingsWait
+
+    if TYPE_CHECKING:
+        def _log(self, events: Any) -> None: ...
 
     async def async_tick(self, now: datetime | None = None, *, stopping: str | None = None) -> StepResult | None:
         """One look of control as it runs the plan: refused unless control is on (the routine passed)."""
