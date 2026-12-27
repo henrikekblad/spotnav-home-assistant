@@ -124,6 +124,10 @@ downloaded in the evening still shows the afternoon. Nothing is read from the re
   kind, zero until seen), how many events it decided and failed on, and when it first and last saw one. Unlike the
   rest of `ownership` it is kept across restarts, from `since` (under the integration's `version` then) until the
   charger is removed.
+- `assigned_current_follow` in each charger's diagnostics: how often load balancing stopped the charge because the
+  charger went on drawing above a lowering it reported as taken (`not_followed_stops` since the start, `this_plug_in`
+  in the plug-in counted, `last_at`), and whether Repairs has offered its session current limit number
+  (`session_number_offered`). Counted in memory; a restart starts at zero.
 - `promises` in each charger's diagnostics: things that should not happen, checked afterwards once a minute and only
   counted (nothing is changed or told; a hit is one info line in the log). `days` has the counts per local day
   (30 days), `recent` the last ten: `met_but_planned` (the target has been met for ten minutes or more while a plan
@@ -256,6 +260,10 @@ changes.
 - **The wrong connector is used, or the current is not applied.** See
   [OCPP chargers](ocpp.md#which-connector). Choose the Charge Control switch for the outlet you
   use under the integration's **Configure** action.
+- **An OCPP charger keeps drawing its full current, and SpotNav stops the charge to protect the main fuse.** Some
+  charge points accept every lower **AssignedCurrent** and go on drawing what they drew. When that stops a charge
+  twice while the car is plugged in, and the connector has a session current limit number, **Settings, System,
+  Repairs** offers once to set the current through that number instead ([OCPP chargers](ocpp.md#how-spotnav-sets-the-current)).
 - **A remote start or stop is rejected.** There may be no active transaction, or the connected
   vehicle is not requesting energy.
 - **The car does not take current.** The charger offers current but the car asks for none (`SuspendedEV`; Easee

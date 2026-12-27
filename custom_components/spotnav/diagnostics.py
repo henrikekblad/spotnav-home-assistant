@@ -40,6 +40,7 @@ from .runtime import (
     price_data,
     site_controller_for,
 )
+from .site.assigned_current_follow import follow_diagnostics
 from .site.flexible_loads import flexible_loads
 from .site.import_target import stored_import_target_kw
 from .site.regulator import rate_limit_margin_a, rate_limit_margin_active, RegulatorDecision
@@ -212,6 +213,10 @@ def _charger_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, A
         # What must not happen at the charger, judged afterwards from what did (`execution/promises.py`): how often
         # per local day of the last 30 and the last ten in full. Counted only; null before the charger has started.
         "promises": _promises(hass, entry.entry_id),
+        # An OCPP charger stopped because it went on drawing above a lowering it reported as taken
+        # (`site/assigned_current_follow.py`): how often since the start and in the plug-in counted, the last, and
+        # whether Repairs has offered its session current limit number.
+        "assigned_current_follow": follow_diagnostics(hass, entry),
         "vehicle_identification": _identification(hass, entry.entry_id),
         # Each car's last wake for a reading (`vehicles/vehicle_wake.py`): when, through which integration, for which
         # charge end and its result, with whether the car has it turned on and its integration offers a wake now.

@@ -190,8 +190,10 @@ minimum level (30 %)* while it runs.
   floor starts again only when the level is a couple of percent below it, so a reading that wobbles never cycles
   the charger.
 - **It needs the car's level.** A fresh reading, an estimate carried forward from the charger's energy register,
-  or a reading the car reported while plugged in counts. With none of these (no level sensor, or only a reading
-  from before the plug-in) the minimum level does nothing, and the setting says it needs the car's charge level.
+  or a reading the car reported while plugged in counts. A reading from before the plug-in counts too when it is
+  already below the minimum and at most a day old: driving since only lowers it. With none of these (no level
+  sensor, or only an older reading at or above the minimum) the minimum level does nothing, and the setting says it needs the car's charge
+  level.
 - It never charges past the target or the car's own charge limit: a minimum above either is capped there.
 - No notification of its own: *Charging started* and *Charge complete* are sent as for any charge.
 

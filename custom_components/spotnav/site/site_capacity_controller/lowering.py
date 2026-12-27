@@ -22,6 +22,7 @@ from ...execution.charger_outcomes import ASSIGN_RATE_LIMITED
 from ...execution.controller import ChargingController, REGULATED_FLOORED, REGULATED_HELD, REGULATED_STOPPED, RegulatedWrite
 from ...execution.yield_stepping import YieldVerdict
 from ...util import amps_at_floor
+from ..assigned_current_follow import note_not_followed_stop
 from ..regulator_damping import DampingDecision, RegulatorDamper
 from ..step_guard import CATCH_UP_S, charger_above_written, IN_FLIGHT_S, STILL_OVER_S, UP_MARGIN_A
 from ..regulator import (
@@ -430,6 +431,12 @@ class Lowering(_Host):
         if write.outcome == REGULATED_STOPPED:
             self._drawn_above.pop(charger_entry_id, None)
             self._note_cut_reading(charger_entry_id, site_read_at, phases_read_at)
+            if write.stop_sent:
+                # Counted per plug-in; repeated on a charger that sets AssignedCurrent, Repairs offers its session
+                # number instead (`site/assigned_current_follow.py`).
+                note_not_followed_stop(
+                    self.hass, charger_entry_id, plug_in=charger_controller.plugged_in_at, now=dt_util.utcnow()
+                )
         return True
 
     def _note_cut_reading(
@@ -536,6 +543,7 @@ class Lowering(_Host):
             written_a,
         )
         damper.record_write(on_charger)
+        self._previous_read_a[charger_entry_id] = on_charger
         return on_charger
 
     async def _async_apply_magnitude_lowering(

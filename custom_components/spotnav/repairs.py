@@ -10,7 +10,9 @@ One more, not a decision: a charger whose charging decisions keep failing (`Core
 only when they repeat and gone after a day without one. An electricity price whose area has no source and whose
 prices have stopped raises and deletes its own (`price_device.py`), and so does a site whose battery another system
 drives (`battery/runtime.py`), and a site turned off while its home battery was still held
-(`battery/control/by_hand.py`); the sync here leaves them alone.
+(`battery/control/by_hand.py`); the sync here leaves them alone. An OCPP charger that did not follow AssignedCurrent
+raises its own from its site (`site/assigned_current_follow.py`), with a fix that switches it to its session current
+limit number (`SessionNumberRepairFlow`); the sync deletes it once the charger no longer sets AssignedCurrent.
 """
 
 from __future__ import annotations
@@ -35,6 +37,12 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     BATTERY_SET_BY_HAND_ISSUE,
+    CONF_CHARGE_CONTROL,
+    CONF_CURRENT_LIMIT,
+    CONF_ENERGY_REGISTER_ENTITY,
+    CONF_IDLE_POWER_W,
+    CONF_POWER_ENTITY,
+    CURRENT_CONTROL_NUMBER,
     DOMAIN,
     CHARGER_CURRENT_UNREAD_ISSUE,
     HARDWARE_TEST_OUT_OF_SERVICE_ISSUE,
@@ -43,6 +51,13 @@ from .const import (
     SINGLE_PHASE_SITE_CONFLICT_ISSUE,
     SPLIT_PHASE_SITE_ISSUE,
     UNMEASURED_PHASE_SITE_ISSUE,
+)
+from .site.assigned_current_follow import (
+    follow_issue_id,
+    follow_issue_wanted,
+    issue_entry_id,
+    session_number_for,
+    sets_assigned_current,
 )
 from .vehicles.duplicate_chargers import duplicate_pairs
 from .vehicles.choices import (
@@ -150,6 +165,7 @@ async def async_sync_resolution_repairs(
     is left alone by `async_get_or_create`), so over-calling costs one read of live state. Deletion is
     scoped to this integration's own issues. `exclude_entry_ids` are entries being removed.
     """
+    exclude_entry_ids = tuple(exclude_entry_ids)
     wanted = {
         issue_id_for(decision.kind, decision.device_id): _issue_fields(decision)
         for decision in resolve_required(hass)
@@ -191,6 +207,12 @@ async def async_sync_resolution_repairs(
         if issue_id.startswith(f"{CHARGER_CURRENT_UNREAD_ISSUE}_"):
             # A charger's current that cannot be read (`site/site_capacity_controller/unread.py`): raised and deleted
             # by the charger's site.
+            continue
+        if (follow_entry_id := issue_entry_id(issue_id)) is not None:
+            # A charger that did not follow AssignedCurrent (`site/assigned_current_follow.py`): raised by its site,
+            # kept while the charger still sets its current that way.
+            if follow_entry_id in exclude_entry_ids or not follow_issue_wanted(hass, follow_entry_id):
+                ir.async_delete_issue(hass, DOMAIN, issue_id)
             continue
         if issue_id not in wanted:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
@@ -429,6 +451,58 @@ class ResolutionRepairFlow(RepairsFlow):
         return self.async_create_entry(data={})
 
 
+#: Abort reasons of the switch to the session number: the charger is gone or no longer sets AssignedCurrent (the goal
+#: is met or moot), its connector has no session number any more, or saving found a problem.
+_SESSION_NUMBER_NOT_NEEDED = "session_number_not_needed"
+_SESSION_NUMBER_MISSING = "session_number_missing"
+_SESSION_NUMBER_NOT_SAVED = "session_number_not_saved"
+
+
+class SessionNumberRepairFlow(RepairsFlow):
+    """The fix for an OCPP charger that did not follow AssignedCurrent (`site/assigned_current_follow.py`): on
+    confirm its current is set through its connector's session current limit number, saved as Configure saves it
+    (`flows/options.py` `async_save_charger_choices`: the same checks and the reload)."""
+
+    def __init__(self, entry_id: str) -> None:
+        self._entry_id = entry_id
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        from .flows.options import async_save_charger_choices  # noqa: PLC0415 - the flows import this module
+
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if entry is None or not sets_assigned_current(entry):
+            ir.async_delete_issue(self.hass, DOMAIN, follow_issue_id(self._entry_id))
+            return self.async_abort(reason=_SESSION_NUMBER_NOT_NEEDED)
+        number = session_number_for(self.hass, entry)
+        if number is None:
+            return self.async_abort(reason=_SESSION_NUMBER_MISSING)
+        if user_input is None:
+            return self.async_show_form(
+                step_id="confirm",
+                data_schema=vol.Schema({}),
+                description_placeholders={"charger": entry.title, "number": number},
+            )
+        errors = await async_save_charger_choices(
+            self.hass,
+            entry,
+            {
+                CONF_CHARGE_CONTROL: entry.data[CONF_CHARGE_CONTROL],
+                CONF_CURRENT_LIMIT: number,
+                CONF_ENERGY_REGISTER_ENTITY: entry.data.get(CONF_ENERGY_REGISTER_ENTITY) or "",
+                # Kept as they are: the save drops what is not given.
+                **{key: entry.data[key] for key in (CONF_POWER_ENTITY, CONF_IDLE_POWER_W) if entry.data.get(key)},
+            },
+            control=CURRENT_CONTROL_NUMBER,
+        )
+        if errors:
+            return self.async_abort(reason=_SESSION_NUMBER_NOT_SAVED)
+        ir.async_delete_issue(self.hass, DOMAIN, follow_issue_id(self._entry_id))
+        return self.async_create_entry(data={})
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant, issue_id: str, data: dict[str, Any] | None
 ) -> RepairsFlow:
@@ -437,6 +511,8 @@ async def async_create_fix_flow(
     The issue id, parsed with `decide_issue_id`, says which decision this is; the name is read
     live so a rename shows at once. An id this module did not create is refused.
     """
+    if (follow_entry_id := issue_entry_id(issue_id)) is not None:
+        return SessionNumberRepairFlow(follow_entry_id)
     decided = decide_issue_id(issue_id)
     if decided is None:
         raise ValueError(f"Not a resolution issue id: {issue_id}")

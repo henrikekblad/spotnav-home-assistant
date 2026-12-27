@@ -45,6 +45,10 @@ class ChargerEventsEntity(SpotNavChargingEntity, EventEntity):
     the `event_type` attribute. The event's own attributes carry what is useful to know (the energy a
     finished charge delivered and what it cost, the plan's times and current, the departure that is at risk).
 
+    `plan_at_risk` follows the notifications: not while the car is known to be away (an unknown reading keeps the
+    last known) nor while a person's Stop holds. A departure still at risk fires once the car is plugged in or the
+    plan is resumed.
+
     A finished charge's cost is its session's, priced as the session sensors price it, for the energy delivered
     since this charge began (a short pause, or a pause SpotNav makes itself, continues the session, so the session as it stood at the start is
     kept and subtracted). The session recorder is brought up to the stop first, so the figures are what the
@@ -62,6 +66,8 @@ class ChargerEventsEntity(SpotNavChargingEntity, EventEntity):
         self._snapshot: AutoSnapshot | None = None
         #: The charge's session as it stood when the charge began (a copy), `None` until known.
         self._run_from: ChargeSession | None = None
+        #: Whether a car is connected as last known, `None` before a reading.
+        self._connected: bool | None = None
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -121,7 +127,19 @@ class ChargerEventsEntity(SpotNavChargingEntity, EventEntity):
         return cost_figures(store.priced(session.since(self._run_from)))
 
     def _facts(self) -> ChargerFacts:
-        return charger_facts(self.hass, self.controller, self._snapshot, self._auto.settings(self._entry.entry_id))
+        facts = charger_facts(self.hass, self.controller, self._snapshot, self._auto.settings(self._entry.entry_id))
+        if facts.connected is not None:
+            self._connected = facts.connected
+        return at_risk_held_back(facts, away=self._connected is False, person_stop=self.controller.held_off_by_person)
+
+
+def at_risk_held_back(facts: ChargerFacts, *, away: bool, person_stop: bool) -> ChargerFacts:
+    """The facts as the event entity tells them: no departure at risk while the car is known to be away or a
+    person's Stop holds, as the notifications. The notifier reads `charger_facts` itself, so it can tell a risk held
+    back once the car is plugged in."""
+    if facts.at_risk and (away or person_stop):
+        return replace(facts, at_risk=False, at_risk_info={})
+    return facts
 
 
 def finished_session(store: SessionStore, charger_id: str, run_from: ChargeSession | None) -> ChargeSession | None:

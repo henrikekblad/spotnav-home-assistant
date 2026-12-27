@@ -63,6 +63,12 @@ configuration key, a read-only question with a ten second limit:
   decided and nothing is guessed: the flow shows the entities form with a message asking you to wait
   until the charger is connected and submit again, or to choose yourself.
 
+A Charge Amps Luna is not asked. It lists and accepts `AssignedCurrent` but goes on drawing its old current after a
+lower value, so when its connector has a session current limit number, that number is its default. A Charge Amps
+HALO follows `AssignedCurrent` and is asked as above. A Luna without the number keeps **ChangeConfiguration
+(AssignedCurrent)**. The vendor and model are what the charge point reported when it connected, on its device in
+Home Assistant (or in its *Vendor* and *Model* sensors).
+
 When a connector is found this way, the **Charger found** dialog names the result, and **Change
 these choices** opens the form where **How SpotNav sets the current** can be changed:
 **Do not set a current**, **ChangeConfiguration (AssignedCurrent)**, or, when the connector has one,
@@ -70,12 +76,23 @@ the charger's current number. With **Do not set a current** the requested curren
 planning and reporting but never applied, and the charger runs at its own configured maximum.
 
 Later, **Configure** on the charger's entry shows **Set the charger current** with **Do not set a
-current** and **ChangeConfiguration (AssignedCurrent)** for an OCPP connector. The session limit
-number is chosen when the charger is added.
+current** and **ChangeConfiguration (AssignedCurrent)** for an OCPP connector, and the charger's
+current number when the connector has a session current limit number (or the entry already uses it);
+choose that number in **Charge current** too.
 
 Without any of these, SpotNav still starts and stops the charge.
 
-Of the chargers seen so far, only Charge Amps lists `AssignedCurrent`, so most use the session current limit.
+**A charger that does not follow AssignedCurrent.** When load balancing lowers the current and the charger reports
+the lower `AssignedCurrent` but goes on drawing more, the charge is stopped to protect the main fuse (the log says
+*the current cannot be lowered in time*, `drawn_above_written`). When that happens twice while the car is plugged in,
+on a connector with a session current limit number, **Settings, System, Repairs** shows *<charger> did not lower its
+current*. Its fix sets **How SpotNav sets the current** to that number, saved as **Configure** saves it, and the
+charger is reloaded. It is offered once per charger: ignored, fixed or changed back later, it is not raised again,
+and it goes away by itself when the charger no longer uses AssignedCurrent. Each such stop is counted in the debug
+info (`assigned_current_follow`).
+
+Of the chargers seen so far, only Charge Amps lists `AssignedCurrent`, so most use the session current limit; of
+those, the Luna uses the session current limit too (above).
 The OCPP integration sends that number as a relative charging profile (TxProfile), and some chargers reject it:
 Easee over OCPP (absolute profiles only), KEBA firmware 1.18 and 1.19.0, Autel, and ABB firmware 1.8.37 with the
 integration's 0.12 versions. On those, current control does not work: the charge starts and stops, at the charger's

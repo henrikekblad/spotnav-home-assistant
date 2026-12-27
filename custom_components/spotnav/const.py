@@ -22,6 +22,12 @@ UNMEASURED_PHASE_SITE_ISSUE = "unmeasured_phase"
 #: A charger whose own current reading cannot be used while it charges (one issue per charger, raised and deleted by
 #: its site: `site/site_capacity_controller/unread.py`).
 CHARGER_CURRENT_UNREAD_ISSUE = "charger_current_unread"
+#: An OCPP charger that did not lower its current when AssignedCurrent was lowered, so its charge was stopped for the
+#: fuse more than once in one plug-in (one fixable issue per charger: `site/assigned_current_follow.py`).
+ASSIGNED_CURRENT_NOT_FOLLOWED_ISSUE = "assigned_current_not_followed"
+#: A charger entry's flag: the switch to its session current limit number has been offered in Repairs once, and is
+#: never offered again (`site/assigned_current_follow.py`).
+CONF_SESSION_NUMBER_OFFERED = "session_number_offered"
 #: The id prefix of the Repairs notice an earlier version raised for a home battery another system drives (retired:
 #: `battery/runtime.py` and the setup sync delete a left-over one).
 BATTERY_OUTSIDE_CONTROL_ISSUE = "battery_outside_control"

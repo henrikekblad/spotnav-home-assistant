@@ -248,6 +248,8 @@ class ExecState:
     variant: str | None = None
     #: Since when an idle hold's battery has charged (`HOLD_CHARGE_S`); not stored.
     charging_since: datetime | None = None
+    #: Since when a hold's battery has discharged (`HOLD_DISCHARGE_S`); not stored.
+    discharging_since: datetime | None = None
     #: Since when a balanced grid charge has taken more from the grid than commanded (`CHARGE_OVER_S`); not stored.
     over_since: datetime | None = None
     #: Roles written before the brand's enter order after a change of action: the grid charge's stop

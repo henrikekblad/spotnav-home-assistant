@@ -59,6 +59,9 @@ class ActiveControl(_Host):
             decision.reason,
             None if yield_verdict is None else yield_verdict.reason,
         )
+        # The charger's own reading taken this pass for what is on it, if the "previous" told is that one.
+        read_a = self._previous_read_a.pop(charger_entry_id, None)
+        read = read_a is not None and previous_setpoint is not None and round(read_a) == previous_setpoint
         if self._logged_apply_outcomes.get(charger_entry_id) == signature:
             return
         self._logged_apply_outcomes[charger_entry_id] = signature
@@ -76,7 +79,7 @@ class ActiveControl(_Host):
             previous_setpoint=previous_setpoint,
             yield_verdict=yield_verdict,
         )
-        was = "none this session" if previous_setpoint is None else f"{previous_setpoint}A"
+        was = "none this session" if previous_setpoint is None else f"{previous_setpoint}A{' read' if read else ''}"
         if outcome == "wrote":
             _LOGGER.info(
                 "SpotNav site %s active control: charger %s set to %sA (previous %s) "
@@ -201,6 +204,7 @@ class ActiveControl(_Host):
         self._raise_credited_a.clear()
         self._failed_switched_pauses.clear()
         self._drawn_above.clear()
+        self._previous_read_a.clear()
         self._unread_lowered_at.clear()
         self._unread_over_seen_at.clear()
         self._unread_stepped_on.clear()

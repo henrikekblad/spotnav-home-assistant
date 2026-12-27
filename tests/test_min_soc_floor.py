@@ -17,6 +17,7 @@ from custom_components.spotnav.execution.min_soc_floor import (
     effective_floor,
     FLOOR_END,
     FLOOR_NONE,
+    OLD_BELOW_FLOOR_MAX_AGE_S,
     FLOOR_RESTART_MARGIN_PERCENT,
     FLOOR_START,
     FloorFacts,
@@ -57,6 +58,42 @@ def test_a_level_is_known_fresh_estimated_or_read_since_the_plug_in() -> None:
     assert known_soc(soc_percent=25, estimated=False, age_s=3600, plugged_in_at=None, now=T0) is None
     assert known_soc(soc_percent=None, estimated=False, age_s=10, plugged_in_at=plugged, now=T0) is None
     assert known_soc(soc_percent=25, estimated=False, age_s=None, plugged_in_at=plugged, now=T0) is None
+
+
+def test_a_reading_below_the_floor_older_than_a_day_stays_unknown() -> None:
+    plugged = T0 - timedelta(hours=1)
+    assert known_soc(
+        soc_percent=5, estimated=False, age_s=OLD_BELOW_FLOOR_MAX_AGE_S, plugged_in_at=plugged, now=T0,
+        floor_percent=20,
+    ) == 5
+    assert known_soc(
+        soc_percent=5, estimated=False, age_s=OLD_BELOW_FLOOR_MAX_AGE_S + 60, plugged_in_at=plugged, now=T0,
+        floor_percent=20,
+    ) is None, "an integration quiet for days: the car may have been charged elsewhere"
+
+
+def test_a_reading_from_before_the_plug_in_counts_when_already_below_the_floor() -> None:
+    plugged = T0 - timedelta(hours=1)
+    old = 3 * 3600  # read two hours before the plug-in, the same value since
+    # Below the floor: driving since only lowers it.
+    assert known_soc(
+        soc_percent=5, estimated=False, age_s=old, plugged_in_at=plugged, now=T0, floor_percent=20
+    ) == 5
+    # At or above the floor it stays unknown: a drive since may have taken it below.
+    assert known_soc(
+        soc_percent=20, estimated=False, age_s=old, plugged_in_at=plugged, now=T0, floor_percent=20
+    ) is None
+    assert known_soc(
+        soc_percent=40, estimated=False, age_s=old, plugged_in_at=plugged, now=T0, floor_percent=20
+    ) is None
+    # No floor, no plug-in or no reading time: unknown as before.
+    assert known_soc(soc_percent=5, estimated=False, age_s=old, plugged_in_at=plugged, now=T0) is None
+    assert known_soc(
+        soc_percent=5, estimated=False, age_s=old, plugged_in_at=None, now=T0, floor_percent=20
+    ) is None
+    assert known_soc(
+        soc_percent=5, estimated=False, age_s=None, plugged_in_at=plugged, now=T0, floor_percent=20
+    ) is None
 
 
 BELOW = FloorFacts(floor_percent=30, soc_percent=20, connected=True, paused=False, origin=None)
@@ -285,13 +322,34 @@ async def test_a_persons_start_is_theirs(hass: HomeAssistant, timers) -> None:
     "changes",
     [
         {"soc_percent": None},
-        {"soc_age_s": 3 * 3600.0},
+        {"soc_age_s": None},
         {"min_percent": None},
     ],
 )
 async def test_without_a_known_level_or_a_floor_nothing_starts(hass: HomeAssistant, timers, changes) -> None:
     world, car, floor = await _world(hass, timers)
     car.inputs = replace(car.inputs, **changes)
+    await floor.async_evaluate()
+    assert not _on(hass) and world.starts == []
+    await world.shutdown()
+
+
+async def test_a_reading_from_before_the_plug_in_below_the_floor_charges_at_once(
+    hass: HomeAssistant, timers
+) -> None:
+    """A beta site: a Tesla read 5 % before it was plugged in, the same value since, so its reading stayed hours old;
+    the floor (20 %) took it as unknown and the car waited for the night's plan."""
+    world, car, floor = await _world(hass, timers)
+    assert world.controller.plugged_in_for_count is not None
+    car.at(5.0, min_percent=20, soc_age_s=3 * 3600.0)
+    await floor.async_evaluate()
+    assert _on(hass) and world.controller.charge_origin == "min_soc"
+    await world.shutdown()
+
+
+async def test_an_old_reading_at_or_above_the_floor_starts_nothing(hass: HomeAssistant, timers) -> None:
+    world, car, floor = await _world(hass, timers)
+    car.at(40.0, min_percent=30, soc_age_s=3 * 3600.0)
     await floor.async_evaluate()
     assert not _on(hass) and world.starts == []
     await world.shutdown()
