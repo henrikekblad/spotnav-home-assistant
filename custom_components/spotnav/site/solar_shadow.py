@@ -552,13 +552,16 @@ class SiteSolarShadow:
         if not weather:
             self.own_hours = {}
             return changed
-        # One call for the plan's hours; the diagnostics show the first `SHOWN_HOURS` of them (each hour is made on
+        # One call for the plan's hours, from the hour in progress (a plan counts the sun left in it, as it does a
+        # provider's); the diagnostics show the first `SHOWN_HOURS` hours after `now` of them (each hour is made on
         # its own, so the shorter list gives the same figures).
-        hours = [start for start in sorted(weather) if start > now][:OWN_HOURS]
+        current = now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+        hours = [start for start in sorted(weather) if start >= current][:OWN_HOURS]
         ahead, _used = await self.hass.async_add_executor_job(
             partial(own_forecast, self.factors, self.planes, position, now, hours, weather, None)
         )
-        shown_hours = set(hours[:SHOWN_HOURS])
+        shown_hours = {start for start in hours if start > now}
+        shown_hours = set(sorted(shown_hours)[:SHOWN_HOURS])
         for name in OWN_CANDIDATES:
             self.next_hours.pop(name, None)
         self.next_hours.update(
