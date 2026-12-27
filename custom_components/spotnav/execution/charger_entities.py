@@ -16,6 +16,7 @@ from typing import Any, Final
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from ..const import CONF_CHARGE_CONTROL
 from .charger_profiles import (
@@ -536,18 +537,27 @@ def control_path_for_entity(
 CONTROL_MISSING = "control_missing"
 #: The charge control entity is disabled in the entity registry.
 CONTROL_DISABLED = "control_disabled"
+#: The charge control entity has been unavailable for `CONTROL_UNAVAILABLE_S` (its integration is down, or lost the
+#: charger): SpotNav can neither start nor stop it.
+CONTROL_UNAVAILABLE = "control_unavailable"
+#: How long the charge control must have been unavailable before it is told; a reload or a short cloud outage is not.
+CONTROL_UNAVAILABLE_S: Final = 30 * 60.0
 
 
 def charge_control_problem(hass: HomeAssistant, charge_control: str) -> str | None:
     """Why the charge control cannot work at all: `CONTROL_DISABLED` when its registry entry is
-    disabled, `CONTROL_MISSING` when it has no state at all; `None` when it is there, even if unavailable for now. Judged only once Home
+    disabled, `CONTROL_MISSING` when it has no state at all, `CONTROL_UNAVAILABLE` when it has been unavailable for
+    `CONTROL_UNAVAILABLE_S`; `None` when it is there, even if unavailable for a shorter while. Judged only once Home
     Assistant is running, since before that a loading integration has not written its states.
     """
     registry_entry = er.async_get(hass).async_get(charge_control)
     if registry_entry is not None and registry_entry.disabled_by is not None:
         return CONTROL_DISABLED
-    if hass.states.get(charge_control) is not None:
-        return None
     if hass.state is not CoreState.running:
         return None
-    return CONTROL_MISSING
+    state = hass.states.get(charge_control)
+    if state is None:
+        return CONTROL_MISSING
+    if state.state == STATE_UNAVAILABLE and (dt_util.utcnow() - state.last_changed).total_seconds() >= CONTROL_UNAVAILABLE_S:
+        return CONTROL_UNAVAILABLE
+    return None

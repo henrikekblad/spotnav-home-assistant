@@ -115,6 +115,7 @@
   "issue.chargerMissing": "Den valda laddaren går inte att använda: den är okänd, inte laddad eller en anläggning.",
   "issue.chargeControlMissing": "Laddstyrningen {entity} finns inte längre. Den har troligen bytt namn eller tagits bort: välj laddarens styrning igen i dess inställningar.",
   "issue.chargeControlDisabled": "Laddstyrningen {entity} är avstängd i Home Assistant, så SpotNav kan inte starta eller stoppa laddaren. Aktivera den igen.",
+  "issue.chargeControlUnavailable": "Laddstyrningen {entity} har varit otillgänglig i över en halvtimme, så SpotNav kan inte starta eller stoppa laddaren. Ladda om laddarens integration under Inställningar → Enheter och tjänster, och kontrollera att laddaren är online.",
   "status.finishSetupArea": "Slutför inställningen: välj ett prisområde i Inställningar.",
   "status.finishSetup": "Slutför inställningen i Inställningar: {fields}.",
   "status.settingsSuggested": "Förslag utifrån din plats och laddare – kontrollera Inställningar.",

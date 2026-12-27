@@ -115,6 +115,7 @@
   "issue.chargerMissing": "The configured charger is not usable: it is unknown, unloaded or a site.",
   "issue.chargeControlMissing": "The charge control {entity} no longer exists. It was probably renamed or removed: choose the charger's control again in its settings.",
   "issue.chargeControlDisabled": "The charge control {entity} is disabled in Home Assistant, so SpotNav cannot start or stop the charger. Enable it again.",
+  "issue.chargeControlUnavailable": "The charge control {entity} has been unavailable for over half an hour, so SpotNav cannot start or stop the charger. Reload the charger's integration under Settings → Devices & services, and check that the charger is online.",
   "status.finishSetupArea": "Finish setting up: choose a price area in Settings.",
   "status.finishSetup": "Finish setting up in Settings: {fields}.",
   "status.settingsSuggested": "Suggested from your location and charger – check Settings.",

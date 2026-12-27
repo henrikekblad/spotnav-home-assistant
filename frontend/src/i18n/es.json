@@ -115,6 +115,7 @@
   "issue.chargerMissing": "El cargador configurado no se puede usar: es desconocido, no está cargado o es una instalación.",
   "issue.chargeControlMissing": "El control de carga {entity} ya no existe. Probablemente se ha renombrado o eliminado: vuelve a elegir el control del cargador en sus ajustes.",
   "issue.chargeControlDisabled": "El control de carga {entity} está desactivado en Home Assistant, así que SpotNav no puede arrancar ni detener el cargador. Vuelve a activarlo.",
+  "issue.chargeControlUnavailable": "El control de carga {entity} lleva más de media hora no disponible, así que SpotNav no puede iniciar ni detener el cargador. Recarga la integración del cargador en Ajustes → Dispositivos y servicios y comprueba que el cargador esté en línea.",
   "status.finishSetupArea": "Termina la configuración: elige una zona de precio en Ajustes.",
   "status.finishSetup": "Termina la configuración en Ajustes: {fields}.",
   "status.settingsSuggested": "Sugerido a partir de tu ubicación y tu cargador – revisa Ajustes.",

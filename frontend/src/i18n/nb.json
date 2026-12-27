@@ -115,6 +115,7 @@
   "issue.chargerMissing": "Den valgte laderen kan ikke brukes: den er ukjent, ikke lastet eller et anlegg.",
   "issue.chargeControlMissing": "Ladestyringen {entity} finnes ikke lenger. Den er sannsynligvis omdøpt eller fjernet: velg laderens styring på nytt i innstillingene.",
   "issue.chargeControlDisabled": "Ladestyringen {entity} er deaktivert i Home Assistant, så SpotNav kan ikke starte eller stoppe laderen. Aktiver den igjen.",
+  "issue.chargeControlUnavailable": "Ladestyringen {entity} har vært utilgjengelig i over en halvtime, så SpotNav kan ikke starte eller stoppe laderen. Last inn laderens integrasjon på nytt under Innstillinger → Enheter og tjenester, og sjekk at laderen er tilkoblet.",
   "status.finishSetupArea": "Fullfør oppsettet: velg et prisområde i Innstillinger.",
   "status.finishSetup": "Fullfør oppsettet i Innstillinger: {fields}.",
   "status.settingsSuggested": "Foreslått ut fra plassering og lader – sjekk Innstillinger.",

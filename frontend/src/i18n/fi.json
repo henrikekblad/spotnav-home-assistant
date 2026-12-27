@@ -115,6 +115,7 @@
   "issue.chargerMissing": "Valittua laturia ei voi käyttää: se on tuntematon, ei ladattu tai kyseessä on asema.",
   "issue.chargeControlMissing": "Latauksen ohjausta {entity} ei enää ole. Se on luultavasti nimetty uudelleen tai poistettu: valitse laturin ohjaus uudelleen sen asetuksista.",
   "issue.chargeControlDisabled": "Latauksen ohjaus {entity} on poistettu käytöstä Home Assistantissa, joten SpotNav ei voi käynnistää tai pysäyttää laturia. Ota se uudelleen käyttöön.",
+  "issue.chargeControlUnavailable": "Latauksen ohjaus {entity} on ollut poissa käytöstä yli puoli tuntia, joten SpotNav ei voi käynnistää eikä pysäyttää laturia. Lataa laturin integraatio uudelleen kohdassa Asetukset → Laitteet ja palvelut ja tarkista, että laturi on verkossa.",
   "status.finishSetupArea": "Viimeistele asetukset: valitse hinta-alue Asetuksissa.",
   "status.finishSetup": "Viimeistele asetukset Asetuksissa: {fields}.",
   "status.settingsSuggested": "Ehdotettu sijaintisi ja laturin perusteella – tarkista Asetukset.",
