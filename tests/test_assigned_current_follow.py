@@ -17,7 +17,9 @@ from custom_components.spotnav.const import (
     CONF_CURRENT_LIMIT,
     CONF_ENERGY_REGISTER_ENTITY,
     CONF_ENTRY_TYPE,
+    CONF_IDLE_POWER_W,
     CONF_MODE,
+    CONF_POWER_ENTITY,
     CONF_SESSION_NUMBER_OFFERED,
     CURRENT_CONTROL_CHANGE_CONFIGURATION,
     CURRENT_CONTROL_NUMBER,
@@ -180,6 +182,37 @@ async def test_the_fix_switches_the_charger_to_its_session_number(hass: HomeAssi
     _stop(hass, entry)
     _stop(hass, entry)
     assert _issue(hass, entry) is None
+
+
+async def test_the_fix_keeps_the_chargers_own_power_sensor_and_idle_power(hass: HomeAssistant) -> None:
+    entry = _charger(hass)
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_POWER_ENTITY: "sensor.luna_power", CONF_IDLE_POWER_W: 40}
+    )
+    _stop(hass, entry)
+    _stop(hass, entry)
+    flow = await _fix_flow(hass, entry)
+    await flow.async_step_init()
+    await flow.async_step_confirm({})
+    assert entry.data[CONF_CURRENT_CONTROL] == CURRENT_CONTROL_NUMBER
+    assert entry.data[CONF_POWER_ENTITY] == "sensor.luna_power" and entry.data[CONF_IDLE_POWER_W] == 40
+
+
+async def test_an_offer_that_could_not_be_raised_is_not_counted_as_made(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry = _charger(hass)
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("issue registry not ready")
+
+    monkeypatch.setattr(ir, "async_create_issue", fail)
+    _stop(hass, entry)
+    _stop(hass, entry)
+    assert not entry.data.get(CONF_SESSION_NUMBER_OFFERED)
+    monkeypatch.undo()
+    _stop(hass, entry)
+    assert _issue(hass, entry) is not None and entry.data[CONF_SESSION_NUMBER_OFFERED] is True
 
 
 async def test_the_fix_aborts_when_the_charger_no_longer_sets_assigned_current(hass: HomeAssistant) -> None:

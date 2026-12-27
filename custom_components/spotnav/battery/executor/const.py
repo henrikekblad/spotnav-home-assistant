@@ -30,6 +30,11 @@ PEAK_REHOLD_S: Final = 900.0
 #: An idle hold (`HoldVariant.idle`) whose battery charges more than this (kW) for this long (s) is handed back.
 HOLD_CHARGE_KW: Final = 0.5
 HOLD_CHARGE_S: Final = 60.0
+#: A hold whose battery discharges more than this (kW) for this long (s), counted only once every write of the hold
+#: reads back, did not take it: a mode the plant ignores (an EcoFlow "Native" hold on a firmware that drops it).
+#: Not judged under a hold that is a floor at the SoC (`BrandControl.hold_grid_guard`): it may discharge to the floor.
+HOLD_DISCHARGE_KW: Final = 0.5
+HOLD_DISCHARGE_S: Final = 300.0
 #: A balanced grid charge that takes more from the grid than commanded (the lesser of its charge and the site's
 #: import, over the rate by this much (kW) or a quarter of it, whichever is more) for this long (s), judged from this
 #: long after its rate last changed (s; at least the recipe's read-back wait), did not take its rate: a wrong base
@@ -163,8 +168,8 @@ _BLOCKING_PREFIXES: Final = (
 #: Blocks that clear by themselves `MANAGEMENT_BLOCK_S` after the hand-back: a management change, and an idle hold
 #: that charged (the plant may take it another day; a block until reset would stop control for good).
 _SELF_CLEARING: Final = (
-    "management_changed", f"not_obeyed:{ACTION_HOLD}:charging", f"not_obeyed:{ACTION_GRID_CHARGE}:over",
-    "call_timeout", "lapsed_repeatedly",
+    "management_changed", f"not_obeyed:{ACTION_HOLD}:charging", f"not_obeyed:{ACTION_HOLD}:discharging",
+    f"not_obeyed:{ACTION_GRID_CHARGE}:over", "call_timeout", "lapsed_repeatedly",
 )
 #: Blocks the expiry test's silence never leaves behind (`ExecInputs.expiry_probe`): nothing new was asked of the plant,
 #: and a fallback reads as a command not obeyed.

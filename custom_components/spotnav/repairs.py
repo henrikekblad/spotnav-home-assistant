@@ -40,6 +40,8 @@ from .const import (
     CONF_CHARGE_CONTROL,
     CONF_CURRENT_LIMIT,
     CONF_ENERGY_REGISTER_ENTITY,
+    CONF_IDLE_POWER_W,
+    CONF_POWER_ENTITY,
     CURRENT_CONTROL_NUMBER,
     DOMAIN,
     CHARGER_CURRENT_UNREAD_ISSUE,
@@ -490,6 +492,8 @@ class SessionNumberRepairFlow(RepairsFlow):
                 CONF_CHARGE_CONTROL: entry.data[CONF_CHARGE_CONTROL],
                 CONF_CURRENT_LIMIT: number,
                 CONF_ENERGY_REGISTER_ENTITY: entry.data.get(CONF_ENERGY_REGISTER_ENTITY) or "",
+                # Kept as they are: the save drops what is not given.
+                **{key: entry.data[key] for key in (CONF_POWER_ENTITY, CONF_IDLE_POWER_W) if entry.data.get(key)},
             },
             control=CURRENT_CONTROL_NUMBER,
         )

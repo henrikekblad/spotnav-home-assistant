@@ -42,6 +42,10 @@ from homeassistant.util import dt as dt_util
 from ..planning.auto_settings import AutoSettingsStore
 from .target_stop import charge_ceiling_percent, SOC_FRESH_MAX_AGE_S
 
+#: A reading from before the plug-in, already below the floor, counts for at most this long (s): a car parked
+#: overnight on an unchanged level keeps an old timestamp, a car whose integration went quiet for days does not count.
+OLD_BELOW_FLOOR_MAX_AGE_S: Final = 24 * 3600.0
+
 _LOGGER = logging.getLogger(__name__)
 
 #: The charge origin of a floor charge (`ChargingController.charge_origin`), and the core's owner of the same name.
@@ -96,7 +100,11 @@ def known_soc(
     # level since it parked keeps an old timestamp (an unchanged value is not written anew), and the planner plans
     # from that same reading. Only a charge elsewhere in between could lift it; the floor charge then ends at the
     # first new reading or estimate at the floor, so at most the floor's worth is charged outside a plan.
-    if plugged_in_at is not None and floor_percent is not None and soc_percent < floor_percent:
+    # At most `OLD_BELOW_FLOOR_MAX_AGE_S` old, so a car whose integration went quiet for days is not charged on it.
+    if (
+        plugged_in_at is not None and floor_percent is not None and soc_percent < floor_percent
+        and age_s <= OLD_BELOW_FLOOR_MAX_AGE_S
+    ):
         return soc_percent
     return None
 
