@@ -39,6 +39,8 @@ class WritePath:
     executor: Executor | None
     export_executor: Executor | None
     phase_wait: readings_wait.ReadingsWait
+    #: The entities said unavailable (`_entity_unavailable`) and not written since: said once, not at every look.
+    _unavailable_said: frozenset[str] = frozenset()
 
     if TYPE_CHECKING:
         def _log(self, events: Any) -> None: ...
@@ -236,14 +238,19 @@ class WritePath:
         op = resolved
         if self._entity_unavailable(op, str(role.method)):
             # Home Assistant skips an entity service's call to an unavailable entity without an error: the write would
-            # read as taken and only its read-back would fail. Said as what it is, and not taken.
-            _LOGGER.warning(
-                "Battery control: %s (%s) is unavailable in Home Assistant; %s was not written",
-                op.entity_id, op.role, op.method,
-            )
-            self._log([{"at": dt_util.now().isoformat(), "kind": "entity_unavailable", "reason": op.role,
-                        "entity_id": op.entity_id}])
+            # read as taken and only its read-back would fail. Said as what it is, once while it stays so, and not
+            # taken.
+            if op.entity_id not in self._unavailable_said:
+                self._unavailable_said = self._unavailable_said | {str(op.entity_id)}
+                _LOGGER.warning(
+                    "Battery control: %s (%s) is unavailable in Home Assistant; %s was not written",
+                    op.entity_id, op.role, op.method,
+                )
+                self._log([{"at": dt_util.now().isoformat(), "kind": "entity_unavailable", "reason": op.role,
+                            "entity_id": op.entity_id}])
             return "service_failed"
+        if op.entity_id in self._unavailable_said:
+            self._unavailable_said = self._unavailable_said - {str(op.entity_id)}
         domain, service = op.method, "no call"
         data: dict[str, Any] | None = None
         try:
