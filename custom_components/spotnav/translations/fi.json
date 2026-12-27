@@ -375,7 +375,7 @@
           "max_age_s": "Tätä vanhempaan lukemaan SpotNav ei luota. Suurenna vain, jos mittari todella päivittyy näin harvoin.",
           "yield_stepping_enabled": "Antaa auton ottaa enemmän kuin pääsulakkeen osuuden, kun joustavaksi havaittu kotiakku lakkaa latautumasta, ei koskaan yli 1,15-kertaisesti pääsulakkeeseen nähden. Ota käyttöön, jos kotiakku pitää verkon sulakkeen kohdalla.",
           "battery_aggregate_power_entity": "Kotiakun tehoanturi, positiivinen akun latautuessa. Aurinkolataus ja yllä oleva kotiakun osuus käyttävät sitä nähdäkseen, milloin akku latautuu.",
-          "solar_forecast_entries": "Mistä hybridistrategia saa aurinkoennusteensa. Tyhjä: hybridi lataa vain halvimpina tunteina.",
+          "solar_forecast_entries": "Mistä hybridistrategia saa aurinkoennusteensa. Tyhjä: hybridi lataa vain halvimpina tunteina. SpotNav (own) on SpotNavin oma ennuste kohteelle, jolla ei ole ennusteintegraatiota.",
           "change_switch_load": "Lämminvesivaraaja tai muu kytkimellä ohjattu kuorma, joka käy halvimpina tunteina. Tässä versiossa SpotNav näyttää vain, milloin se kytkisi sen; se ei koskaan kytke sitä.",
           "change_measurement": "Jätä pois päältä, jos haluat tallentaa vain tämän sivun tiedot."
         }

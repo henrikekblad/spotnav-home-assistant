@@ -291,6 +291,11 @@ DEFAULT_SOLAR_PRIORITY = SOLAR_PRIORITY_CAR_FIRST
 # hourly PV forecast from (entries implementing the Energy dashboard's `async_get_solar_forecast`).
 # Absent or empty means no forecast, and hybrid is exactly cheapest.
 CONF_SOLAR_FORECAST_ENTRIES = "solar_forecast_entries"
+# Stored in `CONF_SOLAR_FORECAST_ENTRIES` like an entry id: SpotNav's own solar forecast (`site/solar_shadow.py`,
+# `own_hours`), offered on a solar-capable site. Read only where no provider entry was read (never summed with one:
+# that would count the sun twice), as made, never corrected, at the raw trust.
+SOLAR_FORECAST_OWN = "spotnav_own"
+SOLAR_FORECAST_OWN_TITLE = "SpotNav (own)"
 
 # A charger's target vehicle while it plans for a guest car (`vehicles/guest.py`): no vehicle at all. Never a device
 # id (those are 32 hex digits).

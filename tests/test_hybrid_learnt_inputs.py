@@ -308,7 +308,7 @@ async def test_the_plan_is_made_on_the_sites_sun_house_and_trust(
     settings = AutoSettings(area_id="SE4", amps=10, departure_enabled=True, departure=time(20, 0))
     forecast: dict[datetime, float] | None = {sunny_hour: 6000.0}
 
-    async def read(_hass: Any, _entries: Any) -> ForecastReadResult:
+    async def read(_hass: Any, _entries: Any, **_kw: Any) -> ForecastReadResult:
         return ForecastReadResult(wh_hours=forecast, sources_read=("fake_entry",) if forecast else ())
 
     site = _site(correction, {sunny_hour: 0.3})
@@ -371,7 +371,7 @@ async def test_the_sites_diagnostics_name_the_sun_the_house_and_the_trust(
         sunrise = dt_util.utcnow() + timedelta(hours=10)
         forecast = {sunrise + timedelta(hours=h): 6000.0 for h in range(4)}
 
-        async def read(_hass: Any, _entries: Any) -> ForecastReadResult:
+        async def read(_hass: Any, _entries: Any, **_kw: Any) -> ForecastReadResult:
             return ForecastReadResult(wh_hours=forecast, sources_read=("fake_forecast_entry",))
 
         monkeypatch.setattr(hybrid_execution, "async_read_forecast_wh", read)

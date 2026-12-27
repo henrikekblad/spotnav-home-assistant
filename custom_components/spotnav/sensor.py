@@ -660,7 +660,8 @@ class SiteHouseForecastEntity(_SiteForecastEntity):
 
 class SiteSolarForecastEntity(_SiteForecastEntity):
     """The sun's expected power (kW, an hour's kWh is its mean kW) per hour at a site that names a solar forecast:
-    the correction's figure once it is learnt (`basis`: `corrected`), else the source's own (`raw`). Unknown while
+    the correction's figure once it is learnt (`basis`: `corrected`), else the source's own (`raw`), or SpotNav's own
+    forecast where that is the site's only source (`own`). Unknown while
     the forecast was last read longer ago than `MAX_AGE`. A prediction, read-only; the Energy dashboard's offer
     of the same figure is `energy.py`."""
 

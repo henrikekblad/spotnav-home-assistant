@@ -375,7 +375,7 @@
           "max_age_s": "SpotNav ne se fie pas à une mesure plus ancienne. Augmentez-le seulement si votre compteur se met vraiment à jour aussi rarement.",
           "yield_stepping_enabled": "Laisse la voiture prendre plus que la part du fusible principal pendant qu'une batterie domestique dont on a vu qu'elle cède arrête de charger, jamais au-delà de 1,15 fois le fusible principal. À activer si une batterie domestique maintient le réseau au fusible.",
           "battery_aggregate_power_entity": "Le capteur de puissance de la batterie domestique, positif quand elle charge. La charge solaire et la part de la batterie domestique ci-dessus s'en servent pour voir quand la batterie charge.",
-          "solar_forecast_entries": "Où la stratégie hybride prend sa prévision solaire. Vide : l'hybride charge seulement aux heures les moins chères.",
+          "solar_forecast_entries": "Où la stratégie hybride prend sa prévision solaire. Vide : l'hybride charge seulement aux heures les moins chères. SpotNav (own) est la prévision propre de SpotNav, pour un site sans intégration de prévision.",
           "change_switch_load": "Un chauffe-eau ou une autre charge sur un interrupteur, qui fonctionne aux heures les moins chères. Dans cette version, SpotNav montre seulement quand il la commuterait ; il ne le fait jamais.",
           "change_measurement": "Laissez désactivé pour enregistrer seulement cette page."
         }

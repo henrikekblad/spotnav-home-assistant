@@ -375,7 +375,7 @@
           "max_age_s": "A reading older than this is not trusted. Raise it only if your meter really updates that seldom.",
           "yield_stepping_enabled": "Lets the car take more than the main fuse's share while a home battery shown to give way stops charging, never above 1.15 times the main fuse. Turn it on if a home battery holds the grid at the fuse.",
           "battery_aggregate_power_entity": "The home battery's power sensor, positive while it charges. Solar and the home battery's share above use it to see when the battery charges.",
-          "solar_forecast_entries": "Where the hybrid strategy gets its solar forecast. Empty: hybrid charges on the cheapest hours only.",
+          "solar_forecast_entries": "Where the hybrid strategy gets its solar forecast. Empty: hybrid charges on the cheapest hours only. SpotNav (own) is SpotNav's own forecast, for a site with no forecast integration.",
           "change_switch_load": "A water heater or another load on a switch, run in the cheapest hours. In this version SpotNav only shows when it would switch it; it never does.",
           "change_measurement": "Leave off to save only what is on this page."
         }

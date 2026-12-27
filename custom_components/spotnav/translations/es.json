@@ -375,7 +375,7 @@
           "max_age_s": "SpotNav no se fía de una lectura más antigua. Auméntelo solo si su contador de verdad se actualiza con tan poca frecuencia.",
           "yield_stepping_enabled": "Deja que el coche tome más que la parte del fusible general mientras una batería doméstica que ha demostrado ceder deja de cargar, nunca por encima de 1,15 veces el fusible general. Actívelo si una batería doméstica mantiene la red en el fusible.",
           "battery_aggregate_power_entity": "El sensor de potencia de la batería doméstica, positivo mientras carga. La carga solar y la parte de la batería doméstica de arriba lo usan para ver cuándo carga la batería.",
-          "solar_forecast_entries": "De dónde toma la estrategia híbrida su previsión solar. Vacío: el modo híbrido carga solo en las horas más baratas.",
+          "solar_forecast_entries": "De dónde toma la estrategia híbrida su previsión solar. Vacío: el modo híbrido carga solo en las horas más baratas. SpotNav (own) es la previsión propia de SpotNav, para un sitio sin integración de previsión.",
           "change_switch_load": "Un termo u otra carga en un interruptor, que funciona en las horas más baratas. En esta versión SpotNav solo muestra cuándo la conmutaría; nunca lo hace.",
           "change_measurement": "Déjelo desactivado para guardar solo lo que hay en esta página."
         }

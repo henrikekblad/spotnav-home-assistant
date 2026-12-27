@@ -375,7 +375,7 @@
           "max_age_s": "En måling, der er ældre end dette, stoler SpotNav ikke på. Hæv den kun, hvis måleren virkelig opdaterer så sjældent.",
           "yield_stepping_enabled": "Lader bilen tage mere end hovedsikringens andel, mens et hjemmebatteri, der har vist sig at give efter, holder op med at lade, aldrig over 1,15 gange hovedsikringen. Slå til, hvis et hjemmebatteri holder nettet ved sikringen.",
           "battery_aggregate_power_entity": "Hjemmebatteriets effektsensor, positiv når det lader. Solopladningen og hjemmebatteriets andel ovenfor bruger den til at se, hvornår batteriet lader.",
-          "solar_forecast_entries": "Hvor hybridstrategien henter sin solprognose. Tom: hybrid lader kun i de billigste timer.",
+          "solar_forecast_entries": "Hvor hybridstrategien henter sin solprognose. Tom: hybrid lader kun i de billigste timer. SpotNav (own) er SpotNavs egen prognose, til et anlæg uden prognoseintegration.",
           "change_switch_load": "En vandvarmer eller en anden belastning på en kontakt, der kører i de billigste timer. I denne version viser SpotNav kun, hvornår den ville slå den til eller fra; den gør det aldrig.",
           "change_measurement": "Lad den være fra for kun at gemme det, der står på denne side."
         }

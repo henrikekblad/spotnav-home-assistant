@@ -16,7 +16,9 @@ learns how good that forecast is at your house.
 - For surplus charging: the meter's **total grid power** (or per-phase power and voltage). The card says when
   something is missing.
 - For planning around the sun: a solar forecast in Home Assistant's Energy dashboard, such as Forecast.Solar or
-  Solcast. Choose it under the site's **Solar** settings.
+  Solcast. Choose it under the site's **Solar** settings. Without one, choose **SpotNav (own)**: SpotNav's own forecast,
+  learnt from your production and an open weather forecast. It reads low rather than high. A provider wins when both
+  are chosen. See [SpotNav's own solar forecast](forecasts.md#spotnavs-own-solar-forecast).
 
 ## Charging the car on the sun
 
@@ -42,13 +44,14 @@ Details: [Forecasts](forecasts.md#the-solar-forecast-correction).
 
 ## SpotNav's own solar forecast
 
-**Background only.** On a site with solar production in the Energy dashboard, SpotNav also makes its own forecast.
+On a site with solar production in the Energy dashboard, SpotNav also makes its own forecast.
 It learns the direction and tilt of your panels and the shade at low sun from their own history, and reads an
-irradiance forecast from Open-Meteo. It does not feed any plan yet. It is logged and scored each night beside the
-forecast in use, so a later version can switch only if it proves better.
+irradiance forecast from Open-Meteo. It is logged and scored each night beside the forecast in use. It feeds the
+plans only where you choose **SpotNav (own)** as the site's forecast source, which is offered for a site with no
+forecast integration. It reads low rather than high. A provider wins when both are chosen.
 
 Only your home position, rounded to about 10 km, is sent to Open-Meteo. Details:
-[Forecasts](forecasts.md#spotnavs-own-solar-forecast-background-only).
+[Forecasts](forecasts.md#spotnavs-own-solar-forecast).
 
 ## No export at a negative price
 
