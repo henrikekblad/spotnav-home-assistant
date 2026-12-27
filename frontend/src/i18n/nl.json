@@ -1265,6 +1265,8 @@
   "settings.vehicle.limitTooSoon": "De limiet is minder dan een minuut geleden ingesteld. Probeer het zo opnieuw.",
   "settings.vehicle.limitFailed": "Kon de limiet niet instellen",
   "settings.vehicle.targetHelp": "Volgt de auto naar elke laadpaal",
+  "settings.vehicle.limitOwn": "De eigen limiet van de auto, ingesteld in de auto",
+  "settings.vehicle.targetUnused": "Nu niet gebruikt: deze laadpaal plant op energie (kWh)",
   "settings.vehicle.targetDefault": "(standaard)",
   "settings.vehicle.minimum": "Minimaal laadniveau",
   "settings.vehicle.minimumOff": "Uit",

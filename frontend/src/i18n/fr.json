@@ -1265,6 +1265,8 @@
   "settings.vehicle.limitTooSoon": "La limite a été réglée il y a moins d'une minute. Réessayez dans un instant.",
   "settings.vehicle.limitFailed": "Impossible de régler la limite",
   "settings.vehicle.targetHelp": "Suit la voiture sur toutes les bornes",
+  "settings.vehicle.limitOwn": "La limite propre de la voiture, réglée dans la voiture",
+  "settings.vehicle.targetUnused": "Inutilisé pour l'instant : cette borne planifie en énergie (kWh)",
   "settings.vehicle.targetDefault": "(par défaut)",
   "settings.vehicle.minimum": "Niveau de charge minimum",
   "settings.vehicle.minimumOff": "Désactivé",

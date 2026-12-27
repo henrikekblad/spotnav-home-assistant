@@ -1265,6 +1265,8 @@
   "settings.vehicle.limitTooSoon": "The limit was set less than a minute ago. Try again shortly.",
   "settings.vehicle.limitFailed": "Couldn't set the limit",
   "settings.vehicle.targetHelp": "Follows the car to every charger",
+  "settings.vehicle.limitOwn": "The car's own limit, the one set in the car",
+  "settings.vehicle.targetUnused": "Not used now: this charger plans by energy (kWh)",
   "settings.vehicle.targetDefault": "(default)",
   "settings.vehicle.minimum": "Minimum charge level",
   "settings.vehicle.minimumOff": "Off",
