@@ -29,6 +29,7 @@ from .charger_profiles import (
     profile_for,
     register_owner,
 )
+from ..site.site_detection import SETTING_WORDS
 
 #: The label of a charger's own enable switch that is off (`conflict.kind == "disabled"`).
 DISABLED_LABEL: Final = "enabled"
@@ -107,6 +108,24 @@ def is_current_sensor(hass: HomeAssistant, entry: er.RegistryEntry) -> bool:
     state = hass.states.get(entry.entity_id)
     stated = state.attributes.get("unit_of_measurement") if state is not None else None
     return not (stated or entry.unit_of_measurement or device_class)
+
+
+def is_setting_sensor(entry: er.RegistryEntry, key: str) -> bool:
+    """Whether a sensor that matched a measured-current `key` by the tail of its unique id is a limit or a setting,
+    not a reading: the word before the key, or a word of its own translation key, is one of `SETTING_WORDS`. A Zaptec
+    installation's `<id>_available_current_phase1` (the current the installation may use, a constant) ends in the
+    charger's `current_phase1`, and stored as the charger's measured current it would say a draw that is not there.
+    A sensor whose translation key is the key itself is the reading the profile names."""
+    wanted = key.lower()
+    translation_key = (entry.translation_key or "").lower()
+    if translation_key == wanted:
+        return False
+    words = set(re.split(r"[^a-z0-9]+", translation_key))
+    uid = (entry.unique_id or "").lower()
+    if uid.endswith(wanted):
+        before = re.split(r"[^a-z0-9]+", uid[: len(uid) - len(wanted)].rstrip("_-.:"))
+        words.add(before[-1])
+    return bool(words & SETTING_WORDS)
 
 
 def state_text(hass: HomeAssistant, entity_id: str) -> str | None:
@@ -200,6 +219,11 @@ class EntityMatcher:
     def first(self, domain: str, keys: tuple[str, ...]) -> er.RegistryEntry | None:
         matches = self.find(domain, keys)
         return matches[0] if matches else None
+
+    def first_reading(self, key: str) -> er.RegistryEntry | None:
+        """`first` of the sensors of one measured-current key, never a limit or a setting that only ends in the key
+        (`is_setting_sensor`)."""
+        return next((entry for entry in self.find("sensor", (key,)) if not is_setting_sensor(entry, key)), None)
 
     def first_connector(self, domain: str, keys: tuple[str, ...]) -> er.RegistryEntry | None:
         """`first`, but of a charge point's lowest-numbered connector where its matches are on numbered connectors:
@@ -544,11 +568,16 @@ CONTROL_UNAVAILABLE = "control_unavailable"
 CONTROL_UNAVAILABLE_S: Final = 30 * 60.0
 
 
-def charge_control_problem(hass: HomeAssistant, charge_control: str) -> str | None:
+def charge_control_problem(hass: HomeAssistant, charge_control: str, *, at_rest: bool = False) -> str | None:
     """Why the charge control cannot work at all: `CONTROL_DISABLED` when its registry entry is
     disabled, `CONTROL_MISSING` when it has no state at all, `CONTROL_UNAVAILABLE` when it has been unavailable for
     `CONTROL_UNAVAILABLE_S`; `None` when it is there, even if unavailable for a shorter while. Judged only once Home
     Assistant is running, since before that a loading integration has not written its states.
+
+    `at_rest`: the charger's own status reads no car, or a car that takes no more (`ChargerAdapter.control_at_rest`).
+    A control unavailable meanwhile is no fault: some integrations take it away while no command is valid (Zaptec's
+    switch with no car), and nothing is to start or stop. It is one again as soon as the status says a car is there to
+    charge, or cannot be read.
     """
     registry_entry = er.async_get(hass).async_get(charge_control)
     if registry_entry is not None and registry_entry.disabled_by is not None:
@@ -558,6 +587,10 @@ def charge_control_problem(hass: HomeAssistant, charge_control: str) -> str | No
     state = hass.states.get(charge_control)
     if state is None:
         return CONTROL_MISSING
-    if state.state == STATE_UNAVAILABLE and (dt_util.utcnow() - state.last_changed).total_seconds() >= CONTROL_UNAVAILABLE_S:
+    if (
+        state.state == STATE_UNAVAILABLE
+        and not at_rest
+        and (dt_util.utcnow() - state.last_changed).total_seconds() >= CONTROL_UNAVAILABLE_S
+    ):
         return CONTROL_UNAVAILABLE
     return None

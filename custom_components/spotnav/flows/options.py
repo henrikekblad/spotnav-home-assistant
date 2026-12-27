@@ -916,6 +916,10 @@ async def async_save_charger_choices(
         charge_control=user_input[CONF_CHARGE_CONTROL],
         current_limit=user_input.get(CONF_CURRENT_LIMIT) or None,
         exclude_entry_id=entry.entry_id,
+        other_entities={
+            CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY),
+            CONF_POWER_ENTITY: user_input.get(CONF_POWER_ENTITY),
+        },
     )
     path: dict[str, Any] | None = None
     if detected and not errors:

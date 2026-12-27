@@ -303,7 +303,14 @@ SHAPES: dict[str, Shape] = {
                 "sensor.zaptec_current_phase3",
             ],
         },
-        installation=(_e("number", "INST_available_current", "available_current", "16", NUMBER_A),),
+        # The installation's per-phase available current is a setting (what the installation may use), whose unique
+        # id ends in the charger's `current_phase1..3`.
+        installation=(
+            _e("number", "INST_available_current", "available_current", "16", NUMBER_A),
+            _e("sensor", "INST_available_current_phase1", "available_current_phase1", "16", AMPS),
+            _e("sensor", "INST_available_current_phase2", "available_current_phase2", "16", AMPS),
+            _e("sensor", "INST_available_current_phase3", "available_current_phase3", "16", AMPS),
+        ),
     ),
     "easee": Shape(
         "easee",

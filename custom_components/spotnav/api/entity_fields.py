@@ -38,7 +38,7 @@ into a wire refusal and a pass into a write.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 import math
 from typing import Any, Final, Literal
 
@@ -316,6 +316,9 @@ ERR_UNKNOWN_VEHICLE: Final = "unknown_vehicle"
 ERR_DUPLICATE_CHARGER: Final = DUPLICATE_CHARGER_ERROR
 #: A site meter field given an inverter's own phase sensor, which never sees the house's loads (`site/inverter_meter.py`).
 ERR_INVERTER_SENSOR: Final = ERROR_INVERTER_SENSOR
+#: A charger field given one of SpotNav's own entities (its charge current number, its session energy sensor): what
+#: SpotNav writes or counts itself is never the charger's control or reading (`own_entity_errors`).
+ERR_OWN_ENTITY: Final = "spotnav_own_entity"
 #: `control.conflicts` kind for another entry that is the same physical charger.
 CONFLICT_DUPLICATE: Final = "duplicate_charger"
 CONFLICT_OTHER_CONTROLLER: Final = "other_controller"
@@ -502,6 +505,19 @@ def _charger_effective(hass: HomeAssistant, entry: ConfigEntry, values: dict[str
 
 
 
+def own_entity_errors(hass: HomeAssistant, fields: Mapping[str, str | None]) -> dict[str, str]:
+    """`{field: ERR_OWN_ENTITY}` for every field whose entity is one of SpotNav's own (registered by this
+    integration): its charge current number as the charger's current limit would be written to itself and never reach
+    the charger, and its own energy or power sensor says what SpotNav counted, not what the charger measured."""
+    registry = er.async_get(hass)
+    errors: dict[str, str] = {}
+    for field, entity_id in fields.items():
+        entry = registry.async_get(entity_id) if entity_id else None
+        if entry is not None and entry.platform == DOMAIN:
+            errors[field] = ERR_OWN_ENTITY
+    return errors
+
+
 def validate_charger_entities(
     hass: HomeAssistant,
     *,
@@ -509,13 +525,22 @@ def validate_charger_entities(
     current_limit: str | None,
     exclude_entry_id: str | None = None,
     measured_entities: tuple[str, ...] = (),
+    other_entities: Mapping[str, str | None] | None = None,
 ) -> dict[str, str]:
-    """The cross-entry guards for a charger's entities: the same charge-control switch or current-limit
-    number (`entity_conflicts.conflict_errors`), then the same physical charger through other entities
-    (`duplicate_chargers`, `ERR_DUPLICATE_CHARGER` on the charge control).
+    """The guards for a charger's entities: none of them one of SpotNav's own (`own_entity_errors`; `other_entities`
+    is `{field: entity}` for the energy register, the power and the status sensor a form also asks for), then the
+    cross-entry ones: the same charge-control switch or current-limit number (`entity_conflicts.conflict_errors`),
+    then the same physical charger through other entities (`duplicate_chargers`, `ERR_DUPLICATE_CHARGER` on the charge
+    control).
 
     Returns `{field: code}` or `{}`.
     """
+    own = own_entity_errors(
+        hass,
+        {FIELD_CHARGE_CONTROL: charge_control, FIELD_CURRENT_LIMIT: current_limit, **(other_entities or {})},
+    )
+    if own:
+        return own
     errors = conflict_errors(
         hass,
         charge_control=charge_control,
@@ -744,6 +769,11 @@ def charger_field_errors(
             errors.append(error)
         else:
             resolved[field] = ref[0]
+
+    for field in own_entity_errors(hass, resolved):
+        # One of SpotNav's own entities is never the charger's control or reading.
+        errors.append(FieldError(field, ERR_OWN_ENTITY))
+        del resolved[field]
 
     if FIELD_VEHICLE_SOC in changes:
         errors.append(FieldError(FIELD_VEHICLE_SOC, ERR_NOT_WRITABLE))
