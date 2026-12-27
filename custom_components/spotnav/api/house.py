@@ -38,7 +38,13 @@ from homeassistant.core import callback, HomeAssistant
 from ..battery.plan_model import DEFAULT_MODE
 from ..battery.plan_runtime import site_car_windows
 from .. import time_zones
-from ..const import CONF_CHARGER_ENTRY_IDS, CONF_SOLAR_FORECAST_ENTRIES, DOMAIN
+from ..const import (
+    CONF_CHARGER_ENTRY_IDS,
+    CONF_SOLAR_FORECAST_ENTRIES,
+    DOMAIN,
+    SOLAR_FORECAST_OWN,
+    SOLAR_FORECAST_OWN_TITLE,
+)
 from ..core.electric import site_fuse_kw
 from ..planning.demand_charge import hour_start
 from ..site.energy_flow import (
@@ -86,7 +92,8 @@ from ..battery.learned import MIN_SAMPLES
 from ..battery.plan_shadow import KIND_BATTERY, MIN_COVERED_SHARE, NO_CAPACITY
 from ..site.house_forecast import BASIS_GROSS
 from ..site.solar_correction import STATUS_LEARNING
-from ..site.solar_correction_shadow import STATUS_NO_FORECAST
+from ..site.sun_geometry import key_start
+from ..site.solar_correction_shadow import STATUS_NO_FORECAST, STATUS_OWN
 from ..battery.shadow import parse_aware_datetime
 from .common import send_unsupported_version
 from .power_month import ERROR_NO_SITE, PowerMonthRefusal, _site_of_request
@@ -128,13 +135,29 @@ def _sun(hass: HomeAssistant, controller: Any) -> SunInputs | None:
             corrected[start] = float(hour["corrected_kwh"])
     names = []
     for entry_id in entries:
+        if entry_id == SOLAR_FORECAST_OWN:
+            # Named only where it is the sun shown (beside a provider it is not read).
+            if correction.status == STATUS_OWN:
+                names.append(SOLAR_FORECAST_OWN_TITLE)
+            continue
         entry = hass.config_entries.async_get_entry(entry_id)
         if entry is not None:
             names.append(entry.title)
     days_left = correction.state.days_left if correction.status == STATUS_LEARNING else None
     return SunInputs(
-        status=correction.status, raw=raw, corrected=corrected, forecast_names=tuple(names), days_left=days_left
+        status=correction.status,
+        raw=raw,
+        corrected=corrected,
+        forecast_names=tuple(names),
+        days_left=days_left,
+        measured=own_measured(controller) if correction.status == STATUS_OWN else {},
     )
+
+
+def own_measured(controller: Any) -> dict[Any, float]:
+    """The completed hours' production (kWh by UTC hour start) the solar shadow read from the Energy dashboard: the
+    measured sun of a site on SpotNav's own forecast, whose sun log holds none."""
+    return {key_start(key): value / 100.0 for key, value in controller.solar_shadow.history.pv.items()}
 
 
 def _learning(controller: Any, now: datetime) -> tuple[dict[str, Any], ...]:

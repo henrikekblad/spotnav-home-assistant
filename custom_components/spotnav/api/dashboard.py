@@ -46,6 +46,8 @@ from ..const import (
     CONF_PHASE_SWITCHING,
     MEASUREMENT_MODE_DIRECT,
     CONF_SOLAR_FORECAST_ENTRIES,
+    SOLAR_FORECAST_OWN,
+    SOLAR_FORECAST_OWN_TITLE,
     CHARGER_PRIORITIES,
     DOMAIN,
     ENTRY_TYPE_SITE,
@@ -106,7 +108,7 @@ from ..planning.auto_settings import (
     STRATEGY_CHEAPEST,
 )
 from ..execution.hybrid_execution import charge_power_limits, hybrid_inputs, HybridInputs
-from ..planning.hybrid_forecast import async_forecast_capable_domains, async_read_forecast_wh
+from ..planning.hybrid_forecast import async_forecast_capable_domains, async_read_forecast_wh, own_forecast_read
 from ..planning.hybrid_plan import CONFIDENCE_RAW, HybridConfig, forecast_credit
 from ..planning.learned_energy import efficiency_for, learned_capacity_kwh, NOTHING_LEARNED, target_need
 from ..planning.grid_voltage import voltage_between_phases_v
@@ -1099,12 +1101,13 @@ def capture_chargers(hass: HomeAssistant) -> tuple[CapturedCharger, ...]:
 
 
 def solar_forecast_choices(
-    hass: HomeAssistant, domains: frozenset[str], selected_ids: Iterable[str]
+    hass: HomeAssistant, domains: frozenset[str], selected_ids: Iterable[str], *, solar_capable: bool = False
 ) -> tuple[tuple[str, str], ...]:
     """Every config entry `update_site_settings` accepts for `solar_forecast`, as `(entry_id, title)`.
 
     The entries whose integration implements the Energy dashboard's solar-forecast platform
-    (`domains`), plus any already-selected id that no longer qualifies so a stored choice stays
+    (`domains`), then SpotNav's own forecast (`SOLAR_FORECAST_OWN`) on a site that can run Sol/Hybrid
+    (`solar_capable`), plus any already-selected id that no longer qualifies so a stored choice stays
     selectable. The same listing the site options flow's picker offers, read independently.
     """
     options: list[tuple[str, str]] = [
@@ -1112,14 +1115,21 @@ def solar_forecast_choices(
         for entry in hass.config_entries.async_entries()
         if entry.domain in domains
     ]
+    if solar_capable:
+        options.append((SOLAR_FORECAST_OWN, SOLAR_FORECAST_OWN_TITLE))
     known = {entry_id for entry_id, _ in options}
     for entry_id in selected_ids:
         if entry_id in known:
+            continue
+        if entry_id == SOLAR_FORECAST_OWN:
+            options.append((entry_id, SOLAR_FORECAST_OWN_TITLE))
+            known.add(entry_id)
             continue
         stored_entry = hass.config_entries.async_get_entry(entry_id)
         options.append((entry_id, stored_entry.title if stored_entry is not None else entry_id))
         known.add(entry_id)
     return tuple(options)
+
 
 
 def _active_control_reason(controller: SiteCapacityController) -> str | None:
@@ -1207,7 +1217,7 @@ def capture_site(
         solar_priority=str(solar_priority),
         solar_forecast_selected=selected_forecast_ids,
         solar_forecast_choices=solar_forecast_choices(
-            hass, forecast_domains, selected_forecast_ids
+            hass, forecast_domains, selected_forecast_ids, solar_capable=capability.solar.capable
         ),
         active_control_available=capability.load_balancing.active_available,
         active_control_reason=active_control_reason,
@@ -1277,6 +1287,8 @@ def _forecast_pending(
 
 def _entry_loaded(hass: HomeAssistant) -> Callable[[str], bool]:
     def loaded(entry_id: str) -> bool:
+        if entry_id == SOLAR_FORECAST_OWN:
+            return True  # SpotNav's own: nothing to wait for
         entry = hass.config_entries.async_get_entry(entry_id)
         return entry is not None and entry.state is ConfigEntryState.LOADED
 
@@ -1554,9 +1566,9 @@ async def async_solar_inputs(hass: HomeAssistant, entry: ConfigEntry) -> HybridI
     entries = list((None if site is None else site.data.get(CONF_SOLAR_FORECAST_ENTRIES)) or [])
     if not entries:
         return None
-    forecast_wh = (await async_read_forecast_wh(hass, entries)).wh_hours
     controller = None if site is None else site_controller_for(hass, site.entry_id)
-    return hybrid_inputs(controller, forecast_wh, dt_util.utcnow())
+    read = await async_read_forecast_wh(hass, entries, site=controller)
+    return hybrid_inputs(controller, read.wh_hours, dt_util.utcnow(), own=own_forecast_read(read))
 
 
 def _plan_notice(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
@@ -2662,7 +2674,9 @@ def capture_site_block(
         charger_count=len(entry.data.get(CONF_CHARGER_ENTRY_IDS) or []),
         solar_priority=site_solar_priority(hass, entry),
         selected=selected,
-        choices=solar_forecast_choices(hass, forecast_domains, selected),
+        choices=solar_forecast_choices(
+            hass, forecast_domains, selected, solar_capable=controller.capability_snapshot.solar.capable
+        ),
         available=controller.capability_snapshot.load_balancing.active_available,
         enabled=controller.active_control_enabled,
         reason=reason,

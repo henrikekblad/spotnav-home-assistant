@@ -367,7 +367,7 @@ async def _state_hybrid_derived_site_with_forecast(
     )
     controller_of(hass, charger.entry_id).energy_register_entity_id = register
 
-    async def _fake_read(_hass: HomeAssistant, entry_ids: Any) -> ForecastReadResult:
+    async def _fake_read(_hass: HomeAssistant, entry_ids: Any, **_kw: Any) -> ForecastReadResult:
         return ForecastReadResult(wh_hours={}, sources_read=tuple(entry_ids))
 
     monkeypatch.setattr(hybrid_execution, "async_read_forecast_wh", _fake_read)

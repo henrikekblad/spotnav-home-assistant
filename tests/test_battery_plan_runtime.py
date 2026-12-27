@@ -711,7 +711,7 @@ def _with_sun(monkeypatch: pytest.MonkeyPatch, controller: Any, now: datetime) -
 
     first = hour_start(now, controller.demand.tracker.tz)
 
-    async def read(hass: Any, entries: Any, *, now: datetime) -> ForecastReadResult:
+    async def read(hass: Any, entries: Any, *, now: datetime, **_kw: Any) -> ForecastReadResult:
         return ForecastReadResult({first + timedelta(hours=i): 1000.0 for i in range(30)}, ("forecast_solar_1",))
 
     monkeypatch.setattr(hybrid_forecast, "async_read_forecast_wh", read)

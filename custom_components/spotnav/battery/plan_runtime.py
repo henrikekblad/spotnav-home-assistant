@@ -91,6 +91,7 @@ from ..const import (
     CONF_MAIN_FUSE_A,
     CONF_SOLAR_FORECAST_ENTRIES,
     DOMAIN,
+    SOLAR_FORECAST_OWN,
 )
 from ..core.electric import power_kw, site_phase_count, stored_safety_margin_a
 from ..planning.demand_charge import hour_start
@@ -2359,9 +2360,12 @@ class BatteryPlanShadow:
         solar_sources: tuple[str, ...] = ()
         solar_basis: str | None = None
         if entries:
-            read = await async_read_forecast_wh(self.hass, entries, now=now)
+            read = await async_read_forecast_wh(self.hass, entries, now=now, site=self.site)
             solar, solar_sources = read.wh_hours, read.sources_read
-        if solar is not None:
+        if solar is not None and solar_sources == (SOLAR_FORECAST_OWN,):
+            # SpotNav's own forecast: as made, never corrected (the correction is learnt against a provider's).
+            solar_basis = SOLAR_RAW
+        elif solar is not None:
             sun = self.site.solar_correction
             solar, solar_basis = corrected_solar_wh(
                 solar, sun.state, observed_max_kwh=sun.observed_max_kwh, array_kwp=sun.array_kwp

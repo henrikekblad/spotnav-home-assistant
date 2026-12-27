@@ -375,7 +375,7 @@
           "max_age_s": "Einem älteren Messwert vertraut SpotNav nicht. Nur erhöhen, wenn Ihr Zähler wirklich so selten meldet.",
           "yield_stepping_enabled": "Lässt das Auto mehr als den Anteil der Hauptsicherung nehmen, während eine Hausbatterie, die nachweislich nachgibt, das Laden einstellt, nie über das 1,15-Fache der Hauptsicherung. Einschalten, wenn eine Hausbatterie das Netz an der Sicherung hält.",
           "battery_aggregate_power_entity": "Der Leistungssensor der Hausbatterie, positiv beim Laden. Solarladen und der Anteil der Hausbatterie oben lesen daraus, wann die Batterie lädt.",
-          "solar_forecast_entries": "Woher die Hybrid-Strategie ihre Solarprognose nimmt. Leer: Hybrid lädt nur in den günstigsten Stunden.",
+          "solar_forecast_entries": "Woher die Hybrid-Strategie ihre Solarprognose nimmt. Leer: Hybrid lädt nur in den günstigsten Stunden. SpotNav (own) ist SpotNavs eigene Prognose, für einen Standort ohne Prognose-Integration.",
           "change_switch_load": "Ein Warmwasserspeicher oder eine andere Last an einem Schalter, die in den günstigsten Stunden läuft. In dieser Version zeigt SpotNav nur, wann es sie schalten würde; es schaltet sie nie.",
           "change_measurement": "Aus lassen, um nur diese Seite zu speichern."
         }

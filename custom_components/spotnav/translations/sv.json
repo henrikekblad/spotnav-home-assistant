@@ -375,7 +375,7 @@
           "max_age_s": "Ett mätvärde som är äldre än så litar SpotNav inte på. Höj den bara om mätaren verkligen uppdaterar så sällan.",
           "yield_stepping_enabled": "Låter bilen ta mer än huvudsäkringens andel medan ett hembatteri som visat sig ge vika slutar ladda, aldrig över 1,15 gånger huvudsäkringen. Slå på om ett hembatteri håller nätet vid säkringen.",
           "battery_aggregate_power_entity": "Hembatteriets effektsensor, positiv när det laddar. Solladdningen och hembatteriets andel ovan använder den för att se när batteriet laddar.",
-          "solar_forecast_entries": "Var hybridstrategin hämtar sin solprognos. Tomt: hybrid laddar bara på de billigaste timmarna.",
+          "solar_forecast_entries": "Var hybridstrategin hämtar sin solprognos. Tomt: hybrid laddar bara på de billigaste timmarna. SpotNav (own) är SpotNavs egen prognos, för en anläggning utan prognosintegration.",
           "change_switch_load": "En varmvattenberedare eller annan last på en brytare, som körs under de billigaste timmarna. I den här versionen visar SpotNav bara när den skulle slå om den; den gör det aldrig.",
           "change_measurement": "Lämna av för att bara spara det som står på den här sidan."
         }

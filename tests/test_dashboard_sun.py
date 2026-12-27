@@ -100,7 +100,7 @@ def test_the_block_reads_the_sites_corrected_forecast_and_measured_log(monkeypat
     controller.solar_correction = SimpleNamespace(quarters={_hour(11): 1.234}, observed_max_kwh=2.5, array_kwp=16.65)
     # The stored year holds a far higher hour than the correction's recent window.
     controller.solar_shadow = SimpleNamespace(history=SimpleNamespace(pv={hour_key(_hour(3)): 1010}))
-    forecast = SimpleNamespace(corrected={_hour(12): 0.8}, raw={_hour(12): 1.4})
+    forecast = SimpleNamespace(corrected={_hour(12): 0.8}, raw={_hour(12): 1.4}, measured={})
     monkeypatch.setattr(dashboard, "site_binding", lambda _hass, _id: SimpleNamespace(entry_id="site"))
     monkeypatch.setattr(sun, "site_controller_for", lambda _hass, _id: controller)
     monkeypatch.setattr(sun, "_sun", lambda _hass, _controller: forecast)

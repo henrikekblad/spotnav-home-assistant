@@ -16,7 +16,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from ..battery.coexist import coexistence_for
-from ..const import CONF_CHARGER_ENTRY_IDS, CONF_GRID_POWER_SOURCE, CONF_MEASUREMENT_MODE, CONF_SOLAR_FORECAST_ENTRIES
+from ..const import (
+    CONF_CHARGER_ENTRY_IDS,
+    CONF_GRID_POWER_SOURCE,
+    CONF_MEASUREMENT_MODE,
+    CONF_SOLAR_FORECAST_ENTRIES,
+    SOLAR_FORECAST_OWN,
+    SOLAR_FORECAST_OWN_TITLE,
+)
 from ..execution.charger_profiles import entity_matches_keys, platform_profiles, PROFILES
 from .detected import (
     BatteryOffer,
@@ -138,9 +145,9 @@ async def _sun(hass: HomeAssistant, site: ConfigEntry, controller: Any) -> tuple
     from ..planning.hybrid_forecast import async_forecast_capable_domains  # noqa: PLC0415
 
     configured = [
-        entry.title
+        SOLAR_FORECAST_OWN_TITLE if entry_id == SOLAR_FORECAST_OWN else entry.title
         for entry_id in site.data.get(CONF_SOLAR_FORECAST_ENTRIES) or []
-        if (entry := hass.config_entries.async_get_entry(entry_id)) is not None
+        if entry_id == SOLAR_FORECAST_OWN or (entry := hass.config_entries.async_get_entry(entry_id)) is not None
     ]
     try:
         domains = await async_forecast_capable_domains(hass)

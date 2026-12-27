@@ -2316,6 +2316,10 @@
         {
           "id": "roof_hybrid",
           "title": "Roof (hybrid)"
+        },
+        {
+          "id": "spotnav_own",
+          "title": "SpotNav (own)"
         }
       ],
       "selected": [

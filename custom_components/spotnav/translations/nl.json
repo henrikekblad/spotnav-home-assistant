@@ -375,7 +375,7 @@
           "max_age_s": "Een oudere meting vertrouwt SpotNav niet. Verhoog dit alleen als uw meter echt zo zelden bijwerkt.",
           "yield_stepping_enabled": "Laat de auto meer nemen dan het deel van de hoofdzekering terwijl een thuisbatterij die aantoonbaar meegeeft stopt met laden, nooit boven 1,15 keer de hoofdzekering. Zet dit aan als een thuisbatterij het net op de zekering houdt.",
           "battery_aggregate_power_entity": "De vermogenssensor van de thuisbatterij, positief tijdens het laden. Zonneladen en het deel van de thuisbatterij hierboven zien daaraan wanneer de batterij laadt.",
-          "solar_forecast_entries": "Waar de hybride strategie haar zonneprognose vandaan haalt. Leeg: hybride laadt alleen in de goedkoopste uren.",
+          "solar_forecast_entries": "Waar de hybride strategie haar zonneprognose vandaan haalt. Leeg: hybride laadt alleen in de goedkoopste uren. SpotNav (own) is de eigen prognose van SpotNav, voor een locatie zonder prognose-integratie.",
           "change_switch_load": "Een boiler of een andere last op een schakelaar, die in de goedkoopste uren draait. In deze versie laat SpotNav alleen zien wanneer het hem zou schakelen; het doet dat nooit.",
           "change_measurement": "Laat uit om alleen deze pagina op te slaan."
         }

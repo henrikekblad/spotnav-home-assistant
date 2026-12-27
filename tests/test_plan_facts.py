@@ -220,7 +220,7 @@ async def test_the_solar_strategy_tells_its_sun_on_the_dashboard(hass, monkeypat
     tomorrow = (datetime.fromisoformat(FIXTURE_NOW).replace(tzinfo=timezone.utc) + timedelta(days=1)).replace(hour=8, minute=0, second=0, microsecond=0)
     asked: list[Any] = []
 
-    async def _fake_read(_hass: Any, entry_ids: Any) -> ForecastReadResult:
+    async def _fake_read(_hass: Any, entry_ids: Any, **_kw: Any) -> ForecastReadResult:
         asked.append(list(entry_ids))
         return ForecastReadResult(wh_hours=sunny_day(tomorrow, range(4), wh=10000.0), sources_read=tuple(entry_ids))
 

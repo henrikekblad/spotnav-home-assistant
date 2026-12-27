@@ -4,7 +4,7 @@ The block is present where the site can run Sol/Hybrid (`site_solar_capable`: PV
 absent. Where the site has a solar forecast (the same source the house card's sun series reads, `api/house.py`) it
 carries the forecast beyond now. Without one it holds the measured production only: the hours from the solar shadow's
 history (the Energy dashboard's statistics, which do not depend on the forecast log) and the quarters. SpotNav's own
-solar forecast is shadow and never drawn here. `hours` holds the sun's mean power per local hour of today and tomorrow, in kW
+solar forecast is drawn only where the site chose it as its source (it is then the solar correction's sun). `hours` holds the sun's mean power per local hour of today and tomorrow, in kW
 (a kWh over an hour is its mean kW): before the running hour the measured production (the forecast log's outcomes,
 filled from the Energy dashboard's statistics, `measured` true), from the running hour on the corrected forecast the
 plan uses (`measured` false). An hour with no figure is left out, never sent as zero. The forecast reaches only
@@ -26,8 +26,7 @@ from ..planning.demand_charge import hour_start
 from ..runtime import site_controller_for
 from ..site.house_view import day_hour_starts
 from ..site.solar_capability import site_solar_capable
-from ..site.sun_geometry import key_start
-from .house import _production, _sun
+from .house import _production, _sun, own_measured
 
 SUN_KEYS: Final = ("hours", "quarters")
 #: Added to the block only where the site's peak production is known (kW, the most one hour has produced).
@@ -93,7 +92,7 @@ def peak_kw(observed_max_kwh: float | None, array_kwp: float | None, history_max
 
 def _measured_hours(controller: Any) -> dict[datetime, float]:
     """The completed hours' production (kWh by UTC hour start) the solar shadow read from the Energy dashboard."""
-    return {key_start(key): value / 100.0 for key, value in controller.solar_shadow.history.pv.items()}
+    return own_measured(controller)
 
 
 def capture_sun(hass: HomeAssistant, charger_entry_id: str, now: datetime, tz: str | None) -> dict[str, Any] | None:
@@ -117,7 +116,9 @@ def capture_sun(hass: HomeAssistant, charger_entry_id: str, now: datetime, tz: s
         "history_max_kwh": max(history.values(), default=None),
     }
     if sun is not None:
-        return sun_block_from(now, tz, _production(controller), sun.corrected, quarters, **peak)
+        # A site on SpotNav's own forecast logs no outcomes: its measured hours are the solar shadow's (`measured`).
+        measured = sun.measured or _production(controller)
+        return sun_block_from(now, tz, measured, sun.corrected, quarters, **peak)
     if not site_solar_capable(controller.config):
         return None
     return sun_block_from(now, tz, history, {}, quarters, **peak)

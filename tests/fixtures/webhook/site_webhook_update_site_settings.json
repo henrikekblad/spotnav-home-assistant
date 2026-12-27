@@ -15,7 +15,12 @@
     "charger_count": 1,
     "name": "Site",
     "solar_forecast": {
-      "choices": [],
+      "choices": [
+        {
+          "id": "spotnav_own",
+          "title": "SpotNav (own)"
+        }
+      ],
       "selected": []
     },
     "solar_priority": "battery_first",
