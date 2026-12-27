@@ -357,7 +357,8 @@ def log_hybrid_decision(charger_entry_id: str, outcome: HybridPlanOutcome, *, pl
         outcome.sources_read,
         outcome.inputs.sun,
         outcome.inputs.house,
-        outcome.inputs.confidence,
+        # No forecast read: no sun counted, so no confidence in it either (as the stored state says it).
+        None if outcome.inputs.sun is None else outcome.inputs.confidence,
     )
 
 
