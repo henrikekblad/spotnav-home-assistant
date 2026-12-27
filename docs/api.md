@@ -486,7 +486,7 @@ and `writable` (whether SpotNav can write the car's limit now).
 
 **The sun filling past a reached target.** Under Solar or Hybrid with a target, once the car is at the target and
 below its own known charge limit, the sun may keep charging it to that limit. The status then says
-`sun_past_target` (`percent`, the car's limit; tone `normal`): after the solar headline, and under Hybrid in place
+`sun_past_target` (`percent`, the car's limit, 100 also where the car states none; tone `normal`): after the solar headline, and under Hybrid in place
 of `hybrid_satisfied`. The webhook leaves it out after a solar headline and says `hybrid_satisfied` in its place
 under Hybrid, unless the request asks for it (`"reads": ["sun_past_target"]`).
 
