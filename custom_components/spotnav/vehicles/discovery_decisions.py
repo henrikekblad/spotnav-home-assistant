@@ -56,6 +56,9 @@ DECISION_DOMAIN_VEHICLE_CHARGE_START = "vehicle_charge_start"
 # "result", "active", "let_go", "put_back", "put_back_at"}`), kept so a restart neither raises it twice nor forgets
 # to put it back. Written only by `vehicles/vehicle_limit_raise.py`.
 DECISION_DOMAIN_VEHICLE_LIMIT_RAISE = "vehicle_limit_raise"
+# When the person last set a car's target and when its own limit last changed (`{"target_set_at", "limit_seen":
+# [percent, at]}`), so the latest of the two wins over a restart. Written only by `vehicles/vehicle_limit_raise.py`.
+DECISION_DOMAIN_VEHICLE_LIMIT_TIMES = "vehicle_limit_times"
 # The guest car's amount (`{"amount_kwh": 10.0}` under `"guest"`), the one for the whole installation. Written only by
 # `vehicles/guest.py`.
 DECISION_DOMAIN_GUEST = "guest"

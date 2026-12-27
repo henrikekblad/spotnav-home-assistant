@@ -28,7 +28,7 @@ from homeassistant.util.hass_dict import HassKey
 from ..const import DOMAIN
 from ..planning.auto_settings import AutoSettings, TargetSocIntent
 from ..runtime import domain_data, preview_for
-from . import vehicle_properties
+from . import vehicle_limit_raise, vehicle_properties
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -41,13 +41,17 @@ def car_target(hass: HomeAssistant, vehicle_id: str | None) -> float | None:
     return vehicle_properties.stored_properties(hass, vehicle_id).target_percent
 
 
-def note_target(hass: HomeAssistant, vehicle_id: str, percent: float | None) -> None:
-    """Make `percent` the car's newest target: every follow-up from now on writes it (`None`: it has none)."""
+def note_target(hass: HomeAssistant, vehicle_id: str, percent: float | None, *, by_person: bool = True) -> None:
+    """Make `percent` the car's newest target: every follow-up from now on writes it (`None`: it has none). A target
+    the person set is stamped with its time: a car's own limit changed before it is raised to it, one changed after
+    caps it (`vehicle_limit_raise.limit_newer_than_target`)."""
     newest = hass.data.setdefault(_NEWEST, {})
     if percent is None:
         newest.pop(vehicle_id, None)
     else:
         newest[vehicle_id] = percent
+        if by_person:
+            vehicle_limit_raise.note_target_set(hass, vehicle_id)
 
 
 def _newest(hass: HomeAssistant, vehicle_id: str) -> float | None:
@@ -136,6 +140,6 @@ async def async_adopt(hass: HomeAssistant, entry_id: str) -> None:
     ]
     if not planned:
         return
-    note_target(hass, car, max(planned))
+    note_target(hass, car, max(planned), by_person=False)
     await _async_set_car_target(hass, car, max(planned))
     await async_spread(hass, car)

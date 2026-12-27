@@ -333,6 +333,11 @@ above it is your own ask, so SpotNav reaches it rather than stop at the limit, f
 - The target is planned as it stands, up to the highest the limit can be written to, while the car is plugged in
   at the charger, confirmed to be the car there, and its raise can still come in this plug-in. Otherwise the limit
   caps the target, as for any car.
+- **The latest change wins.** The limit is raised only when you set the target after the car's own limit last
+  changed. If you change the limit later, in the car or its app, that limit is your ceiling: it caps the target,
+  and nothing is raised, until you set a target in SpotNav again. SpotNav's own raise and putting the limit back are
+  not counted as a change. A car whose limit SpotNav has never seen change, or a target set before this release,
+  is raised as before.
 - While the plan's charge runs, once the car's level (read or estimated) comes within 5 points of its limit, SpotNav
   raises the limit to the target, once per plug-in and at most three times a day. A car that already stopped at its
   limit in the plan's charge is raised too, within ten minutes of the plan seeing it stop, while it is still awake.
