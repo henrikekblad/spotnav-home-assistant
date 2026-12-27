@@ -106,6 +106,8 @@ class Hybrid(FakeBattery):
     #: Whether the RC Timeout's reading names its range (1-30), as the integration's number does; off: a build before
     #: the bounds were read.
     shows_bounds: bool = True
+    #: The RC Timeout number's maximum, as it reads now.
+    timeout_max: float = 30.0
 
     def __post_init__(self) -> None:
         self._shown_from_registers()
@@ -160,7 +162,7 @@ class Hybrid(FakeBattery):
             if role.compose is not None:
                 state = role.compose(state, parts[role.name])
             # The integration's RC Timeout number takes 1-30 minutes (its `min` and `max`).
-            bounds = (1.0, 30.0) if role.name == "rc_timeout" and self.shows_bounds else (None, None)
+            bounds = (1.0, self.timeout_max) if role.name == "rc_timeout" and self.shows_bounds else (None, None)
             out[role.name] = RoleRead(
                 entity_id=f"{role.method}.solis_{role.name}", state=state, found=True, enabled=True, step=role.step,
                 device_id=None, minimum=bounds[0], maximum=bounds[1],
@@ -542,6 +544,33 @@ def test_a_hand_back_already_waiting_for_an_impossible_timeout_finishes_once_the
     _now, results = _run(executor, plant, now, 24 * 360, "self_consume")
     assert ("rc_timeout", 1.0) in written(results)
     assert not executor.state.unrestored and executor.state.blocked is None
+
+
+def test_a_maximum_that_drops_for_a_while_never_lowers_the_value_handed_back_for_good() -> None:
+    """A number whose maximum drops while SpotNav holds the battery (a dynamic limit) and comes back: the value found
+    goes back as it was, not the lowered bound."""
+    executor, plant = _plant(bms_kw=10.0)
+    plant.reg[43282] = 30
+    plant._shown_from_registers()
+    now, _results = _run(executor, plant, T0, 8, "grid_charge", 2.0)
+    plant.timeout_max = 10.0
+    now, _results = _run(executor, plant, now, 4, "grid_charge", 2.0)
+    assert executor.state.restore_values["rc_timeout"] == 10.0, "bounded while the maximum is low"
+    assert executor.state.restore_found["rc_timeout"] == (30, 10.0)
+    plant.timeout_max = 30.0
+    now, _results = _run(executor, plant, now, 4, "grid_charge", 2.0)
+    assert executor.state.restore_values["rc_timeout"] == 30 and "rc_timeout" not in executor.state.restore_found
+    _now, results = _run(executor, plant, now, 8, "self_consume")
+    assert ("rc_timeout", 30.0) in written(results) and plant.reg[43282] == 30
+
+
+def test_the_found_value_beside_its_bound_survives_storage() -> None:
+    from custom_components.spotnav.battery.executor.state import ExecState
+
+    state = ExecState(restore_values={"rc_timeout": 10.0}, restore_found={"rc_timeout": (30, 10.0)})
+    again = ExecState.from_dict(state.as_dict())
+    assert again.restore_found == {"rc_timeout": (30, 10.0)}
+    assert ExecState.from_dict({**state.as_dict(), "restore_found": {"rc_timeout": ["x", 1]}}).restore_found == {}
 
 
 def test_a_change_of_action_lowers_the_power_before_the_force_and_raises_it_after() -> None:

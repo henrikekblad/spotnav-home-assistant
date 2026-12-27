@@ -190,24 +190,37 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         """Keep each number's value to hand back inside what its entity takes now (`RoleRead.minimum`, `maximum`): a
         value found outside them (Solis's RC Timeout read 0 on a number of 1-30, SN-8K96) can never be written back,
         so the hand-back would wait for it forever. The nearest value the number takes is handed back instead, also
-        for a hand-back that already waits."""
+        for a hand-back that already waits.
+
+        The value as found is kept beside it (`ExecState.restore_found`) and bounded again at each look: a maximum
+        that drops for a while (a dynamic limit) lowers the value handed back only while it lasts, never for good."""
         state = self.state
         bounded: dict[str, Native] = {}
+        found = dict(state.restore_found)
         for name, value in state.restore_values.items():
             if isinstance(value, bool) or not isinstance(value, int | float):
+                found.pop(name, None)
                 continue
+            row = found.get(name)
+            # The value as found, where this value is the one it was bounded to; another value is a new snapshot's own.
+            original = row[0] if row is not None and row[1] == value else value
             read = inputs.reads.get(name)
             if read is None or read.entity_id != state.entities.get(name):
                 continue
             low, high = read.minimum, read.maximum
             if low is not None and high is not None and low > high:
                 continue
-            inside = float(value) if low is None else max(float(value), low)
+            inside = float(original) if low is None else max(float(original), low)
             inside = inside if high is None else min(inside, high)
             if inside != value:
-                bounded[name] = inside
-        if bounded:
-            self.state = replace(state, restore_values={**state.restore_values, **bounded})
+                bounded[name] = original if inside == original else inside
+            if inside == original:
+                found.pop(name, None)
+            else:
+                found[name] = (original, inside)
+        found = {name: row for name, row in found.items() if name in state.restore_values}
+        if bounded or found != state.restore_found:
+            self.state = replace(state, restore_values={**state.restore_values, **bounded}, restore_found=found)
 
     def step(self, inputs: ExecInputs) -> StepResult:
         # Every wait is counted in real time: the shell's local time would count an hour too much or too little over
