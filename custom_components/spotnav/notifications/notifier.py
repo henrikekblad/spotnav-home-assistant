@@ -121,7 +121,7 @@ from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.util import dt as dt_util
 
 from ..execution.charge_progress import STATE_VEHICLE_NOT_REQUESTING_CURRENT
-from ..execution.charger_entities import charge_control_problem
+from ..execution.charger_entities import CONTROL_UNAVAILABLE, charge_control_problem
 from ..execution.charger_events import (
     ChargerEventTracker,
     EVENT_CHARGE_STARTED,
@@ -753,12 +753,14 @@ class ChargerNotifier:
             except ValueError:
                 start = None
             window = None if start is None else f"{plan.start}|{plan.end}|{start.isoformat()}"
+        problem = charge_control_problem(self._hass, controller.charge_control)
         return ExpectationFacts(
             now=now,
             expected=expected,
             window=window,
             charging=bool(controller.charging),
-            available=charge_control_problem(self._hass, controller.charge_control) is None,
+            available=problem is None,
+            offline=problem == CONTROL_UNAVAILABLE,
             start_pending=controller.start_pending,
             vehicle_not_requesting=controller.charge_progress.state == STATE_VEHICLE_NOT_REQUESTING_CURRENT,
             held_by_charger=controller.held_by_charger,
