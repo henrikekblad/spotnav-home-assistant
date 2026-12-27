@@ -342,7 +342,13 @@ describe("testBox", () => {
     expect(said.every((text) => text.length > 20)).toBe(true);
     expect(new Set(said).size).toBe(said.length);
     // A reason the box has no words for, none, and an answer from before the key: the likely hour as before.
-    for (const waitingFor of ["soc_out_of_range", null, undefined]) {
+    // A moment that comes at its own hour: what it waits for, then the likely hour.
+    const level = test([{ ...waits, test: { ...waits.test, waiting_for: "soc_out_of_range" } }]);
+    await settle();
+    expect(q(level.root, "[data-beta=result]").textContent).toMatch(
+      /^Testet väntar på en batterinivå mellan 30 och 80 %\. Körs av sig själv, troligen från ungefär/,
+    );
+    for (const waitingFor of ["soc_out_of_range", "a_new_reason", null, undefined]) {
       const other = { ...waits, test: { ...waits.test, waiting_for: waitingFor } };
       if (waitingFor === undefined) {
         delete (other.test as Record<string, unknown>).waiting_for;
