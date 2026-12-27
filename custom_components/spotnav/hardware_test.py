@@ -136,6 +136,13 @@ WAIT_MAX: Final = timedelta(days=3)
 #: ended records as its own reason: the house uses too much for the test's grid charge to fit under the fuse
 #: (`battery.control.NO_ROOM_FOR_CHARGE`). Every other reason is a moment that comes by itself in a day.
 SAID_WAITS: Final = frozenset({"charge_no_room"})
+#: The reasons to wait the card names (`view`'s `waiting_for`): those of `SAID_WAITS`, and the moments that come by
+#: themselves, said before the likely hour (the battery's level, its discharge, a car charging, the fuse, fresh readings,
+#: the waking hours of a first pass).
+SHOWN_WAITS: Final = SAID_WAITS | frozenset({
+    "soc_out_of_range", "battery_not_discharging", "car_charging", "headroom_too_small", "stale_data",
+    "not_waking_hours",
+})
 #: How often a waiting test looks at the site (s).
 WAIT_POLL_S: Final = 60.0
 #: How many times a run with a battery step that could not be judged runs again by itself.
@@ -1085,8 +1092,8 @@ class HardwareTest:
                 "result": None if record is None else record.get("result"),
                 "steps": [] if record is None else list(record.get("steps") or []),
                 "missing": _missing_view(record), "sent_ref": None,
-                # What the wait is for now, where the card says it in words (`SAID_WAITS`); else `None`.
-                "waiting_for": why if (why := self.waiting.get("why")) in SAID_WAITS else None,
+                # What the wait is for now, where the card says it in words (`SHOWN_WAITS`); else `None`.
+                "waiting_for": why if (why := self.waiting.get("why")) in SHOWN_WAITS else None,
             }
         return {
             "state": "idle" if record is None else "done",
