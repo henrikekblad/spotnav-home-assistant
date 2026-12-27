@@ -16,6 +16,8 @@ is removed (`repairs.async_sync_resolution_repairs`). Every stop is counted for 
 
 from __future__ import annotations
 
+import contextlib
+
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -122,7 +124,8 @@ def note_not_followed_stop(hass: HomeAssistant, charger_entry_id: str, *, plug_i
         count.this_plug_in,
         number,
     )
-    try:
+    raised = False
+    with contextlib.suppress(Exception):  # the offer is words only: never in a decision's way
         ir.async_create_issue(
             hass,
             DOMAIN,
@@ -134,8 +137,8 @@ def note_not_followed_stop(hass: HomeAssistant, charger_entry_id: str, *, plug_i
             translation_placeholders={"charger": entry.title},
             data={"entry_id": charger_entry_id},
         )
-    except Exception:  # noqa: BLE001 - the offer is words only: never in a decision's way
-        _LOGGER.debug("SpotNav charger %s: the Repairs offer could not be raised", charger_entry_id, exc_info=True)
+        raised = True
+    if not raised:
         return
     # Recorded only once the issue stands, so an offer that failed is made again at the next stops.
     hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_SESSION_NUMBER_OFFERED: True})
