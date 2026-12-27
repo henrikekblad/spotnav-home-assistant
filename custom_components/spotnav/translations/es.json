@@ -240,7 +240,7 @@
       },
       "price_fees": {
         "title": "Cargos e IVA",
-        "description": "Zona de precios {area}. Sus sugerencias: IVA {vat_suggestion}, impuesto sobre la electricidad {tax_suggestion}, peaje de acceso {transfer_suggestion}. Para cada uno, usa la sugerencia, una cifra propia o nada. Un ✓ significa que el precio publicado ya lo incluye y no se añade nada.",
+        "description": "Zona de precios {area}. Sus sugerencias: IVA {vat_suggestion}, impuesto sobre la electricidad {tax_suggestion}, peaje de acceso {transfer_suggestion}. Para cada uno, usa la sugerencia, una cifra propia o nada. Un ✓ significa que el precio publicado ya lo incluye y no se añade nada. Un sensor de precio propio (para una integración de precios que SpotNav no lee directamente) se elige después, en Configurar de este precio de la electricidad, en su segunda página.",
         "data": {
           "vat_mode": "IVA",
           "vat_value": "IVA, mi propia cifra",
@@ -481,7 +481,7 @@
       },
       "price_init": {
         "title": "Precio de la electricidad",
-        "description": "Precios para automatizaciones que no tienen que ver con un coche, como la calefacción por suelo radiante o una lavadora. ¿Qué zona de precios?",
+        "description": "Precios para automatizaciones que no tienen que ver con un coche, como la calefacción por suelo radiante o una lavadora. ¿Qué zona de precios? En la página siguiente eliges un sensor de precio propio (para una integración de precios que SpotNav no lee directamente), el IVA, el impuesto eléctrico y el peaje de red.",
         "data": {
           "area_id": "Zona de precios",
           "entsoe_key": "Clave de ENTSO-E (toda la instalación, opcional)",

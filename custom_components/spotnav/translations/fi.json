@@ -240,7 +240,7 @@
       },
       "price_fees": {
         "title": "Maksut ja ALV",
-        "description": "Hinta-alue {area}. Sen ehdotukset: ALV {vat_suggestion}, sähkövero {tax_suggestion}, siirtomaksu {transfer_suggestion}. Valitse kullekin ehdotus, oma luku tai ei mitään. ✓ tarkoittaa, että julkaistu hinta sisältää sen jo eikä mitään lisätä.",
+        "description": "Hinta-alue {area}. Sen ehdotukset: ALV {vat_suggestion}, sähkövero {tax_suggestion}, siirtomaksu {transfer_suggestion}. Valitse kullekin ehdotus, oma luku tai ei mitään. ✓ tarkoittaa, että julkaistu hinta sisältää sen jo eikä mitään lisätä. Oman hintasensorin (hintaintegraatiolle, jota SpotNav ei lue suoraan) valitset jälkeenpäin sähkön hinnan Määritä-kohdasta, sen toiselta sivulta.",
         "data": {
           "vat_mode": "ALV",
           "vat_value": "ALV, oma luku",
@@ -481,7 +481,7 @@
       },
       "price_init": {
         "title": "Sähkön hinta",
-        "description": "Hinnat automaatioille, jotka eivät koske autoa, kuten lattialämmitykselle tai pesukoneelle. Mikä hinta-alue?",
+        "description": "Hinnat automaatioille, jotka eivät koske autoa, kuten lattialämmitykselle tai pesukoneelle. Mikä hinta-alue? Seuraavalla sivulla valitset oman hintasensorin (hintaintegraatiolle, jota SpotNav ei lue suoraan), arvonlisäveron, sähköveron ja siirtomaksun.",
         "data": {
           "area_id": "Hinta-alue",
           "entsoe_key": "ENTSO-E-avain (koko asennus, valinnainen)",

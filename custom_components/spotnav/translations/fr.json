@@ -240,7 +240,7 @@
       },
       "price_fees": {
         "title": "Taxes et TVA",
-        "description": "Zone de prix {area}. Ses suggestions : TVA {vat_suggestion}, taxe sur l'électricité {tax_suggestion}, frais de réseau {transfer_suggestion}. Pour chacune, utilisez la suggestion, votre propre montant ou rien. Un ✓ signifie que le prix publié l'inclut déjà et que rien n'est ajouté.",
+        "description": "Zone de prix {area}. Ses suggestions : TVA {vat_suggestion}, taxe sur l'électricité {tax_suggestion}, frais de réseau {transfer_suggestion}. Pour chacune, utilisez la suggestion, votre propre montant ou rien. Un ✓ signifie que le prix publié l'inclut déjà et que rien n'est ajouté. Un capteur de prix à vous (pour une intégration de prix que SpotNav ne lit pas directement) se choisit ensuite dans Configurer de ce prix de l'électricité, sur sa deuxième page.",
         "data": {
           "vat_mode": "TVA",
           "vat_value": "TVA, mon propre montant",
@@ -481,7 +481,7 @@
       },
       "price_init": {
         "title": "Prix de l'électricité",
-        "description": "Des prix pour les automatisations qui ne concernent pas une voiture, comme un plancher chauffant ou un lave-linge. Quelle zone de prix ?",
+        "description": "Des prix pour les automatisations qui ne concernent pas une voiture, comme un plancher chauffant ou un lave-linge. Quelle zone de prix ? La page suivante propose un capteur de prix à vous (pour une intégration de prix que SpotNav ne lit pas directement), la TVA, la taxe sur l'énergie et le tarif réseau.",
         "data": {
           "area_id": "Zone de prix",
           "entsoe_key": "Clé ENTSO-E (toute l'installation, facultative)",
