@@ -1049,6 +1049,10 @@
     "battery_readings_missing": {
       "title": "La batterie domestique attend les valeurs par phase du réseau à {site}",
       "description": "Depuis {minutes} minutes, le plan de batterie de **{site}** veut utiliser la batterie domestique, mais les valeurs du réseau par phase du site manquent ou sont trop anciennes ({entities}). Sans elles, SpotNav ne peut pas protéger le disjoncteur principal et laisse la batterie telle quelle. Vérifiez que ces capteurs donnent des valeurs, par exemple en rechargeant leur intégration. Ce message disparaît de lui-même dès que les valeurs reviennent."
+    },
+    "battery_outside_control": {
+      "title": "SpotNav a laissé la batterie domestique de {site}",
+      "description": "Autre chose que SpotNav a modifié les modes ou les limites de la batterie domestique de **{site}** : SpotNav se contente donc de l'observer et n'écrit rien. SpotNav reprend la batterie de lui-même 48 heures après le dernier signe de l'autre système. C'était vous, par exemple pendant un test ? Appuyez alors sur **C'était moi – effacer** dans la partie batterie domestique de la carte, et SpotNav la pilote à nouveau aussitôt. Ce message disparaît de lui-même dès que SpotNav pilote de nouveau la batterie."
     }
   },
   "exceptions": {

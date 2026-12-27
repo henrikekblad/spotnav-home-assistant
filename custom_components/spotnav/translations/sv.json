@@ -1049,6 +1049,10 @@
     "battery_readings_missing": {
       "title": "Hembatteriet väntar på nätets fasvärden på {site}",
       "description": "I {minutes} minuter har batteriplanen för **{site}** velat använda hembatteriet, men platsens nätvärden per fas saknas eller är för gamla ({entities}). Utan dem kan SpotNav inte skydda huvudsäkringen, så batteriet lämnas som det är. Kontrollera att sensorerna ger värden, till exempel genom att ladda om deras integration. Meddelandet försvinner av sig självt när värdena är tillbaka."
+    },
+    "battery_outside_control": {
+      "title": "SpotNav har släppt hembatteriet på {site}",
+      "description": "Något annat än SpotNav har ändrat hembatteriets lägen eller gränser på **{site}**, så SpotNav bara tittar på det och skriver inget. SpotNav tar batteriet igen av sig själv 48 timmar efter det sista tecknet på det andra systemet. Var det du, till exempel under ett test? Tryck då på **Det var jag – rensa** i kortets avsnitt om hembatteriet, så styr SpotNav det igen direkt. Meddelandet försvinner av sig självt när SpotNav styr batteriet igen."
     }
   },
   "exceptions": {
