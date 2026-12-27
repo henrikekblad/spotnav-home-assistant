@@ -539,8 +539,10 @@ cannot, and for a direct site without the total it says the meter's total grid p
 
 Cheapest planning that may hold back grid energy in the hope of sun. Choose one or more solar
 forecast sources on the site (any integration that feeds the Energy dashboard's solar forecast,
-for example Forecast.Solar or Solcast). Without a forecast source, hybrid plans exactly like
-cheapest.
+for example Forecast.Solar or Solcast). Without a forecast integration, choose **SpotNav (own)**:
+SpotNav's own forecast, learnt from the site's production and an open weather forecast, which reads
+low rather than high ([more](forecasts.md#spotnavs-own-solar-forecast)). A provider wins when both
+are chosen. Without a forecast source, hybrid plans exactly like cheapest.
 
 - The sun it counts on is the forecast above what the charger needs to start: 6 A on the charger's phases, about
   4.1 kW on three. For a zappi on [its own Eco+](#solar) whose phase setting is one phase or automatic, it is one

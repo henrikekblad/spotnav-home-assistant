@@ -95,15 +95,22 @@ ratio every night, so it takes some more days to settle.
 **What it does.** The corrected and the raw forecast are both logged and scored each night. The battery plan and the
 Hybrid strategy read the corrected one once it has learnt. Hybrid then counts on 70 % of the sun it expects, in place of
 the half it counts on of a forecast as the provider gives it. The corrected forecast appears as the
-site's *Solar forecast* sensor (diagnostic, `basis` is `raw` until learnt, then `corrected`) and as an option for the Energy
+site's *Solar forecast* sensor (diagnostic, `basis` is `raw` until learnt, then `corrected`, and `own` on SpotNav's own
+forecast) and as an option for the Energy
 dashboard (see [Home batteries](home-battery.md#forecasts-for-other-energy-tools)).
 
-## SpotNav's own solar forecast (background only)
+## SpotNav's own solar forecast
 
 On a site with solar production in the Energy dashboard, SpotNav also makes its own solar forecast and a second correction
-of the provider's forecast, in the background. Neither feeds a plan yet: both are logged and scored each night beside the
-forecast the plan uses, and shown in the diagnostics, so a later version can switch only if a season of logs shows they are
-better. Why and how they were tested: [How the forecasts are tested](forecast-experiments.md#the-solar-forecast).
+of the provider's forecast, in the background. Both are logged and scored each night beside the forecast the plan uses, and
+shown in the diagnostics. Why and how they were tested: [How the forecasts are tested](forecast-experiments.md#the-solar-forecast).
+
+**As your forecast source.** Where you have no forecast integration, choose **SpotNav (own)** as the site's forecast source.
+It is SpotNav's own forecast, learnt from your site's production and an open weather forecast. In tests it was about as
+good as a corrected provider forecast, and it reads low rather than high, so Hybrid holds back a little less grid energy,
+never more. It is used as made: no correction is learnt on top of it, and Hybrid counts on half the sun it expects, as with
+a raw provider forecast. It reaches as far ahead as the weather forecast, up to 48 hours. If you choose a provider too,
+the provider wins and SpotNav (own) is not stored. The choice is offered only on a site that can run Sol and Hybrid.
 
 * **What it reads.** The solar production statistics (a year back where they exist), and an irradiance forecast from
   [Open-Meteo](https://open-meteo.com/) (weather data by Open-Meteo.com, CC BY 4.0), fetched by your own Home Assistant four
@@ -113,7 +120,7 @@ better. Why and how they were tested: [How the forecasts are tested](forecast-ex
 * **What it learns.** The direction and tilt of your panels from their own history, and how much less they give at each sun
   height and direction: a tree, a house or the horizon that shades the panels when the sun is low is learnt without any
   setting.
-* There is no setting. It does nothing on a site without solar production.
+* There is no setting beyond the choice above. It does nothing on a site without solar production.
 
 ## The expected solar surplus
 
