@@ -564,6 +564,7 @@ class SpotNavChargingConfigFlow(
                 self.hass,
                 charge_control=user_input[CONF_CHARGE_CONTROL],
                 current_limit=user_input.get(CONF_CURRENT_LIMIT) or None,
+                other_entities={CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY)},
             )
             if not errors:
                 return await self._create_entry(user_input)
@@ -861,6 +862,10 @@ class SpotNavChargingConfigFlow(
                 charge_control=charge_control,
                 current_limit=user_input.get(CONF_CURRENT_LIMIT) or None,
                 measured_entities=tuple(detected.current_entities),
+                other_entities={
+                    CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY),
+                    FIELD_CHARGING_STATE_ENTITY: user_input.get(FIELD_CHARGING_STATE_ENTITY),
+                },
             )
         )
         path = control_path_for_entity(
@@ -962,6 +967,10 @@ class SpotNavChargingConfigFlow(
                 self.hass,
                 charge_control=user_input[CONF_CHARGE_CONTROL],
                 current_limit=user_input.get(CONF_CURRENT_LIMIT) or None,
+                other_entities={
+                    CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY),
+                    CONF_POWER_ENTITY: user_input.get(CONF_POWER_ENTITY),
+                },
             )
             if not errors:
                 return await self._create_entry(user_input)
