@@ -1045,6 +1045,10 @@
           }
         }
       }
+    },
+    "battery_readings_missing": {
+      "title": "La batterie domestique attend les valeurs par phase du réseau à {site}",
+      "description": "Depuis {minutes} minutes, le plan de batterie de **{site}** veut utiliser la batterie domestique, mais les valeurs du réseau par phase du site manquent ou sont trop anciennes ({entities}). Sans elles, SpotNav ne peut pas protéger le disjoncteur principal et laisse la batterie telle quelle. Vérifiez que ces capteurs donnent des valeurs, par exemple en rechargeant leur intégration. Ce message disparaît de lui-même dès que les valeurs reviennent."
     }
   },
   "exceptions": {

@@ -1045,6 +1045,10 @@
           }
         }
       }
+    },
+    "battery_readings_missing": {
+      "title": "Kotiakku odottaa verkon vaihearvoja kohteessa {site}",
+      "description": "Kohteen **{site}** akkusuunnitelma on {minutes} minuutin ajan halunnut käyttää kotiakkua, mutta kohteen vaihekohtaiset verkkoarvot puuttuvat tai ovat liian vanhoja ({entities}). Ilman niitä SpotNav ei voi suojata pääsulaketta, joten akku jätetään ennalleen. Tarkista, että anturit antavat arvoja, esimerkiksi lataamalla niiden integraatio uudelleen. Viesti poistuu itsestään, kun arvot palaavat."
     }
   },
   "exceptions": {

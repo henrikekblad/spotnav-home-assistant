@@ -1045,6 +1045,10 @@
           }
         }
       }
+    },
+    "battery_readings_missing": {
+      "title": "De thuisbatterij wacht op de fasewaarden van het net bij {site}",
+      "description": "Al {minutes} minuten wil het batterijplan voor **{site}** de thuisbatterij gebruiken, maar de netwaarden per fase van de locatie ontbreken of zijn te oud ({entities}). Zonder die waarden kan SpotNav de hoofdzekering niet beschermen, dus blijft de batterij zoals hij is. Controleer of deze sensoren waarden geven, bijvoorbeeld door hun integratie te herladen. Dit bericht verdwijnt vanzelf zodra de waarden terug zijn."
     }
   },
   "exceptions": {

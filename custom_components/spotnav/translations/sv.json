@@ -1045,6 +1045,10 @@
           }
         }
       }
+    },
+    "battery_readings_missing": {
+      "title": "Hembatteriet väntar på nätets fasvärden på {site}",
+      "description": "I {minutes} minuter har batteriplanen för **{site}** velat använda hembatteriet, men platsens nätvärden per fas saknas eller är för gamla ({entities}). Utan dem kan SpotNav inte skydda huvudsäkringen, så batteriet lämnas som det är. Kontrollera att sensorerna ger värden, till exempel genom att ladda om deras integration. Meddelandet försvinner av sig självt när värdena är tillbaka."
     }
   },
   "exceptions": {

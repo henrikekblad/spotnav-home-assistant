@@ -1045,6 +1045,10 @@
           }
         }
       }
+    },
+    "battery_readings_missing": {
+      "title": "Home battery waits for the grid phase readings at {site}",
+      "description": "For {minutes} minutes the battery plan for **{site}** has wanted to use the home battery, but the site's grid readings per phase are missing or too old ({entities}). Without them SpotNav cannot protect the main fuse, so it leaves the battery as it is. Check that these sensors give values, for example by reloading their integration. This message goes away by itself once the readings are back."
     }
   },
   "exceptions": {
