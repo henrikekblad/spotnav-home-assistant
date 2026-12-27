@@ -705,6 +705,13 @@ from .emaldo_table import TAIL_PLANNER as EM_TAIL_PLANNER
 from .emaldo_table import UPDATE_REASON as EM_VERSION_UPDATE
 from .emaldo_table import TAIL_ZERO as EM_TAIL_ZERO
 from .emaldo_table import mirrored
+from .integration_versions import (
+    ECOFLOW_COMMAND_SERVICE,
+    ECOFLOW_DOMAIN,
+    ECOFLOW_EXPIRE_FIELD,
+    ECOFLOW_EXPIRE_MAX_S,
+    ECOFLOW_EXPIRE_MIN_S,
+)
 from .plan_model import (
     ACTION_DISCHARGE_HOUSE,
     ACTION_EXPORT_DISCHARGE,
@@ -2985,6 +2992,36 @@ ECOFLOW_CONTROL: Final = BrandControl(
     note="Modbus Control through ef_powerocean_tcpmodbus: the EcoFlow app is locked while it is on and for about a"
     " minute after. Untested on a plant: runs only after the site's hardware test passed on its firmware.",
 )
+
+#: The modes `ef_powerocean_tcpmodbus`'s `set_battery_command` takes a power for (`CONTROL_FEATURES`: a mode with a
+#: `default_power`) among those the recipe writes; Hold Battery and Automatic take none (the action refuses one).
+_EF_POWERED: Final = frozenset({_EF_CHARGE, _EF_DISCHARGE})
+
+
+def ecoflow_command_call(
+    mode: str, *, device_id: str, power_w: float | None = None, expire_in_s: int | None = None,
+) -> tuple[str, str, dict[str, Any]]:
+    """The call `(domain, service, data)` of `ef_powerocean_tcpmodbus.set_battery_command` for one of the recipe's
+    modes (`integration_versions.ECOFLOW_COMMAND_SERVICE`, only on a release `ecoflow_expire_service` passes; not
+    yet written by the recipe, which still writes the select and the numbers). The inverter by its device (required
+    up to 2.7.x); the power (W, whole) only for a mode with one, and never 0, which the inverter reads as no limit;
+    never `charge_limit_soc` (the integration keeps it); `expire_in` (s) only for a mode other than Automatic, which
+    has nothing to expire. Raises `ValueError` for a call the action would refuse."""
+    if mode not in (_EF_AUTOMATIC, _EF_HOLD, _EF_CHARGE, _EF_DISCHARGE) or not device_id:
+        raise ValueError(f"no {ECOFLOW_COMMAND_SERVICE} call for {mode!r}")
+    data: dict[str, Any] = {"device_id": device_id, "mode": mode}
+    if mode in _EF_POWERED:
+        watts = None if power_w is None or not math.isfinite(power_w) else int(round(power_w))
+        if watts is None or watts <= 0:
+            raise ValueError(f"{mode} needs a power above 0 W")
+        data["power"] = watts
+    elif power_w is not None:
+        raise ValueError(f"{mode} takes no power")
+    if expire_in_s is not None and mode != _EF_AUTOMATIC:
+        if isinstance(expire_in_s, bool) or not ECOFLOW_EXPIRE_MIN_S <= expire_in_s <= ECOFLOW_EXPIRE_MAX_S:
+            raise ValueError(f"expire_in {expire_in_s} s is outside {ECOFLOW_EXPIRE_MIN_S}-{ECOFLOW_EXPIRE_MAX_S} s")
+        data[ECOFLOW_EXPIRE_FIELD] = int(expire_in_s)
+    return ECOFLOW_DOMAIN, ECOFLOW_COMMAND_SERVICE, data
 
 # --- Marstek Venus (marstek_modbus, see the module) ------------------------------------------------------------------
 

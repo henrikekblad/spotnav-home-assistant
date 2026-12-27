@@ -315,6 +315,18 @@ def test_the_tested_range_counts_a_pre_release_as_its_release() -> None:
     assert not trusted(None) and not trusted("") and not trusted("dev")
 
 
+def test_the_expiring_command_action_is_used_only_on_the_releases_it_was_read_on() -> None:
+    # `set_battery_command` with `expire_in` came in 2.7.0 (its first two betas named the field `timeout`) and was
+    # read up to 2.15.0-beta.3: everything else, and a version that cannot be read, keeps the entity path.
+    gate = versions.ecoflow_expire_service
+    for version in ("2.7.0", "2.7.1", "2.12.0", "2.14.3", "2.14.3b2", "2.14.4-beta.1", "2.15.0-beta.3", "2.15.9"):
+        assert gate(version), version
+    for version in ("2.6.0", "2.7.0b1", "2.7.0-beta.2", "2.7.0-beta.3", "2.16.0", "2.16.0b1", "3.0.0", None, "", "main"):
+        assert not gate(version), version
+    assert versions.ECOFLOW_EXPIRED_EVENT == "ef_powerocean_tcpmodbus_command_expired"
+    assert (versions.ECOFLOW_EXPIRE_MIN_S, versions.ECOFLOW_EXPIRE_MAX_S) == (60, 86_400)
+
+
 def test_from_minor_version_2_settings_are_read_from_the_options_only() -> None:
     # The integration copied its settings to the options at minor version 2 and reads the options only: a stale
     # Native left in what the setup stored is not what it runs on, and never blocks for ever.

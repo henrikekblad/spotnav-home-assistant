@@ -388,6 +388,34 @@ def test_each_action_writes_modbus_control_on_the_power_and_the_mode() -> None:
     assert control.hold_idle() and not control.export_signed_by_charge() and control.local_readback
 
 
+def test_the_expiring_command_call_follows_the_actions_schema() -> None:
+    # `set_battery_command` (MaxGrmm `services.py`, 2.7.0 to 2.15.0-beta.3): the device always, a power only for a
+    # mode with one and never 0, no charge limit, and no expiry on Automatic.
+    call = commands.ecoflow_command_call
+    assert call("charge_battery", device_id="dev", power_w=2999.6, expire_in_s=90) == (
+        "ef_powerocean_tcpmodbus", "set_battery_command",
+        {"device_id": "dev", "mode": "charge_battery", "power": 3000, "expire_in": 90},
+    )
+    assert call("discharge_battery", device_id="dev", power_w=1500.0)[2] == {
+        "device_id": "dev", "mode": "discharge_battery", "power": 1500,
+    }
+    assert call("hold_battery", device_id="dev", expire_in_s=60)[2] == {
+        "device_id": "dev", "mode": "hold_battery", "expire_in": 60,
+    }
+    assert call("automatic", device_id="dev", expire_in_s=90)[2] == {"device_id": "dev", "mode": "automatic"}
+    for mode, kwargs in (
+        ("charge_battery", {}), ("charge_battery", {"power_w": 0.0}), ("charge_battery", {"power_w": 0.4}),
+        ("discharge_battery", {"power_w": float("nan")}), ("hold_battery", {"power_w": 100.0}),
+        ("automatic", {"power_w": 100.0}), ("hold_battery", {"expire_in_s": 59}),
+        ("hold_battery", {"expire_in_s": 86_401}), ("hold_battery", {"expire_in_s": True}),
+        ("export_to_grid", {"power_w": 100.0}), ("bogus", {}),
+    ):
+        with pytest.raises(ValueError):
+            call(mode, device_id="dev", **kwargs)
+    with pytest.raises(ValueError):
+        call("hold_battery", device_id="")
+
+
 def test_the_dead_man_is_the_integrations_and_never_lifts_a_cap() -> None:
     expiry = ECOFLOW_CONTROL.expiry
     assert (expiry.kind, expiry.renewer, expiry.window_s, expiry.evidence) == (
