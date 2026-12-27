@@ -22,7 +22,10 @@ A session open across a restart is resumed when the charger is charging again, a
 the last time it was seen charging (or now, if the register shows energy was delivered meanwhile). A
 charging state that cannot be read (the charger's integration reloading) is handled the same way: no
 observation, so the session is neither split nor ended by it; if the charge is not seen again it ended
-when it was last seen going.
+when it was last seen going. A charge that stays unreadable for `UNREADABLE_CLOSE_S` in this run (a charger whose integration
+is down, or whose entity was renamed) is closed there and then, so the card never shows a charge running for days.
+A charge seen going again after a plug-in later than it was last seen going is a new charge: the car was unplugged
+meanwhile, unseen, and the old entry ends where it was last seen.
 
 Nothing here awaits or writes to a charger: it reads, and saves through the store.
 """
@@ -66,6 +69,8 @@ RESET_TOLERANCE_KWH: Final = 0.5
 MIN_ENERGY_KWH: Final = 0.01
 #: An estimated session shorter than this is not recorded.
 MIN_ESTIMATED_S: Final = 120.0
+#: A charge last seen going that cannot be read this long is taken to have ended when it was last seen going.
+UNREADABLE_CLOSE_S: Final = 2 * 3600.0
 #: How far a window's end, or the car ending the charge, may lie before the stop the recorder saw and still be
 #: that stop's cause (the recorder may see a stop up to a tick late, and a stop sent at a window's end lands after it).
 STOP_CAUSE_TOLERANCE_S: Final = 300.0
@@ -193,6 +198,8 @@ class SessionRecorder:
         self._window_stop = False
         #: When the stopped charge was last seen held (`_held`).
         self._held_at: datetime | None = None
+        #: Since when, in this run, the charging state could not be read (`UNREADABLE_CLOSE_S`).
+        self._unreadable_since: datetime | None = None
         self._cancels: list[Callable[[], None]] = []
         self._shutdown = False
 
@@ -255,8 +262,18 @@ class SessionRecorder:
         if facts.charging is None:
             # No observation: the charge is neither seen going nor seen stopped. A charge last seen going is
             # taken, as after a restart, to have gone on until then (`_resumed_at`); an idle debounce runs on.
-            if self._was_charging and self._resumed_at is None:
+            if self._was_charging and (self._resumed_at is None or delivered > 0):
+                # Energy still arriving says the charge goes on: it was last seen going now.
                 self._resumed_at = now
+            if self._unreadable_since is None or delivered > 0:
+                self._unreadable_since = now
+            if (
+                self._idle_seen_at is None
+                and self._resumed_at is not None
+                and (now - self._unreadable_since).total_seconds() >= UNREADABLE_CLOSE_S
+            ):
+                self._close(session, self._resumed_at, now)
+                return
             if self._idle_seen_at is not None:
                 self._look_held(facts, self._idle_since or now, now)
             if self._idle_seen_at is not None and (now - self._idle_seen_at).total_seconds() >= END_DEBOUNCE_S:
@@ -264,10 +281,18 @@ class SessionRecorder:
             else:
                 self._store.set_open(session, charger_id=self._charger_id)
             return
+        self._unreadable_since = None
         self._was_charging = facts.charging
         if facts.charging:
             # Who started the charge, taken while it runs too, so a Start that changed nothing is never read later.
             cause = self._consume_cause()
+            last_seen = self._idle_since or self._resumed_at
+            if last_seen is not None and facts.plugged_in_at is not None and last_seen < facts.plugged_in_at <= now:
+                # The car was plugged in after the charge was last seen going: it was unplugged meanwhile, unseen (the
+                # charging state could not be read, or the unplug came between two looks). A new charge, a new entry.
+                self._close(session, last_seen, now)
+                self._open(facts, now, cause)
+                return
             held_lately = self._held_at is not None and (now - self._held_at).total_seconds() <= 2 * TICK_S
             if self._idle_since is not None and cause == STARTED_MANUAL and not held_lately:
                 # A person's Start after a stop that was not SpotNav's pause (a resume of a person's charge that load
@@ -307,7 +332,7 @@ class SessionRecorder:
             self._store.set_open(session, charger_id=self._charger_id)
 
     def _reset_idle(self) -> None:
-        self._idle_since = self._idle_seen_at = self._resumed_at = self._held_at = None
+        self._idle_since = self._idle_seen_at = self._resumed_at = self._held_at = self._unreadable_since = None
         self._window_stop = False
 
     def _look_held(self, facts: SessionFacts, stopped: datetime, now: datetime) -> None:
