@@ -1829,15 +1829,17 @@ def vehicles_section() -> list[str]:
 # ---- solar forecast -------------------------------------------------------------------------------
 
 
-#: SpotNav's own solar forecast, as `docs/forecasts.md` describes it (its section "SpotNav's own solar forecast
-#: (background only)"), with the same attribution of the weather data.
-OWN_FORECAST_LINK = "forecasts.md#spotnavs-own-solar-forecast-background-only"
+#: SpotNav's own solar forecast, as `docs/forecasts.md` describes it (its section "SpotNav's own solar forecast"),
+#: with the same attribution of the weather data. A site chooses it as "SpotNav (own)".
+OWN_FORECAST_LINK = "forecasts.md#spotnavs-own-solar-forecast"
 OWN_FORECAST_ROW: tuple[str, str, str] = (
-    f"[SpotNav's own solar forecast]({OWN_FORECAST_LINK})",
+    f"[SpotNav (own)]({OWN_FORECAST_LINK})",
     "Built in, no integration to add: an irradiance forecast from [Open-Meteo](https://open-meteo.com/) (weather "
-    "data by Open-Meteo.com, CC BY 4.0), fetched by your own Home Assistant, and your own measured solar production.",
-    "Runs in the background only: logged and scored each night beside the source you chose, and not yet used by "
-    "Hybrid or any other plan",
+    "data by Open-Meteo.com, CC BY 4.0), fetched by your own Home Assistant, and your own measured solar production. "
+    "Choose it on the site where you have no forecast integration; it reads low rather than high. A provider wins "
+    "when both are chosen.",
+    "Scored each night against the provider forecasts on testers' sites: about as good as a corrected provider "
+    "forecast",
 )
 
 
@@ -1858,7 +1860,7 @@ def forecast_section() -> list[str]:
         "",
         *table(("Source", "What it is", "Verification"), rows),
         "",
-        "Whichever source you choose, Solcast included, SpotNav learns a correction for it from your own production "
+        "Whichever provider you choose, Solcast included, SpotNav learns a correction for it from your own production "
         "(a factor for clear hours and one for cloudy hours). The battery plan and Hybrid read the corrected forecast "
         "once the correction has learnt, and the forecast as the source gives it until then. See "
         "[the solar forecast correction](forecasts.md#the-solar-forecast-correction).",
