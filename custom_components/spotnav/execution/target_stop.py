@@ -232,11 +232,11 @@ def sun_fill_limit_percent(
 
     Under Solar and Hybrid a target is what must be in the car by the departure; once it is reached, surplus
     may keep charging up to the limit the car states, never grid energy (the solar rules carry it). It needs a
-    target below that limit, a known limit (an unknown one never extends a charge) and a level at or above the
-    target that is still below the limit. A level only estimated never ends the fill: the car ends it at its
-    own limit, as any charge to that limit.
+    target below that limit and a level at or above the target that is still below the limit. A car whose limit
+    cannot be read is filled to 100: the car ends the charge itself at whatever limit it holds, as under Solar. A
+    level only estimated never ends the fill: the car ends it at its own limit, as any charge to that limit.
     """
-    if target_soc_percent is None or vehicle_max_percent is None or not math.isfinite(vehicle_max_percent):
+    if target_soc_percent is None:
         return None
     if reading is None or reading.soc_percent is None or not math.isfinite(reading.soc_percent):
         return None

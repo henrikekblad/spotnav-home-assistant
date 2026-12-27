@@ -567,6 +567,7 @@ cheapest.
   (the limit its integration states), by the sun's rules above only: the start and stop delays, phase
   switching, load balancing and the priority list all apply, and nothing is bought from the grid
   for it. The status says *Target reached – the sun tops up to the car's limit of 90 %*. When the car
-  is at its limit, the sun stands down again. Without a known limit or a reading of the car's level,
-  or with an amount of energy instead of a target, hybrid stops at the need as before. The energy
-  counts as solar in the charge history.
+  is at its limit, the sun stands down again. A car whose limit SpotNav cannot read is filled until it
+  ends the charge itself, as under Solar, and the status says *Target reached – the sun tops up until the
+  car is full*. Without a reading of the car's level, or with an amount of energy instead of a target,
+  hybrid stops at the need as before. The energy counts as solar in the charge history.

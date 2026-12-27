@@ -604,6 +604,7 @@
   "strategy.status.hybrid.noPriceData": "Hybride · en attente des données de prix",
   "strategy.status.hybrid.satisfied": "Hybride · besoin de charge déjà couvert",
   "strategy.status.sunPastTarget": "Objectif atteint – le soleil complète jusqu'à la limite de la voiture, {percent} %",
+  "strategy.status.sunPastTargetFull": "Objectif atteint – le soleil complète jusqu'à ce que la voiture soit pleine",
   "strategy.status.hybrid.unknown": "Hybride · planification",
   "settings.consumption.label": "Consommation",
   "settings.value.unset": "Non défini",

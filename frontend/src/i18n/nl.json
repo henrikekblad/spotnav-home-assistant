@@ -604,6 +604,7 @@
   "strategy.status.hybrid.noPriceData": "Hybride · wacht op prijsgegevens",
   "strategy.status.hybrid.satisfied": "Hybride · laadbehoefte al gedekt",
   "strategy.status.sunPastTarget": "Doel bereikt – de zon laadt bij tot de limiet van de auto, {percent} %",
+  "strategy.status.sunPastTargetFull": "Doel bereikt – de zon laadt bij tot de auto vol is",
   "strategy.status.hybrid.unknown": "Hybride · plant",
   "settings.consumption.label": "Verbruik",
   "settings.value.unset": "Niet ingesteld",
