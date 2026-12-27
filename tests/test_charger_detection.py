@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.spotnav.execution.charger_entities import EntityMatcher, is_setting_sensor
 from custom_components.spotnav.flows.charger_detection import detect_charger
 from custom_components.spotnav.execution.charger_profiles import (
     PROFILES,
@@ -21,7 +22,7 @@ from custom_components.spotnav.execution.charger_profiles import (
     ROLE_UNSUPPORTED,
 )
 
-from .charger_shapes import E, ENERGY_KWH, register_shape, Shape, SHAPES
+from .charger_shapes import AMPS, E, ENERGY_KWH, register_shape, Shape, SHAPES
 
 
 @pytest.mark.parametrize("platform", sorted(SHAPES))
@@ -263,3 +264,72 @@ async def test_the_charger_list_offers_a_zaptec_charger_and_not_its_installation
 
     assert offered == [ids["device_id"]]
 
+
+async def test_an_available_current_is_never_a_chargers_measured_current(hass: HomeAssistant) -> None:
+    """A limit whose unique id only ends in the measured-current key (`<id>_available_current_phase1`, a constant
+    16 A) on the charger's own device, where no reading is: nothing is stored as the measured current."""
+    shape = SHAPES["zaptec"]
+    settings_only = Shape(
+        shape.platform,
+        shape.serial,
+        tuple(entity for entity in shape.entities if not entity.key.startswith("current_phase"))
+        + tuple(
+            E("sensor", f"ZAP1_{word}_current_phase{n}", f"{word}_current_phase{n}", "16", AMPS, translation_key=keyed)
+            for n in (1, 2, 3)
+            for word, keyed in (("available", True), ("max", False))
+        ),
+        shape.expect,
+        installation=shape.installation,
+    )
+    ids = register_shape(hass, settings_only)
+
+    found = detect_charger(hass, ids["device_id"])
+
+    assert found.current_entities == []
+    assert "no_measured_current" in found.notes
+
+
+_CURRENT_SENSOR_KEYS = sorted(
+    {(profile.profile_key, key) for profile in PROFILES.values() for key in profile.current_sensor_keys}
+)
+
+
+@pytest.mark.parametrize(("profile_key", "key"), _CURRENT_SENSOR_KEYS)
+async def test_every_profiles_measured_current_is_found_beside_a_setting_of_the_same_tail(
+    hass: HomeAssistant, profile_key: str, key: str
+) -> None:
+    """Each key a profile names for the measured current still finds its sensor, by translation key and by the tail
+    of the unique id (after a serial, a connector number or the platform's own prefix), and never a limit or a setting
+    registered before it whose unique id ends the same way."""
+    profile = PROFILES[profile_key]
+    config_entry = MockConfigEntry(domain=profile.platform)
+    config_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+
+    def add(unique_id: str, translation_key: str | None = None) -> er.RegistryEntry:
+        return registry.async_get_or_create(
+            "sensor", profile.platform, unique_id, config_entry=config_entry, translation_key=translation_key
+        )
+
+    settings = [
+        add(f"SER123_available_{key}", f"available_{key}"),
+        add(f"SER123_max_{key}"),
+        add(f"SER123-limit-{key}"),
+        add(f"{profile.platform}.SER123_1_allowed_{key}"),
+    ]
+    readings = [
+        add(f"SER123_{key}"),
+        add(f"SER123-{key}"),
+        add(f"{profile.platform}.abc_123456_{key}"),
+        add(f"{profile.platform}_SER123_1_{key}"),
+        add(f"SER123_measured_{key}", key),
+        add(key),
+    ]
+
+    assert all(is_setting_sensor(entry, key) for entry in settings)
+    assert not any(is_setting_sensor(entry, key) for entry in readings)
+    matcher = EntityMatcher(hass, [*settings, *readings], profile)
+    assert matcher.first_reading(key) is readings[0]
+    assert EntityMatcher(hass, settings, profile).first_reading(key) is None
+    for reading in readings:
+        assert EntityMatcher(hass, [*settings, reading], profile).first_reading(key) is reading

@@ -29,6 +29,7 @@ from .charger_profiles import (
     profile_for,
     register_owner,
 )
+from ..site.site_detection import SETTING_WORDS
 
 #: The label of a charger's own enable switch that is off (`conflict.kind == "disabled"`).
 DISABLED_LABEL: Final = "enabled"
@@ -107,6 +108,24 @@ def is_current_sensor(hass: HomeAssistant, entry: er.RegistryEntry) -> bool:
     state = hass.states.get(entry.entity_id)
     stated = state.attributes.get("unit_of_measurement") if state is not None else None
     return not (stated or entry.unit_of_measurement or device_class)
+
+
+def is_setting_sensor(entry: er.RegistryEntry, key: str) -> bool:
+    """Whether a sensor that matched a measured-current `key` by the tail of its unique id is a limit or a setting,
+    not a reading: the word before the key, or a word of its own translation key, is one of `SETTING_WORDS`. A Zaptec
+    installation's `<id>_available_current_phase1` (the current the installation may use, a constant) ends in the
+    charger's `current_phase1`, and stored as the charger's measured current it would say a draw that is not there.
+    A sensor whose translation key is the key itself is the reading the profile names."""
+    wanted = key.lower()
+    translation_key = (entry.translation_key or "").lower()
+    if translation_key == wanted:
+        return False
+    words = set(re.split(r"[^a-z0-9]+", translation_key))
+    uid = (entry.unique_id or "").lower()
+    if uid.endswith(wanted):
+        before = re.split(r"[^a-z0-9]+", uid[: len(uid) - len(wanted)].rstrip("_-.:"))
+        words.add(before[-1])
+    return bool(words & SETTING_WORDS)
 
 
 def state_text(hass: HomeAssistant, entity_id: str) -> str | None:
@@ -200,6 +219,11 @@ class EntityMatcher:
     def first(self, domain: str, keys: tuple[str, ...]) -> er.RegistryEntry | None:
         matches = self.find(domain, keys)
         return matches[0] if matches else None
+
+    def first_reading(self, key: str) -> er.RegistryEntry | None:
+        """`first` of the sensors of one measured-current key, never a limit or a setting that only ends in the key
+        (`is_setting_sensor`)."""
+        return next((entry for entry in self.find("sensor", (key,)) if not is_setting_sensor(entry, key)), None)
 
     def first_connector(self, domain: str, keys: tuple[str, ...]) -> er.RegistryEntry | None:
         """`first`, but of a charge point's lowest-numbered connector where its matches are on numbered connectors:
