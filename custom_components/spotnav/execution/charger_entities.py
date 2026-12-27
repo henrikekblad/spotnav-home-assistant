@@ -568,11 +568,16 @@ CONTROL_UNAVAILABLE = "control_unavailable"
 CONTROL_UNAVAILABLE_S: Final = 30 * 60.0
 
 
-def charge_control_problem(hass: HomeAssistant, charge_control: str) -> str | None:
+def charge_control_problem(hass: HomeAssistant, charge_control: str, *, at_rest: bool = False) -> str | None:
     """Why the charge control cannot work at all: `CONTROL_DISABLED` when its registry entry is
     disabled, `CONTROL_MISSING` when it has no state at all, `CONTROL_UNAVAILABLE` when it has been unavailable for
     `CONTROL_UNAVAILABLE_S`; `None` when it is there, even if unavailable for a shorter while. Judged only once Home
     Assistant is running, since before that a loading integration has not written its states.
+
+    `at_rest`: the charger's own status reads no car, or a car that takes no more (`ChargerAdapter.control_at_rest`).
+    A control unavailable meanwhile is no fault: some integrations take it away while no command is valid (Zaptec's
+    switch with no car), and nothing is to start or stop. It is one again as soon as the status says a car is there to
+    charge, or cannot be read.
     """
     registry_entry = er.async_get(hass).async_get(charge_control)
     if registry_entry is not None and registry_entry.disabled_by is not None:
@@ -582,6 +587,10 @@ def charge_control_problem(hass: HomeAssistant, charge_control: str) -> str | No
     state = hass.states.get(charge_control)
     if state is None:
         return CONTROL_MISSING
-    if state.state == STATE_UNAVAILABLE and (dt_util.utcnow() - state.last_changed).total_seconds() >= CONTROL_UNAVAILABLE_S:
+    if (
+        state.state == STATE_UNAVAILABLE
+        and not at_rest
+        and (dt_util.utcnow() - state.last_changed).total_seconds() >= CONTROL_UNAVAILABLE_S
+    ):
         return CONTROL_UNAVAILABLE
     return None
