@@ -99,6 +99,7 @@ class ChargingController(
         vehicle_limit_reader: Callable[[str | None], float | None] | None = None,
         charger_power_entity_id: str | None = None,
         own_power_entity_id: str | None = None,
+        power_parts: Any = None,
     ) -> None:
         self.hass = hass
         self.entry_id = entry_id
@@ -380,6 +381,9 @@ class ChargingController(
         # The charger's own power sensor, whatever its energy is counted from: what it is read drawing where the site
         # reads no current for it (`solar_execution.charger_draw_w`), a measurement only.
         self.own_power_entity_id: str | None = own_power_entity_id or charger_power_entity_id
+        # The parts that stand in for that sensor while it cannot be read, where it is a sum (a zappi's CTs,
+        # `execution/power_parts.py`); `None` elsewhere.
+        self.power_parts: Any = power_parts
         if self.energy_from_power:
             self.energy_register_entity_id = er.async_get(hass).async_get_entity_id(
                 "sensor", DOMAIN, integrated_energy_unique_id(entry_id)

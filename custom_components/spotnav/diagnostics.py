@@ -254,6 +254,9 @@ def _charger_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, A
             # What the delivered energy is counted with (`ChargingController.energy_count`): the charger's register,
             # the energy integrated from a smart plug's or the charger's own power, or nothing, with the entities.
             "energy_count": controller.energy_count(),
+            # Where the charger's power sensor is a sum (a zappi's CTs, `execution/power_parts.py`): its parts, those
+            # learnt to add up to it, and whether they stand in for it now; null elsewhere.
+            "power_parts": None if controller.power_parts is None else controller.power_parts.snapshot(),
             # OCPP identity and role facts: which connector a write would go to, whether a unique
             # target exists, whether the station ceiling and session limit were found. Role facts,
             # not entity ids, so the redaction above stays the only place that knows what is private.

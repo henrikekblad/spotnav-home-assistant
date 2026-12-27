@@ -91,6 +91,7 @@ from .energy_register import (
     async_store_detected_register,
     async_watch_for_register,
     charger_own_power,
+    charger_power_parts,
     charger_power_counted,
 )
 from .entity_renames import async_setup_entity_renames
@@ -509,6 +510,7 @@ async def _async_setup_charger_entry(hass: HomeAssistant, entry: ChargerConfigEn
     async_move_to_own_connector(hass, entry)
     # With no register at all, a detected charger whose integration has none counts the energy from its own power.
     charger_power = charger_power_counted(hass, dict(entry.data))
+    own_power = charger_own_power(hass, dict(entry.data))
     def _learned_kwh_per_percent(vehicle_id: str | None, capacity: float | None) -> float | None:
         # The planner's learned figure for the car it plans for, once trusted, or standing in for a battery size
         # nobody states (`planning/learned_energy.py`); the preview is made after the reader, so nothing is learned
@@ -537,7 +539,8 @@ async def _async_setup_charger_entry(hass: HomeAssistant, entry: ChargerConfigEn
         soc_reader=soc_reader.read,
         vehicle_limit_reader=soc_reader.vehicle_max_percent,
         charger_power_entity_id=charger_power,
-        own_power_entity_id=charger_own_power(hass, dict(entry.data)),
+        own_power_entity_id=own_power,
+        power_parts=charger_power_parts(hass, dict(entry.data), charger_power or own_power),
     )
     data = entry.runtime_data = ChargerData(controller=controller, soc_reader=soc_reader)
     entry.async_on_unload(controller.async_shutdown)

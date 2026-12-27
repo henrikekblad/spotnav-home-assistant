@@ -98,7 +98,8 @@ from homeassistant.core import callback, HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .min_soc_floor import ORIGIN_MIN_SOC
-from .power_energy import fresh_power_w, power_max_age_s
+from .power_energy import power_max_age_s
+from .power_parts import charger_power_w
 from .target_stop import sun_fill_limit_percent
 
 from ..const import (
@@ -794,7 +795,9 @@ def _own_power_draw_w(
         ):
             return None
     max_age_s = float(site.config.get(CONF_MAX_AGE_S, DEFAULT_MAX_AGE_S))
-    return fresh_power_w(hass, entity_id, dt_util.utcnow(), power_max_age_s(max_age_s, smart_plug=entity_id == plug))
+    return charger_power_w(
+        hass, controller, entity_id, dt_util.utcnow(), power_max_age_s(max_age_s, smart_plug=entity_id == plug)
+    )
 
 
 #: A charger last seen not drawing that then cannot be read at all (its entities unavailable) counts as nothing for
