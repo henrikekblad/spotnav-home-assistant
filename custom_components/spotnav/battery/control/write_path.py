@@ -18,7 +18,7 @@ from ..emaldo_mqtt import publish_call, publish_failed
 from ..executor import ExecInputs, Executor, Op, StepResult, taken_over
 from . import safety
 from .const import HAND_BACK_DEADLINE_S, HAND_BACK_LOOK_S
-from . import follow
+from . import follow, readings_wait
 from .io import _async_service, _error_text, _failure, resolve_follows_max
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
@@ -33,6 +33,7 @@ class WritePath:
     _uids: dict[str, list[str]]
     executor: Executor | None
     export_executor: Executor | None
+    phase_wait: readings_wait.ReadingsWait
 
     async def async_tick(self, now: datetime | None = None, *, stopping: str | None = None) -> StepResult | None:
         """One look of control as it runs the plan: refused unless control is on (the routine passed)."""
@@ -142,6 +143,7 @@ class WritePath:
         result = executor.step(inputs)
         self._failed = self._timed_out = ()
         self._log(result.events)
+        readings_wait.look_step(self, inputs, result.events)
         # Where the registry has what was just taken, before the snapshot is stored and anything is written.
         self._follow_renames()
         self._log_expiry(executor, result.events)

@@ -1045,6 +1045,10 @@
           }
         }
       }
+    },
+    "battery_readings_missing": {
+      "title": "Der Heimspeicher wartet auf die Phasenwerte des Netzes bei {site}",
+      "description": "Seit {minutes} Minuten will der Batterieplan für **{site}** den Heimspeicher nutzen, aber die Netzwerte je Phase des Standorts fehlen oder sind zu alt ({entities}). Ohne sie kann SpotNav die Hauptsicherung nicht schützen und lässt den Speicher, wie er ist. Prüfe, ob diese Sensoren Werte liefern, zum Beispiel indem du ihre Integration neu lädst. Diese Meldung verschwindet von selbst, sobald die Werte zurück sind."
     }
   },
   "exceptions": {

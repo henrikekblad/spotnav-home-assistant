@@ -37,6 +37,7 @@ from .const import (
 from . import by_hand, follow, stop_record
 from .stored import _orphans, async_hand_back_stored, store_key
 from .tou import async_tou_hand_back_stored
+from .readings_wait import ReadingsWait
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
 
@@ -53,6 +54,7 @@ class Life:
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
     _by_hand_told: bool
+    phase_wait: ReadingsWait
     _uids: dict[str, list[str]]
 
     # ---- life
@@ -274,6 +276,7 @@ class Life:
             return
         self._shut_down = True
         self._closed = True
+        self.phase_wait.clear(self.hass)
         self._stop_fuse_watch()
         if self._timer_cancel is not None:
             self._timer_cancel()

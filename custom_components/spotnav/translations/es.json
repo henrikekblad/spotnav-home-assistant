@@ -1045,6 +1045,10 @@
           }
         }
       }
+    },
+    "battery_readings_missing": {
+      "title": "La batería doméstica espera los valores por fase de la red en {site}",
+      "description": "Desde hace {minutes} minutos, el plan de batería de **{site}** quiere usar la batería doméstica, pero faltan los valores de red por fase del sitio o son demasiado antiguos ({entities}). Sin ellos, SpotNav no puede proteger el fusible principal, así que deja la batería como está. Comprueba que estos sensores den valores, por ejemplo recargando su integración. Este mensaje desaparece solo en cuanto vuelvan los valores."
     }
   },
   "exceptions": {

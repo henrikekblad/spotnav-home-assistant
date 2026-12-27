@@ -1045,6 +1045,10 @@
           }
         }
       }
+    },
+    "battery_readings_missing": {
+      "title": "Hjemmebatteriet venter på nettets faseverdier på {site}",
+      "description": "I {minutes} minutter har batteriplanen for **{site}** villet bruke hjemmebatteriet, men stedets nettverdier per fase mangler eller er for gamle ({entities}). Uten dem kan SpotNav ikke beskytte hovedsikringen, så batteriet blir latt være som det er. Sjekk at sensorene gir verdier, for eksempel ved å laste inn integrasjonen deres på nytt. Meldingen forsvinner av seg selv når verdiene er tilbake."
     }
   },
   "exceptions": {
