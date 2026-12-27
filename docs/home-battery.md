@@ -189,7 +189,9 @@ effect is judged; anything unexpected hands the battery back (in Maximum Self Co
   dead-man, it is also capped so that the charge and the house's peak stay under the fuse on every phase even if
   Home Assistant stops while it runs (see [Grid charging and the main fuse](battery-grid-charging.md), per phase where the plant can). Under a hold the battery is let go at once when a phase nears the fuse
   (a kettle, the oven), and a hold meant to leave the battery idle that charges it anyway is handed back within a
-  minute.
+  minute. A hold the battery drops later and discharges under anyway (more than 0.5 kW for five minutes once the
+  hold is judged) is handed back too, and control stops for a while: a hold mode the battery ignores, such as an
+  EcoFlow "Native" Battery Hold on a firmware that drops it.
 * **What backs off first** when the fuse is short: the battery's grid charge, then the car; the car first when its
   departure has room. With the battery above the cars in the site's
   [priority list](site-and-load-balancing.md#the-priority-list) ("battery first") the car backs off before the battery.

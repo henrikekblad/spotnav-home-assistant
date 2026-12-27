@@ -5,7 +5,7 @@ and the settings a person must change first."""
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
@@ -13,12 +13,16 @@ from typing import Any
 from ..commands import TOLD_ACTION_REASONS, BrandControl, forbidden_read, reading
 from ..ledger import same
 from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME
+from ..monitor import CONFIRM_READINGS, GRACE_S, READING_GAP_S, Monitor
 from .const import (
     CHARGE_OVER_GRACE_S,
     CHARGE_OVER_KW,
     CHARGE_OVER_S,
     HOLD_CHARGE_KW,
     HOLD_CHARGE_S,
+    HOLD_DISCHARGE_FLOOR_PP,
+    HOLD_DISCHARGE_KW,
+    HOLD_DISCHARGE_S,
     MANAGEMENT_GRACE_S,
     PEAK_COVER_A,
     RATE_TOLERANCE_KW,
@@ -32,7 +36,7 @@ from .const import (
 from .fuse import _charge_margin_a, _fresh, _import_headroom_a, grid_charge_cap_kw, hold_headroom_ok
 from .helpers import _event, _writes_today
 from .management import management_problem, unread_own_labels
-from .state import ExecInputs, RoleRead
+from .state import ExecInputs, ExecState, RoleRead
 from .values import _tolerance
 
 
@@ -44,6 +48,8 @@ class Rules:
     _volts: float | None
     _inputs: int
     silenced: bool
+    monitor: Monitor
+    _next_role: Callable[[ExecState, ExecInputs], str | None]
 
     @property
     def rearm_s(self) -> float:
@@ -144,6 +150,8 @@ class Rules:
             return "headroom_unknown"
         if self._hold_charges(inputs):
             return f"not_obeyed:{ACTION_HOLD}:charging"
+        if self._hold_discharges(inputs):
+            return f"not_obeyed:{ACTION_HOLD}:discharging"
         if self._charge_over(inputs):
             return f"not_obeyed:{ACTION_GRID_CHARGE}:over"
         # The battery's own instance runs the Remote EMS it turned on; the export instance only while the battery's
@@ -274,6 +282,46 @@ class Rules:
         if state.charging_since is None:
             self.state = replace(state, charging_since=since)
         return (inputs.now - since).total_seconds() >= HOLD_CHARGE_S
+
+    def _hold_discharges(self, inputs: ExecInputs) -> bool:
+        """Whether a running hold's battery has discharged more than `HOLD_DISCHARGE_KW` for `HOLD_DISCHARGE_S`
+        (kept in the state), counted once every write of the hold reads back and the monitor has judged it (a hold
+        ignored from its start is the monitor's `no_effect`; this is one the plant drops later). Not while a peak cover has the plant
+        back in its own mode, nor in the expiry test (its silence is a fall-back on purpose). Under a hold that is a floor at the SoC (`BrandControl.hold_grid_guard`) the SoC must
+        also have fallen `HOLD_DISCHARGE_FLOOR_PP` since: the battery may reach the floor first."""
+        state = self.state
+        power = inputs.facts.power_kw
+        discharging = (
+            not self._export and state.action == ACTION_HOLD and state.covered_at is None
+            # The expiry test's silence and its retake: the plant falls back to its own mode, as asked.
+            and not inputs.expiry_probe and not self.silenced and not state.retake
+            and state.pending is None and self._next_role(state, inputs) is None
+            # The monitor judges the hold's first minutes (`no_effect`); this is a hold dropped after it took.
+            and self._monitor_settled(inputs.now)
+            and power is not None and math.isfinite(power) and power < -HOLD_DISCHARGE_KW
+        )
+        if not discharging:
+            if state.discharging_since is not None:
+                self.state = replace(state, discharging_since=None, discharging_soc=None)
+            return False
+        if state.discharging_since is None:
+            self.state = replace(state, discharging_since=inputs.now, discharging_soc=inputs.facts.soc_pct)
+            return False
+        if (inputs.now - state.discharging_since).total_seconds() < HOLD_DISCHARGE_S:
+            return False
+        if not self.control.hold_grid_guard:
+            return True
+        start, soc = state.discharging_soc, inputs.facts.soc_pct
+        return start is not None and soc is not None and start - soc >= HOLD_DISCHARGE_FLOOR_PP
+
+    def _monitor_settled(self, now: datetime) -> bool:
+        """Whether the monitor has had its say on the running command: no watch, a verdict, or past its own window
+        (`monitor.GRACE_S` and `CONFIRM_READINGS` readings, one more to spare) with no run of failing readings."""
+        watch = self.monitor.watch
+        if watch is None or watch.done:
+            return True
+        window = GRACE_S + (CONFIRM_READINGS + 1) * READING_GAP_S
+        return not watch.run and (now - watch.command.at).total_seconds() >= window
 
     def _charge_over(self, inputs: ExecInputs) -> bool:
         """Whether a running balanced grid charge has taken more from the grid than commanded for `CHARGE_OVER_S`
