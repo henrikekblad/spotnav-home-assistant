@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from types import SimpleNamespace
 from datetime import date, datetime, timedelta
 
 import pytest
 from homeassistant.core import HomeAssistant
+
+from custom_components.spotnav import event as event_platform
 
 from custom_components.spotnav.execution.charger_events import (
     CHARGER_EVENT_TYPES,
@@ -94,6 +97,61 @@ def test_a_new_plan_is_installed_once_and_a_risk_fires_when_it_begins() -> None:
     assert tracker.observe(risk) == [], "once while it lasts"
     tracker.observe(ChargerFacts(charging=False, connected=True, plan_key="p2"))
     assert kinds(tracker.observe(risk)) == ["plan_at_risk"], "and again when it comes back"
+
+
+def _risk(connected: bool | None) -> ChargerFacts:
+    return ChargerFacts(
+        charging=False, connected=connected, at_risk=True, at_risk_info={"departure_time": "05:45", "requested_kwh": 76.0}
+    )
+
+
+def _entity_facts(readings: list[tuple[ChargerFacts, bool]], monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """The events the event entity fires for successive (facts, person's Stop) readings."""
+    entity = object.__new__(event_platform.ChargerEventsEntity)
+    entity._connected = None
+    entity._snapshot = None
+    entity._tracker = ChargerEventTracker()
+    entity._entry = SimpleNamespace(entry_id="e")
+    entity._auto = SimpleNamespace(settings=lambda _entry_id: None)
+    fired = []
+    for facts, person_stop in readings:
+        monkeypatch.setattr(event_platform, "charger_facts", lambda *_args, facts=facts: facts)
+        entity.__dict__["controller"] = SimpleNamespace(held_off_by_person=person_stop)
+        fired.append(kinds(entity._tracker.observe(entity._facts())))
+    return fired
+
+
+def test_no_risk_fires_while_the_car_is_away_and_it_fires_once_plugged_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    fired = _entity_facts(
+        [
+            (ChargerFacts(charging=False, connected=False), False),
+            (_risk(False), False),
+            (_risk(None), False),
+            (_risk(True), False),
+            (_risk(True), False),
+        ],
+        monkeypatch,
+    )
+    assert fired == [[], [], [], ["plan_at_risk"], []], (
+        "an unknown reading keeps the car away; the risk that still holds fires once at the plug-in"
+    )
+
+
+def test_no_risk_fires_under_a_persons_stop_and_it_fires_once_resumed(monkeypatch: pytest.MonkeyPatch) -> None:
+    fired = _entity_facts(
+        [
+            (ChargerFacts(charging=False, connected=True), True),
+            (_risk(True), True),
+            (_risk(True), False),
+        ],
+        monkeypatch,
+    )
+    assert fired == [[], [], ["plan_at_risk"]]
+
+
+def test_a_charger_that_cannot_say_whether_a_car_is_there_still_fires_its_risk(monkeypatch: pytest.MonkeyPatch) -> None:
+    fired = _entity_facts([(ChargerFacts(charging=False, connected=None), False), (_risk(None), False)], monkeypatch)
+    assert fired == [[], ["plan_at_risk"]]
 
 
 async def test_a_charger_gets_one_event_entity_that_fires_on_charging(hass: HomeAssistant) -> None:

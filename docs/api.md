@@ -1405,7 +1405,7 @@ Each charger has one **Charger events** entity (an `event` entity). It fires:
 | `charge_finished` | the charger stops charging | `unplugged`, `energy_kwh` the charger's energy register counted since the start (when it has one), and the charge's cost: `cost`, `currency`, `average_price`, `unpriced_kwh` (below) |
 | `plugged_in` / `unplugged` | the vehicle is connected / disconnected, for a charger that can say | none |
 | `plan_installed` | a charging plan different from the one before is installed, by Auto or by hand | `start`, `end`, `periods`, `amps`, `energy_kwh`, `automatic` |
-| `plan_at_risk` | the departure cannot be met with the energy that remains (the plan is the best effort, or not one whole quarter-hour is left); once each time it becomes so | `departure_time`, `requested_kwh` |
+| `plan_at_risk` | the departure cannot be met with the energy that remains (the plan is the best effort, or not one whole quarter-hour is left); once each time it becomes so. Not while the car is known to be away or a person's Stop holds, as the notifications: a departure still at risk fires once the car is plugged in or the plan is resumed | `departure_time`, `requested_kwh` |
 
 Starting Home Assistant is not an event, and neither is a charger integration that reloads: while its charging state reads unavailable or unknown nothing is observed, and the charge is as it was last seen.
 
