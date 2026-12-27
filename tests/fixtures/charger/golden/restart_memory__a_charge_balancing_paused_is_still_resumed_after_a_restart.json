@@ -800,7 +800,8 @@ false
 "ocpp_target_source": "",
 "own_power_entity_id": null,
 "plan": null,
-"power_entity_id": null
+"power_entity_id": null,
+"power_parts": null
 }
 },
 {
@@ -2008,7 +2009,8 @@ false
 "ocpp_target_source": "",
 "own_power_entity_id": null,
 "plan": null,
-"power_entity_id": null
+"power_entity_id": null,
+"power_parts": null
 }
 },
 {

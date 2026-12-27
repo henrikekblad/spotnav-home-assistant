@@ -917,7 +917,8 @@ null
 "plan.to_vehicle_limit": false,
 "plan.unpriced": false,
 "plan.vehicle_id": null,
-"power_entity_id": null
+"power_entity_id": null,
+"power_parts": null
 }
 }
 ]
