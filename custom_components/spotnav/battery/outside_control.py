@@ -37,7 +37,8 @@ once when it is gone). During the start-up wait (`Observation.starting`, `runtim
 outside Home Assistant shows its states again only some minutes after a restart, and a verdict kept from before the
 restart must not end in between; its end after the wait is marked `after_start_wait`. An administrator may end one found by the battery's settings or behaviour at once
 ("Det var jag", `clear_by_person`): the changes counted so far are forgotten with it. Each stretch is one **occurrence**: its start and its end are each an event (`observe`),
-which the shell logs once at INFO; nothing is raised in Repairs, as nothing there is for the person to do. `told`
+which the shell logs once at INFO; only one the person may clear is said in Repairs while the battery control is on
+(`runtime._tell_outside`). `told`
 marks an occurrence found by the battery's settings or behaviour (news); one from an integration or a planner the
 person set up is not. Both are kept in the diagnostics and shown in what SpotNav detected. While SpotNav itself acts
 on the battery (`spotnav_acting`, the write path's executor active or handing back) the settings and behaviour

@@ -12,8 +12,9 @@ while the sell price is below zero), which logs what the executor's export contr
 would have saved, with or without a battery. The outside-control watch (`outside_control.py`) looks at the same
 readings: a battery another system drives is marked `externally_controlled` for every part (the plan stays a
 benchmark). Each occurrence is logged once at INFO when it starts and once when it ends, and kept in the diagnostics
-and in what SpotNav detected; nothing is raised in Repairs (nothing there is for the person to do). The Repairs
-notice an earlier version raised is deleted at start.
+and in what SpotNav detected. Only where SpotNav's battery control is on and the person may clear the verdict (changes
+another system made, "It was me – clear") is it said in Repairs, until SpotNav takes the battery again
+(`_tell_outside`); an integration or a planner the person set up is never told.
 
 Nothing here writes to a battery, an inverter or any other device: no service is called. The results are shown in
 the site's diagnostics (and so in the debug bundle) only. The write path (`control/`), behind the site's gate, takes
@@ -22,6 +23,7 @@ the hold's decision as a request (`hold_requested`) and runs it through the exec
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 from collections.abc import Callable, Mapping
@@ -555,6 +557,8 @@ class BatteryShadow:
         self._unsub_started: Callable[[], None] | None = None
         #: Whether a planner was last seen watched, not controlling (`watched_planner`), for its log line on a change.
         self._planner_watched: bool | None = None
+        # Whether the let-go battery's Repairs notice is raised now (`_tell_outside`).
+        self._outside_told = False
 
     @property
     def _hold(self) -> HoldMemory:
@@ -610,8 +614,9 @@ class BatteryShadow:
             except Exception:  # noqa: BLE001 - the battery's facts are read again at each look
                 _LOGGER.debug("SpotNav battery shadow: the start's first look failed", exc_info=True)
         self._loaded = True
-        # An earlier version raised a Repairs notice for an occurrence: it is retired, so a left-over one goes.
+        # The notice of a let-go battery is raised again by the first look that still finds it (`_tell_outside`).
         ir.async_delete_issue(self.hass, DOMAIN, outside_control_issue_id(self.site.entry_id))
+        self._outside_told = False
         try:
             await self.plan.async_start(now)
         except Exception:  # noqa: BLE001 - the plan must never stop the site; it starts without its record
@@ -794,7 +799,32 @@ class BatteryShadow:
                 event.get("reason"),
                 "" if event.get("source") is None else f", likely {event['source']}",
             )
+        self._tell_outside()
         return replace(inputs, facts=self.with_outside(facts))
+
+    def _tell_outside(self) -> None:
+        """A Repairs notice while SpotNav, its battery control on, has let the battery go because of changes another
+        system made that the person may clear (`OutsideControlWatch.clearable`, news only: `Verdict.told`). It says
+        SpotNav takes the battery again by itself, or at once on "It was me – clear", and goes once it has. An
+        integration or a planner the person set up is never told: nothing there is for the person to do."""
+        verdict = self.outside.verdict
+        control_on = False
+        with contextlib.suppress(Exception):  # words only: no control read, nothing told
+            control_on = bool(self.site.battery_control.options().enabled)
+        wanted = control_on and verdict.told and self.outside.clearable
+        if wanted == self._outside_told:
+            return
+        self._outside_told = wanted
+        issue_id = outside_control_issue_id(self.site.entry_id)
+        if not wanted:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        entry = self.hass.config_entries.async_get_entry(self.site.entry_id)
+        ir.async_create_issue(
+            self.hass, DOMAIN, issue_id, is_fixable=False, is_persistent=False, severity=ir.IssueSeverity.WARNING,
+            translation_key=OUTSIDE_CONTROL_ISSUE,
+            translation_placeholders={"site": entry.title if entry is not None else self.site.entry_id},
+        )
 
     def grid_charging(self) -> tuple[tuple[str, ...], float | None]:
         """The site's chargers charging from the grid, and what they draw together (kW, `None` when unknown)."""

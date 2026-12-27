@@ -1049,6 +1049,10 @@
     "battery_readings_missing": {
       "title": "De thuisbatterij wacht op de fasewaarden van het net bij {site}",
       "description": "Al {minutes} minuten wil het batterijplan voor **{site}** de thuisbatterij gebruiken, maar de netwaarden per fase van de locatie ontbreken of zijn te oud ({entities}). Zonder die waarden kan SpotNav de hoofdzekering niet beschermen, dus blijft de batterij zoals hij is. Controleer of deze sensoren waarden geven, bijvoorbeeld door hun integratie te herladen. Dit bericht verdwijnt vanzelf zodra de waarden terug zijn."
+    },
+    "battery_outside_control": {
+      "title": "SpotNav heeft de thuisbatterij bij {site} losgelaten",
+      "description": "Iets anders dan SpotNav heeft de standen of grenzen van de thuisbatterij bij **{site}** gewijzigd, dus SpotNav kijkt alleen mee en schrijft niets. SpotNav neemt de batterij vanzelf weer over 48 uur na het laatste teken van het andere systeem. Was jij het, bijvoorbeeld tijdens een test? Tik dan in het thuisbatterijdeel van de kaart op **Dat was ik – wissen**, en SpotNav stuurt hem meteen weer aan. Deze melding verdwijnt vanzelf zodra SpotNav de batterij weer aanstuurt."
     }
   },
   "exceptions": {

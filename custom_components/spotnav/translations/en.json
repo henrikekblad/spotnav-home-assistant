@@ -1049,6 +1049,10 @@
     "battery_readings_missing": {
       "title": "Home battery waits for the grid phase readings at {site}",
       "description": "For {minutes} minutes the battery plan for **{site}** has wanted to use the home battery, but the site's grid readings per phase are missing or too old ({entities}). Without them SpotNav cannot protect the main fuse, so it leaves the battery as it is. Check that these sensors give values, for example by reloading their integration. This message goes away by itself once the readings are back."
+    },
+    "battery_outside_control": {
+      "title": "SpotNav has let go of the home battery at {site}",
+      "description": "Something other than SpotNav changed the home battery's modes or limits at **{site}**, so SpotNav only watches it and writes nothing. It takes the battery again by itself 48 hours after the last sign of the other system. If it was you, for example during a test, press **It was me – clear** in the card's home battery section, and SpotNav controls it again at once. This message goes away by itself once SpotNav controls the battery again."
     }
   },
   "exceptions": {
