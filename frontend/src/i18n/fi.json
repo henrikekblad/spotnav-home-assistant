@@ -1265,6 +1265,8 @@
   "settings.vehicle.limitTooSoon": "Latausrajaa muutettiin alle minuutti sitten. Yritä hetken päästä uudelleen.",
   "settings.vehicle.limitFailed": "Latausrajaa ei voitu asettaa",
   "settings.vehicle.targetHelp": "Seuraa autoa kaikille latureille",
+  "settings.vehicle.limitOwn": "Auton oma raja, autoon asetettu",
+  "settings.vehicle.targetUnused": "Ei käytössä nyt: laturi suunnittelee energian mukaan (kWh)",
   "settings.vehicle.targetDefault": "(oletus)",
   "settings.vehicle.minimum": "Alin varaustaso",
   "settings.vehicle.minimumOff": "Pois",

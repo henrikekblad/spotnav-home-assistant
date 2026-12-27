@@ -1265,6 +1265,8 @@
   "settings.vehicle.limitTooSoon": "El límite se ha fijado hace menos de un minuto. Vuelve a intentarlo en breve.",
   "settings.vehicle.limitFailed": "No se ha podido fijar el límite",
   "settings.vehicle.targetHelp": "Acompaña al coche en todos los cargadores",
+  "settings.vehicle.limitOwn": "El límite propio del coche, el que está ajustado en el coche",
+  "settings.vehicle.targetUnused": "No se usa ahora: este cargador planifica por energía (kWh)",
   "settings.vehicle.targetDefault": "(predeterminado)",
   "settings.vehicle.minimum": "Nivel de carga mínimo",
   "settings.vehicle.minimumOff": "Desactivado",

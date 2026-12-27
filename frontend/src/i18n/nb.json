@@ -1265,6 +1265,8 @@
   "settings.vehicle.limitTooSoon": "Ladegrensen ble endret for under ett minutt siden. Prøv igjen om litt.",
   "settings.vehicle.limitFailed": "Kunne ikke angi ladegrensen",
   "settings.vehicle.targetHelp": "Følger bilen til alle ladere",
+  "settings.vehicle.limitOwn": "Bilens egen grense, den som er stilt inn i bilen",
+  "settings.vehicle.targetUnused": "Brukes ikke nå: laderen planlegger etter energi (kWh)",
   "settings.vehicle.targetDefault": "(standard)",
   "settings.vehicle.minimum": "Laveste ladenivå",
   "settings.vehicle.minimumOff": "Av",

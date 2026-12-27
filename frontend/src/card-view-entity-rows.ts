@@ -34,7 +34,7 @@ import {
   type NumberEditorInput,
 } from "./value-editors";
 import type { ValueWrite } from "./value-writes";
-import type { IdentifyMode, SettingsRecord } from "./types";
+import { SETTINGS_DRIVER_TARGET_SOC, type IdentifyMode, type SettingsRecord } from "./types";
 import {
   entityLabels,
   frameEditor,
@@ -1046,6 +1046,8 @@ export function createEntityRowsSection(ctx: ViewContext, settingsPage: Settings
             row,
             properties: !extra.includes(row),
             planned: row.id === model.targetVehicleId,
+            plannedByEnergy:
+              model.dashboardSettings !== null && model.dashboardSettings.driver !== SETTINGS_DRIVER_TARGET_SOC,
             charge: chargeFor(row),
             edits: input.isAdmin ? vehicleEdits(row, state.kind === "ready" ? state.config : null) : {},
             reference: vehicleReference(row),

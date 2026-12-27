@@ -1265,6 +1265,8 @@
   "settings.vehicle.limitTooSoon": "Die Ladegrenze wurde vor weniger als einer Minute gesetzt. Versuche es gleich noch einmal.",
   "settings.vehicle.limitFailed": "Ladegrenze konnte nicht gesetzt werden",
   "settings.vehicle.targetHelp": "Folgt dem Auto zu jeder Ladestation",
+  "settings.vehicle.limitOwn": "Das eigene Limit des Autos, im Auto eingestellt",
+  "settings.vehicle.targetUnused": "Derzeit nicht verwendet: diese Ladestation plant nach Energie (kWh)",
   "settings.vehicle.targetDefault": "(Standard)",
   "settings.vehicle.minimum": "Mindestladestand",
   "settings.vehicle.minimumOff": "Aus",
