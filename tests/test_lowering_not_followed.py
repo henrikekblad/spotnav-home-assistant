@@ -250,3 +250,35 @@ async def test_a_value_only_reported_again_is_no_new_reading_of_the_car(
                 hass.states.async_set(state.entity_id, state.state, dict(state.attributes), force_update=True)
         await halo.tick()
         assert halo.turn_off == [], look
+
+
+async def test_the_stop_is_counted_for_the_charger_and_one_raises_no_repairs_issue(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any
+) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.spotnav.const import DOMAIN
+    from custom_components.spotnav.site.assigned_current_follow import follow_diagnostics, follow_issue_id
+
+    halo = await _at_ten(hass, monkeypatch, freezer, "ignores")
+    for look in range(4):
+        await _look(hass, freezer, halo, look, car=16.0)
+        if halo.turn_off:
+            break
+    entry = hass.config_entries.async_get_entry(halo.cc.entry_id)
+    assert entry is not None
+    facts = follow_diagnostics(hass, entry)
+    assert facts["not_followed_stops"] == 1 and facts["this_plug_in"] == 1
+    assert ir.async_get(hass).async_get_issue(DOMAIN, follow_issue_id(entry.entry_id)) is None
+
+
+async def test_the_write_line_says_when_previous_is_the_chargers_own_reading(
+    hass: HomeAssistant, monkeypatch: Any, freezer: Any, caplog: Any
+) -> None:
+    import logging
+
+    halo = await _at_ten(hass, monkeypatch, freezer, "ignores")
+    caplog.set_level(logging.INFO, logger="custom_components.spotnav")
+    await _look(hass, freezer, halo, 0, car=16.0)
+    lines = [record.getMessage() for record in caplog.records if "active control: charger" in record.getMessage()]
+    assert any("set to 8A (previous 16A read)" in line for line in lines), lines

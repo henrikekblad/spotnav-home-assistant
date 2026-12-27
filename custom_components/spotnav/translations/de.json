@@ -1029,6 +1029,22 @@
     "charger_current_unread": {
       "title": "Der Strom von {charger} kann nicht gelesen werden",
       "description": "SpotNav kann nicht lesen, was **{charger}** zieht: Der Stromsensor liefert keinen brauchbaren Wert ({sensor}). Das Lastmanagement kann die Ladestation währenddessen nicht regeln. Wird die Hauptsicherung überlastet, wird die Ladestation auf ihren niedrigsten Strom gesenkt und pausiert, wenn das nicht reicht. Sie bleibt dann auf ihrem niedrigsten Strom oder pausiert, und ein pausierter Ladevorgang wird fortgesetzt, sobald Platz für den gesamten angeforderten Strom ist. Prüfe, ob die Integration des Sensors läuft, oder wähle in den Einstellungen des Standorts in der SpotNav-Karte einen anderen Sensor für den Strom der Ladestation. Diese Meldung verschwindet von selbst, sobald der Sensor wieder liest, spätestens wenn das Auto abgesteckt wird."
+    },
+    "assigned_current_not_followed": {
+      "title": "{charger} hat den Strom nicht gesenkt",
+      "fix_flow": {
+        "abort": {
+          "session_number_not_needed": "Die Ladestation setzt ihren Strom nicht mehr über AssignedCurrent, es muss nichts geändert werden.",
+          "session_number_missing": "Der Anschluss der Ladestation hat keine Zahl für das Stromlimit der Ladesitzung mehr, es gibt nichts zum Umstellen.",
+          "session_number_not_saved": "Die Änderung konnte nicht gespeichert werden. Wähle die Zahl stattdessen unter Konfigurieren der Ladestation."
+        },
+        "step": {
+          "confirm": {
+            "title": "Den Strom über das Ladestromlimit der Sitzung setzen?",
+            "description": "Als SpotNav den Strom von **{charger}** über OCPPs ChangeConfiguration (AssignedCurrent) gesenkt hat, hat die Ladestation den neuen Wert angenommen, aber weiter mehr gezogen. SpotNav musste den Ladevorgang stoppen, um die Hauptsicherung zu schützen, mehr als einmal, während das Auto angesteckt war. Die Zahl für das Stromlimit der Ladesitzung ({number}) ist ein anderer Weg, den Strom der Ladestation zu setzen, und Ladestationen wie diese folgen ihr. Soll SpotNav auf diese Zahl umstellen? Unter Konfigurieren der Ladestation lässt es sich wieder zurückstellen."
+          }
+        }
+      }
     }
   },
   "exceptions": {

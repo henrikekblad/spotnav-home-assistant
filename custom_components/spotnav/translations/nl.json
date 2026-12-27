@@ -1029,6 +1029,22 @@
     "charger_current_unread": {
       "title": "De stroom van {charger} kan niet worden gelezen",
       "description": "SpotNav kan niet lezen wat **{charger}** trekt: de stroomsensor geeft geen bruikbare waarde ({sensor}). Load balancing kan de laadpaal intussen niet regelen. Als de hoofdzekering wordt overbelast, wordt de laadpaal naar zijn laagste stroom verlaagd, en gepauzeerd als dat niet genoeg is. Hij blijft daarna op zijn laagste stroom of gepauzeerd, en een gepauzeerde laadbeurt gaat verder zodra er ruimte is voor alle stroom die hij vraagt. Controleer of de integratie van de sensor draait, of kies een andere sensor voor de stroom van de laadpaal in de instellingen van de locatie in de SpotNav-kaart. Dit bericht verdwijnt vanzelf zodra de sensor weer leest, en uiterlijk wanneer de auto wordt losgekoppeld."
+    },
+    "assigned_current_not_followed": {
+      "title": "{charger} heeft de stroom niet verlaagd",
+      "fix_flow": {
+        "abort": {
+          "session_number_not_needed": "De laadpaal stelt zijn stroom niet meer in via AssignedCurrent, er hoeft niets te veranderen.",
+          "session_number_missing": "De aansluiting van de laadpaal heeft geen getal voor de stroomlimiet van de laadsessie meer, er is niets om op over te schakelen.",
+          "session_number_not_saved": "De wijziging kon niet worden opgeslagen. Kies het getal in plaats daarvan onder Configureren van de laadpaal."
+        },
+        "step": {
+          "confirm": {
+            "title": "De stroom instellen via de stroomlimiet van de laadsessie?",
+            "description": "Toen SpotNav de stroom van **{charger}** verlaagde via OCPP's ChangeConfiguration (AssignedCurrent), nam de laadpaal de nieuwe waarde aan, maar bleef meer trekken. SpotNav moest het laden stoppen om de hoofdzekering te beschermen, meer dan eens terwijl de auto was aangesloten. Het getal voor de stroomlimiet van de laadsessie ({number}) is een andere manier om de stroom van de laadpaal in te stellen, en laadpalen zoals deze volgen het. Moet SpotNav overschakelen op dat getal? Je kunt het terugzetten onder Configureren van de laadpaal."
+          }
+        }
+      }
     }
   },
   "exceptions": {

@@ -9,6 +9,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import selector
 
 from ..api.entity_fields import duplicate_placeholders, MAX_AGE_MIN_S, validate_charger_entities
@@ -210,78 +211,8 @@ class SpotNavChargingOptionsFlow(config_entries.OptionsFlow):
                 if offers_control
                 else self._entry.data.get(CONF_CURRENT_CONTROL) or ""
             )
-            # Exclude this entry itself so re-saving its own entities never conflicts with itself.
-            errors = validate_charger_entities(
-                self.hass,
-                charge_control=user_input[CONF_CHARGE_CONTROL],
-                current_limit=user_input.get(CONF_CURRENT_LIMIT) or None,
-                exclude_entry_id=self._entry.entry_id,
-            )
-            path: dict[str, Any] | None = None
-            if detected and not errors:
-                stored_path = self._entry.data.get(CONF_CONTROL_PATH)
-                path = control_path_for_entity(
-                    self.hass,
-                    user_input[CONF_CHARGE_CONTROL],
-                    detected_path=stored_path if isinstance(stored_path, dict) else None,
-                    charge_control_is_identity=(
-                        user_input[CONF_CHARGE_CONTROL] == self._entry.data[CONF_CHARGE_CONTROL]
-                    ),
-                )
-                if path is None:
-                    errors = {CONF_CHARGE_CONTROL: "control_path_unknown"}
-                elif control in (CURRENT_CONTROL_NUMBER, CURRENT_CONTROL_POWER) and not user_input.get(
-                    CONF_CURRENT_LIMIT
-                ):
-                    errors = {CONF_CURRENT_CONTROL: "current_limit_required"}
+            errors = await async_save_charger_choices(self.hass, self._entry, user_input, control=control)
             if not errors:
-                updated_data = {
-                    **self._entry.data,
-                    CONF_CHARGE_CONTROL: user_input[CONF_CHARGE_CONTROL],
-                    CONF_CURRENT_LIMIT: user_input.get(CONF_CURRENT_LIMIT) or "",
-                    CONF_CURRENT_CONTROL: control,
-                    CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY) or "",
-                }
-                if updated_data[CONF_CURRENT_LIMIT] or updated_data[CONF_CURRENT_CONTROL]:
-                    # Setting a current again ends the card's "None".
-                    updated_data.pop(CONF_CURRENT_LIMIT_NONE, None)
-                if updated_data[CONF_ENERGY_REGISTER_ENTITY]:
-                    updated_data.pop(CONF_ENERGY_REGISTER_NONE, None)
-                    if updated_data[CONF_ENERGY_REGISTER_ENTITY] != self._entry.data.get(CONF_ENERGY_REGISTER_ENTITY):
-                        # A person's own register is never replaced by detection.
-                        updated_data[CONF_ENERGY_REGISTER_CHOSEN] = True
-                else:
-                    # No register of the person's own any more: nothing is kept as chosen.
-                    updated_data.pop(CONF_ENERGY_REGISTER_CHOSEN, None)
-                if not updated_data[CONF_ENERGY_REGISTER_ENTITY] and (
-                    self._entry.data.get(CONF_ENERGY_REGISTER_ENTITY)
-                    and self._entry.data.get(CONF_MODE) != MODE_OCPP
-                ):
-                    # A register cleared is a choice: it is not detected again (`energy_register.py`). An OCPP
-                    # connector's cleared override goes back to its automatic register instead.
-                    updated_data[CONF_ENERGY_REGISTER_NONE] = True
-                for key in (CONF_POWER_ENTITY, CONF_IDLE_POWER_W):
-                    # Stored only while set, so a charger without them keeps exactly its old data.
-                    if user_input.get(key):
-                        updated_data[key] = user_input[key]
-                    else:
-                        updated_data.pop(key, None)
-                if updated_data.get(CONF_IDLE_POWER_W) == DEFAULT_IDLE_POWER_W:
-                    updated_data.pop(CONF_IDLE_POWER_W)
-                if detected:
-                    updated_data[CONF_CONTROL_PATH] = path
-                if self._entry.data.get(CONF_MODE) == MODE_OCPP:
-                    # The charge control may have been re-pointed, so re-resolve the stored identity
-                    # rather than keep commanding the connector the old entity named; an unresolved
-                    # entity keeps what was stored.
-                    apply_target(
-                        updated_data,
-                        resolve_target(self.hass, charge_control=updated_data[CONF_CHARGE_CONTROL]),
-                    )
-                self.hass.config_entries.async_update_entry(
-                    self._entry, data=updated_data
-                )
-                await self.hass.config_entries.async_reload(self._entry.entry_id)
                 return self.async_create_entry(title="", data={})
             return self.async_show_form(
                 step_id="init",
@@ -958,3 +889,83 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
             or self._site_current_source_choice == SKIP_CHOICE
             or not self._entry.data.get(CONF_DIRECT_ENTITIES)
         )
+
+
+async def async_save_charger_choices(
+    hass: HomeAssistant, entry: config_entries.ConfigEntry, user_input: dict[str, Any], *, control: str
+) -> dict[str, str]:
+    """Save a charger's entity choices as Configure does (`SpotNavChargingOptionsFlow`), checked the same way, and
+    reload the charger; the errors to show instead, `{}` once saved. `control` is the current control to keep. Also
+    the Repairs fix that switches an OCPP charger to its session current limit number (`repairs.py`)."""
+    detected = entry.data.get(CONF_MODE) == MODE_DETECTED
+    # Exclude this entry itself so re-saving its own entities never conflicts with itself.
+    errors = validate_charger_entities(
+        hass,
+        charge_control=user_input[CONF_CHARGE_CONTROL],
+        current_limit=user_input.get(CONF_CURRENT_LIMIT) or None,
+        exclude_entry_id=entry.entry_id,
+    )
+    path: dict[str, Any] | None = None
+    if detected and not errors:
+        stored_path = entry.data.get(CONF_CONTROL_PATH)
+        path = control_path_for_entity(
+            hass,
+            user_input[CONF_CHARGE_CONTROL],
+            detected_path=stored_path if isinstance(stored_path, dict) else None,
+            charge_control_is_identity=(
+                user_input[CONF_CHARGE_CONTROL] == entry.data[CONF_CHARGE_CONTROL]
+            ),
+        )
+        if path is None:
+            errors = {CONF_CHARGE_CONTROL: "control_path_unknown"}
+        elif control in (CURRENT_CONTROL_NUMBER, CURRENT_CONTROL_POWER) and not user_input.get(
+            CONF_CURRENT_LIMIT
+        ):
+            errors = {CONF_CURRENT_CONTROL: "current_limit_required"}
+    if not errors:
+        updated_data = {
+            **entry.data,
+            CONF_CHARGE_CONTROL: user_input[CONF_CHARGE_CONTROL],
+            CONF_CURRENT_LIMIT: user_input.get(CONF_CURRENT_LIMIT) or "",
+            CONF_CURRENT_CONTROL: control,
+            CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY) or "",
+        }
+        if updated_data[CONF_CURRENT_LIMIT] or updated_data[CONF_CURRENT_CONTROL]:
+            # Setting a current again ends the card's "None".
+            updated_data.pop(CONF_CURRENT_LIMIT_NONE, None)
+        if updated_data[CONF_ENERGY_REGISTER_ENTITY]:
+            updated_data.pop(CONF_ENERGY_REGISTER_NONE, None)
+            if updated_data[CONF_ENERGY_REGISTER_ENTITY] != entry.data.get(CONF_ENERGY_REGISTER_ENTITY):
+                # A person's own register is never replaced by detection.
+                updated_data[CONF_ENERGY_REGISTER_CHOSEN] = True
+        else:
+            # No register of the person's own any more: nothing is kept as chosen.
+            updated_data.pop(CONF_ENERGY_REGISTER_CHOSEN, None)
+        if not updated_data[CONF_ENERGY_REGISTER_ENTITY] and (
+            entry.data.get(CONF_ENERGY_REGISTER_ENTITY)
+            and entry.data.get(CONF_MODE) != MODE_OCPP
+        ):
+            # A register cleared is a choice: it is not detected again (`energy_register.py`). An OCPP
+            # connector's cleared override goes back to its automatic register instead.
+            updated_data[CONF_ENERGY_REGISTER_NONE] = True
+        for key in (CONF_POWER_ENTITY, CONF_IDLE_POWER_W):
+            # Stored only while set, so a charger without them keeps exactly its old data.
+            if user_input.get(key):
+                updated_data[key] = user_input[key]
+            else:
+                updated_data.pop(key, None)
+        if updated_data.get(CONF_IDLE_POWER_W) == DEFAULT_IDLE_POWER_W:
+            updated_data.pop(CONF_IDLE_POWER_W)
+        if detected:
+            updated_data[CONF_CONTROL_PATH] = path
+        if entry.data.get(CONF_MODE) == MODE_OCPP:
+            # The charge control may have been re-pointed, so re-resolve the stored identity
+            # rather than keep commanding the connector the old entity named; an unresolved
+            # entity keeps what was stored.
+            apply_target(
+                updated_data,
+                resolve_target(hass, charge_control=updated_data[CONF_CHARGE_CONTROL]),
+            )
+        hass.config_entries.async_update_entry(entry, data=updated_data)
+        await hass.config_entries.async_reload(entry.entry_id)
+    return errors

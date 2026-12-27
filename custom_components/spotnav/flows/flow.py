@@ -124,6 +124,7 @@ from ..vehicles.ocpp_identity import (
 )
 from ..vehicles.vehicle_discovery import discover_ambiguous_vehicles
 from ..execution.chargers.ocpp import assigned_amps_for_connector, read_assigned_current_value
+from ..vehicles.ocpp_models import charge_point_make, prefers_session_number
 from ..execution.charger_entities import control_path_for_entity, own_mode_conflicts
 from .charger_wiring import ChargerWiringSteps
 from .charger_detection import detect_charger, DetectedCharger, identifier_domains, is_charger_device
@@ -587,9 +588,11 @@ class SpotNavChargingConfigFlow(
         return energy_register_entity_for(self.hass, target) if target is not None else None
 
     async def _current_default(self, switches: list[str]) -> tuple[str, str | None]:
-        """How the current is set by default, decided by what the charger answers, never by its make.
+        """How the current is set by default, decided by what the charger answers, and by its make only for a
+        model known to accept `AssignedCurrent` without following it (`vehicles/ocpp_models.py`): with its connector's
+        own session-current number, that number, without asking.
 
-        With one connector on offer, the charge point is asked (read only, bounded) for
+        Otherwise, with one connector on offer, the charge point is asked (read only, bounded) for
         `AssignedCurrent`: a list with this connector means `ChangeConfiguration`; an answer without
         it means not supported, and then the connector's own session-current number is used if there
         is exactly one; otherwise nothing. No answer at all (`self._probe_unreachable`) decides
@@ -605,15 +608,21 @@ class SpotNavChargingConfigFlow(
         key = (switches[0], tuple(self._ocpp_device_ids or ()), self._device_id)
         if self._current_default_cache is not None and self._current_default_cache[0] == key:
             return self._current_default_cache[1]
+        _, numbers = self._entities_for_device(self._device_id)
+        own = [n for n in numbers if session_limit_target_from_entity_id(n) == target]
+        if len(own) == 1 and prefers_session_number(*charge_point_make(self.hass, switches[0], target)):
+            # A model that accepts AssignedCurrent but does not follow it (`vehicles/ocpp_models.py`): its own
+            # session number, without asking.
+            answer: tuple[str, str | None] = (CURRENT_CONTROL_NUMBER, own[0])
+            self._current_default_cache = (key, answer)
+            return answer
         outcome = await self._probe_assigned_current(switches[0], target)
         if outcome == PROBE_UNREACHABLE:
             self._probe_unreachable = True
             return "", None
         if outcome == PROBE_SUPPORTED:
-            answer: tuple[str, str | None] = (CURRENT_CONTROL_CHANGE_CONFIGURATION, None)
+            answer = (CURRENT_CONTROL_CHANGE_CONFIGURATION, None)
         else:
-            _, numbers = self._entities_for_device(self._device_id)
-            own = [n for n in numbers if session_limit_target_from_entity_id(n) == target]
             answer = (CURRENT_CONTROL_NUMBER, own[0]) if len(own) == 1 else ("", None)
         self._current_default_cache = (key, answer)
         return answer

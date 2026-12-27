@@ -1029,6 +1029,22 @@
     "charger_current_unread": {
       "title": "The current of {charger} cannot be read",
       "description": "SpotNav cannot read what **{charger}** draws: its current sensor gives no usable value ({sensor}). Load balancing cannot regulate the charger meanwhile. If the main fuse is overloaded, the charger is lowered to its lowest current, and paused if that is not enough. It then stays at its lowest current or paused, and a paused charge resumes once there is room for all the current it asks for. Check that the sensor's integration is running, or choose another sensor for the charger's current in the site's settings in the SpotNav card. This message goes away by itself once the sensor reads again, and at the latest when the car is unplugged."
+    },
+    "assigned_current_not_followed": {
+      "title": "{charger} did not lower its current",
+      "fix_flow": {
+        "abort": {
+          "session_number_not_needed": "The charger no longer sets its current through AssignedCurrent, so nothing needs to change.",
+          "session_number_missing": "The charger's connector has no session current limit number any more, so there is nothing to switch to.",
+          "session_number_not_saved": "The change could not be saved. Choose the number under the charger's Configure instead."
+        },
+        "step": {
+          "confirm": {
+            "title": "Set the current through the session current limit?",
+            "description": "When SpotNav lowered the current of **{charger}** through OCPP's ChangeConfiguration (AssignedCurrent), the charger accepted the new value but went on drawing more. SpotNav had to stop the charge to protect the main fuse, more than once while the car was plugged in. The charger's session current limit number ({number}) is another way to set its current, and chargers like this one follow it. Switch SpotNav to that number? You can change it back under the charger's Configure."
+          }
+        }
+      }
     }
   },
   "exceptions": {

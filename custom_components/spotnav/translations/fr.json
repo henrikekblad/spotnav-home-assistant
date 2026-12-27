@@ -1029,6 +1029,22 @@
     "charger_current_unread": {
       "title": "Le courant de {charger} ne peut pas être lu",
       "description": "SpotNav ne peut pas lire ce que **{charger}** consomme : son capteur de courant ne donne aucune valeur utilisable ({sensor}). L'équilibrage de charge ne peut pas réguler la borne pendant ce temps. Si le fusible principal est surchargé, la borne est abaissée à son courant le plus bas, puis mise en pause si cela ne suffit pas. Elle reste ensuite à son courant le plus bas ou en pause, et une charge en pause reprend dès qu'il y a de la place pour tout le courant qu'elle demande. Vérifiez que l'intégration du capteur fonctionne, ou choisissez un autre capteur pour le courant de la borne dans les réglages du site, dans la carte SpotNav. Ce message disparaît de lui-même dès que le capteur lit de nouveau, et au plus tard quand la voiture est débranchée."
+    },
+    "assigned_current_not_followed": {
+      "title": "{charger} n'a pas baissé son courant",
+      "fix_flow": {
+        "abort": {
+          "session_number_not_needed": "La borne ne règle plus son courant par AssignedCurrent : rien à changer.",
+          "session_number_missing": "Le connecteur de la borne n'a plus de nombre de limite de courant de session : il n'y a rien vers quoi basculer.",
+          "session_number_not_saved": "Le changement n'a pas pu être enregistré. Choisissez plutôt le nombre dans Configurer de la borne."
+        },
+        "step": {
+          "confirm": {
+            "title": "Régler le courant par la limite de courant de la session ?",
+            "description": "Quand SpotNav a baissé le courant de **{charger}** par le ChangeConfiguration d'OCPP (AssignedCurrent), la borne a accepté la nouvelle valeur mais a continué à consommer davantage. SpotNav a dû arrêter la charge pour protéger le fusible principal, plus d'une fois pendant que la voiture était branchée. Le nombre de la limite de courant de la session de charge ({number}) est une autre façon de régler le courant de la borne, et les bornes comme celle-ci le suivent. Passer SpotNav sur ce nombre ? Vous pouvez revenir en arrière dans Configurer de la borne."
+          }
+        }
+      }
     }
   },
   "exceptions": {
