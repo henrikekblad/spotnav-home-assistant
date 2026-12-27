@@ -32,11 +32,9 @@ HOLD_CHARGE_KW: Final = 0.5
 HOLD_CHARGE_S: Final = 60.0
 #: A hold whose battery discharges more than this (kW) for this long (s), counted only once every write of the hold
 #: reads back, did not take it: a mode the plant ignores (an EcoFlow "Native" hold on a firmware that drops it).
-#: Under a hold that is a floor at the SoC (`BrandControl.hold_grid_guard`) the battery may still discharge down to
-#: the floor, so the SoC must also have fallen this much (percentage points) meanwhile.
+#: Not judged under a hold that is a floor at the SoC (`BrandControl.hold_grid_guard`): it may discharge to the floor.
 HOLD_DISCHARGE_KW: Final = 0.5
 HOLD_DISCHARGE_S: Final = 300.0
-HOLD_DISCHARGE_FLOOR_PP: Final = 2.0
 #: A balanced grid charge that takes more from the grid than commanded (the lesser of its charge and the site's
 #: import, over the rate by this much (kW) or a quarter of it, whichever is more) for this long (s), judged from this
 #: long after its rate last changed (s; at least the recipe's read-back wait), did not take its rate: a wrong base

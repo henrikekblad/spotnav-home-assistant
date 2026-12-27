@@ -109,8 +109,8 @@ How it acts (`step`, one look every few seconds; pure, the shell does the writes
   monitor's `no_effect`), was dropped by the plant (a mode the plant ignores: an EcoFlow "Native"
   hold on a firmware that drops it), so it is handed back and the control blocked (`not_obeyed:hold:discharging`),
   the block clearing by itself as the charging one does. Never under a peak cover or in the expiry test (its
-  silence is a fall-back on purpose). Under a hold that is a floor at the SoC (`BrandControl.hold_grid_guard`) the
-  battery may discharge down to the floor, so the SoC must also have fallen `HOLD_DISCHARGE_FLOOR_PP` meanwhile.
+  silence is a fall-back on purpose) or on a reading that is not fresh. Not under a hold that is a floor at the SoC
+  (`BrandControl.hold_grid_guard`): the battery may discharge down to the floor, which bounds it.
 * **A hold that follows a sun surplus** (`HoldVariant.surplus`, `commands.HoldSurplus`): its charge limit is set
   to the sun's surplus now (`house_net_kw` below zero), so the sun is stored and nothing is taken from the grid
   (`_follow_surplus`). A new limit is written past the deadband or at 0, a raise no sooner than the recipe's gap
@@ -252,7 +252,6 @@ from .const import (
     HEADROOM_MARGIN_A,
     HOLD_CHARGE_KW,
     HOLD_CHARGE_S,
-    HOLD_DISCHARGE_FLOOR_PP,
     HOLD_DISCHARGE_KW,
     HOLD_DISCHARGE_S,
     LAPSES_A_DAY,
@@ -337,7 +336,6 @@ __all__ = [
     "fuse_look_needed",
     "HOLD_CHARGE_KW",
     "HOLD_CHARGE_S",
-    "HOLD_DISCHARGE_FLOOR_PP",
     "HOLD_DISCHARGE_KW",
     "HOLD_DISCHARGE_S",
     "LAPSES_A_DAY",

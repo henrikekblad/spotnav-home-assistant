@@ -1,6 +1,6 @@
 """A hold whose battery discharges did not take it (`not_obeyed:hold:discharging`): a mode the plant ignores, as an
 EcoFlow "Native" hold on a firmware that drops it. Counted only once every write of the hold reads back and the monitor
-has judged it (a hold ignored from its start is the monitor's `no_effect`), never under a peak cover or the expiry test's silence, and under a hold that is a floor at the SoC only once the SoC fell too."""
+has judged it (a hold ignored from its start is the monitor's `no_effect`), never under a peak cover, the expiry test's silence or a frozen reading, and never under a hold that is a floor at the SoC."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from datetime import timedelta
 
 from custom_components.spotnav.battery.commands import GOODWE_CONTROL, control_for
 from custom_components.spotnav.battery.executor import (
-    HOLD_DISCHARGE_FLOOR_PP,
     HOLD_DISCHARGE_S,
     MANAGEMENT_BLOCK_S,
     Executor,
@@ -69,20 +68,17 @@ def test_the_expiry_tests_fall_back_is_no_discharge_against_the_hold() -> None:
     assert not any(str(e["reason"]).startswith("not_obeyed") for e in events(results, "hand_back"))
 
 
-def test_under_a_floor_hold_the_soc_must_fall_as_well() -> None:
+def test_a_floor_hold_may_discharge_down_to_its_floor() -> None:
     assert GOODWE_CONTROL.hold_grid_guard
     executor = Executor(GOODWE_CONTROL)
     from tests.test_battery_goodwe_tesla import GOODWE_STATES, _Fake
 
     battery = _Fake(GOODWE_CONTROL, dict(GOODWE_STATES), soc_pct=42.7)
-    now, _ = run(executor, battery, T0, _looks(900), "hold")
+    now, _ = run(executor, battery, T0, _looks(900), "hold", power_kw=0.0)
     assert executor.state.phase == "active"
-    # Down to the floor: discharging long, the SoC barely moves.
-    now, results = run(executor, battery, now, _looks(2 * HOLD_DISCHARGE_S), "hold", power_kw=-2.0)
-    assert events(results, "hand_back") == []
-    battery.soc_pct = 42.7 - HOLD_DISCHARGE_FLOOR_PP
-    _now, results = run(executor, battery, now, 2, "hold", power_kw=-2.0)
-    assert events(results, "hand_back")[0]["reason"] == "not_obeyed:hold:discharging"
+    battery.soc_pct = 38.0
+    _now, results = run(executor, battery, now, _looks(4 * HOLD_DISCHARGE_S), "hold", power_kw=-2.0)
+    assert not any(str(e["reason"]).endswith(":discharging") for e in events(results, "hand_back"))
 
 
 def test_a_hold_ignored_from_its_start_is_left_to_the_monitor() -> None:

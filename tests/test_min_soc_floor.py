@@ -17,6 +17,7 @@ from custom_components.spotnav.execution.min_soc_floor import (
     effective_floor,
     FLOOR_END,
     FLOOR_NONE,
+    OLD_BELOW_FLOOR_MAX_AGE_S,
     FLOOR_RESTART_MARGIN_PERCENT,
     FLOOR_START,
     FloorFacts,
@@ -57,6 +58,18 @@ def test_a_level_is_known_fresh_estimated_or_read_since_the_plug_in() -> None:
     assert known_soc(soc_percent=25, estimated=False, age_s=3600, plugged_in_at=None, now=T0) is None
     assert known_soc(soc_percent=None, estimated=False, age_s=10, plugged_in_at=plugged, now=T0) is None
     assert known_soc(soc_percent=25, estimated=False, age_s=None, plugged_in_at=plugged, now=T0) is None
+
+
+def test_a_reading_below_the_floor_older_than_a_day_stays_unknown() -> None:
+    plugged = T0 - timedelta(hours=1)
+    assert known_soc(
+        soc_percent=5, estimated=False, age_s=OLD_BELOW_FLOOR_MAX_AGE_S, plugged_in_at=plugged, now=T0,
+        floor_percent=20,
+    ) == 5
+    assert known_soc(
+        soc_percent=5, estimated=False, age_s=OLD_BELOW_FLOOR_MAX_AGE_S + 60, plugged_in_at=plugged, now=T0,
+        floor_percent=20,
+    ) is None, "an integration quiet for days: the car may have been charged elsewhere"
 
 
 def test_a_reading_from_before_the_plug_in_counts_when_already_below_the_floor() -> None:

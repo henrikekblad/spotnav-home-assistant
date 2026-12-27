@@ -20,7 +20,6 @@ from .const import (
     CHARGE_OVER_S,
     HOLD_CHARGE_KW,
     HOLD_CHARGE_S,
-    HOLD_DISCHARGE_FLOOR_PP,
     HOLD_DISCHARGE_KW,
     HOLD_DISCHARGE_S,
     MANAGEMENT_GRACE_S,
@@ -287,8 +286,9 @@ class Rules:
         """Whether a running hold's battery has discharged more than `HOLD_DISCHARGE_KW` for `HOLD_DISCHARGE_S`
         (kept in the state), counted once every write of the hold reads back and the monitor has judged it (a hold
         ignored from its start is the monitor's `no_effect`; this is one the plant drops later). Not while a peak cover has the plant
-        back in its own mode, nor in the expiry test (its silence is a fall-back on purpose). Under a hold that is a floor at the SoC (`BrandControl.hold_grid_guard`) the SoC must
-        also have fallen `HOLD_DISCHARGE_FLOOR_PP` since: the battery may reach the floor first."""
+        back in its own mode, nor in the expiry test (its silence is a fall-back on purpose), nor on a reading that is not
+        fresh. Not under a hold that is a floor at the SoC (`BrandControl.hold_grid_guard`): the battery may discharge
+        down to the floor, which bounds that discharge itself."""
         state = self.state
         power = inputs.facts.power_kw
         discharging = (
@@ -298,21 +298,21 @@ class Rules:
             and state.pending is None and self._next_role(state, inputs) is None
             # The monitor judges the hold's first minutes (`no_effect`); this is a hold dropped after it took.
             and self._monitor_settled(inputs.now)
+            # A hold that is a floor at the SoC (Tesla's reserve, GoodWe's depth of discharge) may discharge down to
+            # the floor, which the plant may have set below the SoC now: the floor bounds that discharge itself.
+            and not self.control.hold_grid_guard
+            # A frozen reading (ridden out while the plant is silent) is no discharge seen.
+            and _fresh(inputs)
             and power is not None and math.isfinite(power) and power < -HOLD_DISCHARGE_KW
         )
         if not discharging:
             if state.discharging_since is not None:
-                self.state = replace(state, discharging_since=None, discharging_soc=None)
+                self.state = replace(state, discharging_since=None)
             return False
         if state.discharging_since is None:
-            self.state = replace(state, discharging_since=inputs.now, discharging_soc=inputs.facts.soc_pct)
+            self.state = replace(state, discharging_since=inputs.now)
             return False
-        if (inputs.now - state.discharging_since).total_seconds() < HOLD_DISCHARGE_S:
-            return False
-        if not self.control.hold_grid_guard:
-            return True
-        start, soc = state.discharging_soc, inputs.facts.soc_pct
-        return start is not None and soc is not None and start - soc >= HOLD_DISCHARGE_FLOOR_PP
+        return (inputs.now - state.discharging_since).total_seconds() >= HOLD_DISCHARGE_S
 
     def _monitor_settled(self, now: datetime) -> bool:
         """Whether the monitor has had its say on the running command: no watch, a verdict, or past its own window
