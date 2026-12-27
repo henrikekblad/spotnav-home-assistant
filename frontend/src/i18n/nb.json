@@ -987,6 +987,7 @@
   "entity.vehicle.several": "Kjøretøyet har flere batterisensorer. Automatisk gjenkjenning kan ikke velge mellom dem, så ladenivået leses ikke før du velger en.",
   "entity.error.field.unknownVehicle": "Kjøretøyet finnes ikke lenger.",
   "entity.error.field.inverterSensor": "Det er inverterens egen sensor, ikke strømmåleren ved hovedsikringen: husets forbruk vises aldri i den. Velg strømmålerens sensor.",
+  "entity.error.field.ownEntity": "Det er en av SpotNavs egne entiteter, ikke laderens. Velg laderens egen entitet.",
   "issue.targetSocUnknown": "Ladenivåmålet kan ikke planlegges: bilens ladenivå eller batterikapasitet er ukjent. Åpne Plan for å velge sensor eller oppgi kapasiteten.",
   "settings.plan.mode.legend": "Lad etter",
   "settings.plan.mode.energy": "Energi · kWh",
