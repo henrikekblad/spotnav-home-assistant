@@ -1536,7 +1536,8 @@ class SpotNavChargingConfigFlow(
                 device_entries = er.async_entries_for_device(entities, device.id, include_disabled_entities=True)
                 profile = device_profile(domains.get(device.config_entry_id), device_entries)
                 if profile is not None and not is_charger_device(profile, device_entries):
-                    # A Sigenergy plant, inverter or battery: the platform's other devices are not chargers.
+                    # A Sigenergy plant, inverter or battery, a Zaptec installation: the platform's other devices are
+                    # not chargers.
                     continue
             label = device.name_by_user or device.name or device.id
             area = areas.async_get_area(device.area_id) if device.area_id else None

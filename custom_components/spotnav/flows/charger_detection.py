@@ -542,7 +542,7 @@ def detect_charger(hass: HomeAssistant, device_id: str) -> DetectedCharger | Non
         found.notes.append("platform_not_known")
         return found
     if not is_charger_device(profile, all_entries):
-        # Another device of a platform that also has chargers (a Sigenergy inverter or battery).
+        # Another device of a platform that also has chargers (a Sigenergy inverter or battery, a Zaptec installation).
         found.notes.append("not_a_charger_device")
         return found
     found.role = profile.role

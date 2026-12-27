@@ -235,3 +235,31 @@ async def test_a_zaptec_installation_with_two_chargers_offers_no_current(hass: H
     assert "installation_shared" in found.notes
     # The charge control still works: it is this charger's own.
     assert found.charge_control == "switch.zaptec_charger_operation_mode"
+
+
+async def test_a_zaptec_installation_is_no_charger_device(hass: HomeAssistant) -> None:
+    """The Installation device shares the platform and carries the limit and the available currents, never a charger's
+    status or switch: nothing is detected on it, so it is neither listed nor set up as a charger."""
+    ids = register_shape(hass, SHAPES["zaptec"])
+
+    found = detect_charger(hass, ids["installation_device_id"])
+
+    assert found is not None and found.role is None
+    assert found.notes == ["not_a_charger_device"]
+    assert found.charge_control is None and found.current_limit is None and found.current_entities == []
+
+
+async def test_the_charger_list_offers_a_zaptec_charger_and_not_its_installation(hass: HomeAssistant) -> None:
+    from custom_components.spotnav.const import CONF_ENTRY_TYPE, CONF_MODE, DOMAIN, ENTRY_TYPE_CHARGER, MODE_DETECTED
+
+    ids = register_shape(hass, SHAPES["zaptec"])
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_ENTRY_TYPE: ENTRY_TYPE_CHARGER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_MODE: MODE_DETECTED})
+    assert result["step_id"] == "detect_device"
+    flow = hass.config_entries.flow._progress[result["flow_id"]]
+
+    offered = [option["value"] for option in flow._charger_device_options()]
+
+    assert offered == [ids["device_id"]]
+
