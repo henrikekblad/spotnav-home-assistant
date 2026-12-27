@@ -115,6 +115,7 @@
   "issue.chargerMissing": "Die eingerichtete Ladestation ist nicht nutzbar: Sie ist unbekannt, nicht geladen oder ein Standort.",
   "issue.chargeControlMissing": "Die Ladesteuerung {entity} existiert nicht mehr. Sie wurde wahrscheinlich umbenannt oder entfernt: Wähle die Steuerung der Ladestation in ihren Einstellungen neu.",
   "issue.chargeControlDisabled": "Die Ladesteuerung {entity} ist in Home Assistant deaktiviert, daher kann SpotNav die Ladestation nicht starten oder stoppen. Aktiviere sie wieder.",
+  "issue.chargeControlUnavailable": "Die Ladesteuerung {entity} ist seit über einer halben Stunde nicht verfügbar, daher kann SpotNav die Wallbox weder starten noch stoppen. Lade die Integration der Wallbox unter Einstellungen → Geräte & Dienste neu und prüfe, ob die Wallbox online ist.",
   "status.finishSetupArea": "Einrichtung abschließen: Wähle eine Preiszone in den Einstellungen.",
   "status.finishSetup": "Einrichtung in den Einstellungen abschließen: {fields}.",
   "status.settingsSuggested": "Vorgeschlagen anhand deines Standorts und deiner Ladestation – prüfe die Einstellungen.",

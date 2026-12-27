@@ -628,10 +628,13 @@ export function releaseConfirmText(status: Status | null, format: FormatContext,
   return sentences.join(" ");
 }
 
-/** The wording for why a charger is unavailable when its charge control is gone or disabled. */
+/** The wording for why a charger is unavailable when its charge control is gone, disabled or unavailable for long. */
 function chargerProblemKey(problem: StatusParam | undefined): TranslationKey | null {
   if (problem === "control_missing") {
     return "issue.chargeControlMissing";
+  }
+  if (problem === "control_unavailable") {
+    return "issue.chargeControlUnavailable";
   }
   return problem === "control_disabled" ? "issue.chargeControlDisabled" : null;
 }

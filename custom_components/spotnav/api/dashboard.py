@@ -283,8 +283,8 @@ class CapturedCharger:
     charger_name: str
     available: bool
     capabilities: tuple[tuple[str, bool], ...]
-    #: Why the charger is unavailable when its charge control is gone or disabled (`control_missing`,
-    #: `control_disabled`), with the entity id; `None` otherwise.
+    #: Why the charger is unavailable when its charge control is gone, disabled or unavailable for half an hour
+    #: (`control_missing`, `control_disabled`, `control_unavailable`), with the entity id; `None` otherwise.
     problem: str | None = None
     problem_entity: str | None = None
 

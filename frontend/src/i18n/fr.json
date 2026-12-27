@@ -115,6 +115,7 @@
   "issue.chargerMissing": "La borne configurée n'est pas utilisable : elle est inconnue, non chargée ou est un site.",
   "issue.chargeControlMissing": "La commande de charge {entity} n'existe plus. Elle a probablement été renommée ou supprimée : choisissez à nouveau la commande de la borne dans ses paramètres.",
   "issue.chargeControlDisabled": "La commande de charge {entity} est désactivée dans Home Assistant, SpotNav ne peut donc pas démarrer ni arrêter la borne. Réactivez-la.",
+  "issue.chargeControlUnavailable": "La commande de charge {entity} est indisponible depuis plus d'une demi-heure : SpotNav ne peut ni démarrer ni arrêter la borne. Rechargez l'intégration de la borne dans Paramètres → Appareils et services, et vérifiez que la borne est en ligne.",
   "status.finishSetupArea": "Terminez la configuration : choisissez une zone de prix dans les Paramètres.",
   "status.finishSetup": "Terminez la configuration dans les Paramètres : {fields}.",
   "status.settingsSuggested": "Suggéré d'après votre emplacement et votre borne – vérifiez les Paramètres.",

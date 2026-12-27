@@ -115,6 +115,7 @@
   "issue.chargerMissing": "De ingestelde laadpaal is niet bruikbaar: hij is onbekend, niet geladen of een locatie.",
   "issue.chargeControlMissing": "De laadbediening {entity} bestaat niet meer. Waarschijnlijk is hij hernoemd of verwijderd: kies de bediening van de laadpaal opnieuw in de instellingen.",
   "issue.chargeControlDisabled": "De laadbediening {entity} is uitgeschakeld in Home Assistant, dus SpotNav kan de laadpaal niet starten of stoppen. Schakel hem weer in.",
+  "issue.chargeControlUnavailable": "De laadbediening {entity} is al meer dan een half uur niet beschikbaar, dus SpotNav kan de laadpaal niet starten of stoppen. Herlaad de integratie van de laadpaal via Instellingen → Apparaten & diensten en controleer of de laadpaal online is.",
   "status.finishSetupArea": "Rond de installatie af: kies een prijsgebied in Instellingen.",
   "status.finishSetup": "Rond de installatie af in Instellingen: {fields}.",
   "status.settingsSuggested": "Voorgesteld op basis van je locatie en laadpaal – controleer Instellingen.",

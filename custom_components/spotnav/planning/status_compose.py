@@ -195,8 +195,8 @@ QUIET_PLANNING_REASONS: Final = frozenset(
 
 # Every status code, its tone and its param names; a test pins this table.
 STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
-    # `problem` says why when the charge control is gone or disabled (`control_missing`,
-    # `control_disabled`), with its `entity`; both are `None` for any other reason.
+    # `problem` says why when the charge control is gone, disabled or unavailable for half an hour (`control_missing`,
+    # `control_disabled`, `control_unavailable`), with its `entity`; both are `None` for any other reason.
     # The first minutes after start: what is not yet known is not answered with a fallback. Alone.
     "starting_up": (TONE_NORMAL, ()),
     # A plug-in's car is being identified: SpotNav looks at what the cars report (`waiting`), or the question

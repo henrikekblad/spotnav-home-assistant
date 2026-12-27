@@ -188,6 +188,37 @@ async def test_a_disabled_or_removed_charge_control_says_which_and_names_the_ent
     assert capture_charger(hass, entry).problem is None
 
 
+async def test_a_charge_control_unavailable_for_half_an_hour_is_told(hass: HomeAssistant, offline_relay) -> None:
+    """A charger integration that is down leaves SpotNav unable to start or stop: said once it has lasted, not for a
+    reload."""
+    from datetime import timedelta
+    from unittest.mock import patch
+
+    from custom_components.spotnav.api.dashboard import capture_charger
+    from custom_components.spotnav.execution.charger_entities import CONTROL_UNAVAILABLE_S
+
+    from .world import setup_charger
+
+    hass.states.async_set("switch.garage", "off")
+    entry = await setup_charger(hass, charge_control="switch.garage")
+    hass.states.async_set("switch.garage", "unavailable")
+    assert capture_charger(hass, entry).problem is None
+
+    went = hass.states.get("switch.garage").last_changed
+    later = went + timedelta(seconds=CONTROL_UNAVAILABLE_S)
+    with patch("custom_components.spotnav.execution.charger_entities.dt_util.utcnow", return_value=later):
+        captured = capture_charger(hass, entry)
+    assert (captured.available, captured.problem, captured.problem_entity) == (
+        False,
+        "control_unavailable",
+        "switch.garage",
+    )
+
+    hass.states.async_set("switch.garage", "off")
+    with patch("custom_components.spotnav.execution.charger_entities.dt_util.utcnow", return_value=later):
+        assert capture_charger(hass, entry).problem is None
+
+
 async def test_renaming_the_charge_control_follows_the_new_entity_id(hass: HomeAssistant, offline_relay) -> None:
     from homeassistant.helpers import entity_registry as er
 
