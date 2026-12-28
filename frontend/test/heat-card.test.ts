@@ -262,6 +262,9 @@ describe("the front", () => {
     const card = body(pump, "en");
     expect(card.querySelector("[data-step]")).toBeNull();
     expect(card.querySelector("svg [class]")).not.toBeNull();
+    // Without the steps the dial has the row to itself, not the first step's narrow column.
+    expect(card.querySelector<HTMLElement>(".spotnav-heat-dial-wrap")!.dataset["readOnly"]).toBe("true");
+    expect(body(answer()).querySelector<HTMLElement>(".spotnav-heat-dial-wrap")!.dataset["readOnly"]).toBeUndefined();
     expect(card.querySelector("button[data-mode]")).toBeNull();
     expect(card.querySelector("[data-line='shadow']")).toBeNull();
     // A household member cannot open the settings: the line says only what SpotNav does.
