@@ -462,6 +462,10 @@ export interface DialSpec {
 /** A dial with − and + beside it (the heat card's thermostat, and the pool's, the spa's and the sauna's). */
 export function dialBlock(doc: Document, language: Language, spec: DialSpec): HTMLElement {
   const wrap = element(doc, "div", X.dialWrap);
+  if (spec.readOnly) {
+    // No − and + to stand beside it: the dial takes the whole row, not the narrow column of a step button.
+    wrap.dataset["readOnly"] = "true";
+  }
   const span = spec.max - spec.min;
   const share = (value: number): number => Math.min(1, Math.max(0, (value - spec.min) / span));
   const step = (delta: number, label: string, text: string, disabled: boolean): HTMLButtonElement => {
