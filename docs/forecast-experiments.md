@@ -219,9 +219,11 @@ over today's on the 76 days. Summer is untested at decision level; the forecast-
   not an orientation effect (changing the directions leaves the day total unchanged). Still, check that a provider
   setting was not typed in the wrong azimuth convention: Solcast counts from north, east negative.
 
-**What comes next.** Both our own forecast and the sun-position factor run in the background only, and feed no
-plan. The irradiance is fetched from Open-Meteo by the user's own install, at a position rounded to 0.1 degrees.
-They are promoted only after a season of logs shows they earn money.
+**What comes next.** The sun-position factor runs in the background only, and feeds no plan. Our own forecast
+(`own_sunpos`) feeds the plans only on a site that chooses it as its source, offered where no forecast integration
+is set up: over 284 site-days in late 2026 it was about as good as the corrected provider forecast, and it ran low,
+the safe side for Hybrid. The irradiance is fetched from Open-Meteo by the user's own install, at a position rounded
+to 0.1 degrees.
 
 ## Caveats
 

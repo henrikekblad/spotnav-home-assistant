@@ -30,6 +30,10 @@
         {
           "id": "fx_roof",
           "title": "Roof"
+        },
+        {
+          "id": "spotnav_own",
+          "title": "SpotNav (own)"
         }
       ],
       "selected": []

@@ -8,8 +8,9 @@ import asyncio
 import logging
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
@@ -18,10 +19,14 @@ from ..emaldo_mqtt import publish_call, publish_failed
 from ..executor import ExecInputs, Executor, Op, StepResult, taken_over
 from . import safety
 from .const import HAND_BACK_DEADLINE_S, HAND_BACK_LOOK_S
-from . import follow
+from . import follow, readings_wait
 from .io import _async_service, _error_text, _failure, resolve_follows_max
 
-_LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
+_LOGGER = logging.getLogger(__package__)
+
+#: The roles written with Home Assistant's own entity services (`commands.service_call`): a call to an unavailable
+#: entity of these is skipped without an error.
+_ENTITY_METHODS = frozenset({"number", "select", "switch", "button"})  # the shell's one logger, whichever of its modules logs
 
 
 class WritePath:
@@ -33,6 +38,12 @@ class WritePath:
     _uids: dict[str, list[str]]
     executor: Executor | None
     export_executor: Executor | None
+    phase_wait: readings_wait.ReadingsWait
+    #: The entities said unavailable (`_entity_unavailable`) and not written since: said once, not at every look.
+    _unavailable_said: frozenset[str] = frozenset()
+
+    if TYPE_CHECKING:
+        def _log(self, events: Any) -> None: ...
 
     async def async_tick(self, now: datetime | None = None, *, stopping: str | None = None) -> StepResult | None:
         """One look of control as it runs the plan: refused unless control is on (the routine passed)."""
@@ -142,6 +153,7 @@ class WritePath:
         result = executor.step(inputs)
         self._failed = self._timed_out = ()
         self._log(result.events)
+        readings_wait.look_step(self, inputs, result.events)
         # Where the registry has what was just taken, before the snapshot is stored and anything is written.
         self._follow_renames()
         self._log_expiry(executor, result.events)
@@ -201,6 +213,15 @@ class WritePath:
                     timed_out.append(op.role)
         return tuple(failed), tuple(timed_out)
 
+    def _entity_unavailable(self, op: Op, method: str) -> bool:
+        """Whether this write is an entity service's (`number.set_value` on a `number`, `_ENTITY_METHODS`) to an entity Home Assistant
+        has as unavailable now: one the call would skip in silence."""
+        entity_id = op.entity_id
+        if method not in _ENTITY_METHODS or not isinstance(entity_id, str) or entity_id.split(".", 1)[0] != method:
+            return False
+        state = self.hass.states.get(entity_id)
+        return state is not None and state.state == STATE_UNAVAILABLE
+
     async def _async_write(self, op: Op, executor: Executor, *, allowed: bool) -> str | None:
         """One write; why it was not taken (refused, or the service call raised or was given up on: the executor
         counts it as not taken), `None` when it was. A write that is not a restore is refused unless the caller's
@@ -215,6 +236,21 @@ class WritePath:
             _LOGGER.warning("Battery control: %s shows no maximum to follow; it was not written", op.role)
             return "service_failed"
         op = resolved
+        if self._entity_unavailable(op, str(role.method)):
+            # Home Assistant skips an entity service's call to an unavailable entity without an error: the write would
+            # read as taken and only its read-back would fail. Said as what it is, once while it stays so, and not
+            # taken.
+            if op.entity_id not in self._unavailable_said:
+                self._unavailable_said = self._unavailable_said | {str(op.entity_id)}
+                _LOGGER.warning(
+                    "Battery control: %s (%s) is unavailable in Home Assistant; %s was not written",
+                    op.entity_id, op.role, op.method,
+                )
+                self._log([{"at": dt_util.now().isoformat(), "kind": "entity_unavailable", "reason": op.role,
+                            "entity_id": op.entity_id}])
+            return "service_failed"
+        if op.entity_id in self._unavailable_said:
+            self._unavailable_said = self._unavailable_said - {str(op.entity_id)}
         domain, service = op.method, "no call"
         data: dict[str, Any] | None = None
         try:

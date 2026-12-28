@@ -37,6 +37,8 @@ export interface VehicleSummaryInput {
   /** `false` for a vehicle only its sensors are known for: no capacity or consumption rows. */
   properties: boolean;
   planned: boolean;
+  /** The charger plans this car by energy (kWh), so the car's target is not what it charges to now. */
+  plannedByEnergy?: boolean;
   /** The vehicle's charge as the header line spells it (`~36 %`, `36 %`, or `No reading`). */
   charge: string;
   edits: VehicleEdits;
@@ -110,15 +112,18 @@ export function vehicleSummary(doc: Document, language: Language, input: Vehicle
         translate(language, "settings.vehicle.limit"),
         `${formatNumber(language, row.max_percent, 0)} %`,
         edits.chargeLimit,
+        translate(language, "settings.vehicle.limitOwn"),
       );
     }
-    // The car's own target, the same at every charger, after its limit as in the app.
+    // The car's own target, the same at every charger, after its limit as in the app. While this charger plans the
+    // car by energy, the row says the target is not what it charges to now (the limit still ends the charge).
     if (row.target_percent !== undefined) {
       valueRow(
         "target",
         translate(language, "settings.soc.target"),
         row.target_percent === null ? notSet : `${formatNumber(language, row.target_percent, 0)} %`,
         edits.target,
+        input.planned && input.plannedByEnergy === true ? translate(language, "settings.vehicle.targetUnused") : undefined,
       );
     }
     // The car's minimum charge level: below it SpotNav charges at once. It needs the car's level to act on.

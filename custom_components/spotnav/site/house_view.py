@@ -228,6 +228,9 @@ class SunInputs:
     forecast_names: tuple[str, ...] = ()
     #: While the correction is learning, the days of evidence it still needs (`SolarCorrection.days_left`).
     days_left: int | None = None
+    #: The measured production (kWh by UTC hour start) for the past hours the sun log has no outcome for: a site on
+    #: SpotNav's own forecast logs none (the solar shadow's history stands in).
+    measured: Mapping[datetime, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -579,7 +582,10 @@ def hours_view(inputs: HouseInputs) -> list[dict[str, Any]]:
         if start in prices:
             row["buy"], row["sell"] = (_round(value) for value in prices[start])
         if sun is not None:
-            row["sun_kwh"] = _round(_actual(start, current, sun_logged))
+            measured = _actual(start, current, sun_logged)
+            if measured is None and past:
+                measured = sun.measured.get(start)
+            row["sun_kwh"] = _round(measured)
             row["sun_forecast_kwh"] = _round(_forecast_or_logged(start, current, sun.raw, sun_logged))
             row["sun_corrected_kwh"] = _round(_forecast_or_logged(start, current, sun.corrected, corrected_logged))
         if battery is not None:

@@ -240,7 +240,7 @@
       },
       "price_fees": {
         "title": "Maksut ja ALV",
-        "description": "Hinta-alue {area}. Sen ehdotukset: ALV {vat_suggestion}, sähkövero {tax_suggestion}, siirtomaksu {transfer_suggestion}. Valitse kullekin ehdotus, oma luku tai ei mitään. ✓ tarkoittaa, että julkaistu hinta sisältää sen jo eikä mitään lisätä.",
+        "description": "Hinta-alue {area}. Sen ehdotukset: ALV {vat_suggestion}, sähkövero {tax_suggestion}, siirtomaksu {transfer_suggestion}. Valitse kullekin ehdotus, oma luku tai ei mitään. ✓ tarkoittaa, että julkaistu hinta sisältää sen jo eikä mitään lisätä. Oman hintasensorin (hintaintegraatiolle, jota SpotNav ei lue suoraan) valitset jälkeenpäin sähkön hinnan Määritä-kohdasta, sen toiselta sivulta.",
         "data": {
           "vat_mode": "ALV",
           "vat_value": "ALV, oma luku",
@@ -303,6 +303,7 @@
       "charge_control_in_use": "Toinen SpotNav-laturi käyttää jo tätä latauksen ohjausta.",
       "current_limit_in_use": "Toinen SpotNav-laturi käyttää jo tätä latausvirran ohjausta.",
       "duplicate_charger": "{other} ja tämä laturi ovat sama fyysinen laturi. Kaksi SpotNav-laturia yhdessä laturissa lähettää sille ristiriitaisia komentoja, joten säilytä vain yksi: poista toinen kohdasta Asetukset → Laitteet ja palvelut → SpotNav. SpotNav ei koskaan poista kumpaakaan puolestasi.",
+      "spotnav_own_entity": "Tämä on yksi SpotNavin omista entiteeteistä, ei laturin. Valitse entiteetti laturin omasta integraatiosta.",
       "charger_already_in_another_site": "Yksi näistä latureista kuuluu jo toiseen kohteeseen.",
       "manual_source_entity_invalid": "Valitse anturientiteetti, joka on olemassa Home Assistantissa.",
       "manual_source_entity_wrong_device": "Entiteettiä ei ole rekisteröity tämän laturin omaan laitteeseen, joten se ei voi olla tämän laturin mitattu virta.",
@@ -375,7 +376,7 @@
           "max_age_s": "Tätä vanhempaan lukemaan SpotNav ei luota. Suurenna vain, jos mittari todella päivittyy näin harvoin.",
           "yield_stepping_enabled": "Antaa auton ottaa enemmän kuin pääsulakkeen osuuden, kun joustavaksi havaittu kotiakku lakkaa latautumasta, ei koskaan yli 1,15-kertaisesti pääsulakkeeseen nähden. Ota käyttöön, jos kotiakku pitää verkon sulakkeen kohdalla.",
           "battery_aggregate_power_entity": "Kotiakun tehoanturi, positiivinen akun latautuessa. Aurinkolataus ja yllä oleva kotiakun osuus käyttävät sitä nähdäkseen, milloin akku latautuu.",
-          "solar_forecast_entries": "Mistä hybridistrategia saa aurinkoennusteensa. Tyhjä: hybridi lataa vain halvimpina tunteina.",
+          "solar_forecast_entries": "Mistä hybridistrategia saa aurinkoennusteensa. Tyhjä: hybridi lataa vain halvimpina tunteina. SpotNav (own) on SpotNavin oma ennuste kohteelle, jolla ei ole ennusteintegraatiota.",
           "change_switch_load": "Lämminvesivaraaja tai muu kytkimellä ohjattu kuorma, joka käy halvimpina tunteina. Tässä versiossa SpotNav näyttää vain, milloin se kytkisi sen; se ei koskaan kytke sitä.",
           "change_measurement": "Jätä pois päältä, jos haluat tallentaa vain tämän sivun tiedot."
         }
@@ -481,7 +482,7 @@
       },
       "price_init": {
         "title": "Sähkön hinta",
-        "description": "Hinnat automaatioille, jotka eivät koske autoa, kuten lattialämmitykselle tai pesukoneelle. Mikä hinta-alue?",
+        "description": "Hinnat automaatioille, jotka eivät koske autoa, kuten lattialämmitykselle tai pesukoneelle. Mikä hinta-alue? Seuraavalla sivulla valitset oman hintasensorin (hintaintegraatiolle, jota SpotNav ei lue suoraan), arvonlisäveron, sähköveron ja siirtomaksun.",
         "data": {
           "area_id": "Hinta-alue",
           "entsoe_key": "ENTSO-E-avain (koko asennus, valinnainen)",
@@ -517,6 +518,7 @@
       "charge_control_in_use": "Toinen SpotNav-laturi käyttää jo tätä latauksen ohjausta.",
       "current_limit_in_use": "Toinen SpotNav-laturi käyttää jo tätä latausvirran ohjausta.",
       "duplicate_charger": "{other} ja tämä laturi ovat sama fyysinen laturi. Kaksi SpotNav-laturia yhdessä laturissa lähettää sille ristiriitaisia komentoja, joten säilytä vain yksi: poista toinen kohdasta Asetukset → Laitteet ja palvelut → SpotNav. SpotNav ei koskaan poista kumpaakaan puolestasi.",
+      "spotnav_own_entity": "Tämä on yksi SpotNavin omista entiteeteistä, ei laturin. Valitse entiteetti laturin omasta integraatiosta.",
       "charger_already_in_another_site": "Yksi näistä latureista kuuluu jo toiseen kohteeseen.",
       "manual_source_entity_invalid": "Valitse anturientiteetti, joka on olemassa Home Assistantissa.",
       "manual_source_entity_wrong_device": "Entiteettiä ei ole rekisteröity tämän laturin omaan laitteeseen, joten se ei voi olla tämän laturin mitattu virta.",
@@ -1045,6 +1047,14 @@
           }
         }
       }
+    },
+    "battery_readings_missing": {
+      "title": "Kotiakku odottaa verkon vaihearvoja kohteessa {site}",
+      "description": "Kohteen **{site}** akkusuunnitelma on {minutes} minuutin ajan halunnut käyttää kotiakkua, mutta kohteen vaihekohtaiset verkkoarvot puuttuvat tai ovat liian vanhoja ({entities}). Ilman niitä SpotNav ei voi suojata pääsulaketta, joten akku jätetään ennalleen. Tarkista, että anturit antavat arvoja, esimerkiksi lataamalla niiden integraatio uudelleen. Viesti poistuu itsestään, kun arvot palaavat."
+    },
+    "battery_outside_control": {
+      "title": "SpotNav on päästänyt kotiakun ohjauksesta kohteessa {site}",
+      "description": "Jokin muu kuin SpotNav on muuttanut kotiakun tiloja tai rajoja kohteessa **{site}**, joten SpotNav vain seuraa sitä eikä kirjoita mitään. SpotNav ottaa akun itse takaisin 48 tuntia toisen järjestelmän viimeisen merkin jälkeen. Olitko se sinä, esimerkiksi testin aikana? Paina silloin kortin kotiakkuosiossa **Se olin minä – tyhjennä**, niin SpotNav ohjaa akkua heti taas. Ilmoitus poistuu itsestään, kun SpotNav ohjaa akkua taas."
     }
   },
   "exceptions": {

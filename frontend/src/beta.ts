@@ -328,6 +328,17 @@ const WAITING_FOR: Record<string, TranslationKey> = {
   charge_no_room: "test.waiting.chargeNoRoom",
 };
 
+/** What a waiting test waits for that comes at its own hour (the battery's level, the car, the hours), said before
+ * the likely hour (`hardware_test.SHOWN_WAITS`). */
+const WAITING_UNTIL: Record<string, TranslationKey> = {
+  soc_out_of_range: "test.waiting.why.socOutOfRange",
+  battery_not_discharging: "test.waiting.why.notDischarging",
+  car_charging: "test.waiting.why.carCharging",
+  headroom_too_small: "test.waiting.why.headroom",
+  stale_data: "test.waiting.why.staleData",
+  not_waking_hours: "test.waiting.why.wakingHours",
+};
+
 const RESULT_VALUES: Record<NonNullable<TestState["result"]>, TranslationKey> = {
   passed: "test.value.passed",
   partial: "test.value.partial",
@@ -759,6 +770,10 @@ export function testBox(input: BetaBoxInput): HTMLElement {
         // What it waits for is the house's own load, at no hour in particular: said plainly, with no time.
         lines.push(say(waitsFor), say("test.waiting.soon"));
       } else {
+        const until = WAITING_UNTIL[test.waitingFor ?? ""];
+        if (until !== undefined) {
+          lines.push(say(until));
+        }
         lines.push(test.nextAt === null
           ? say("test.waiting.soon")
           : say("test.waiting.at", { time: dateText(language, test.nextAt, true) }));

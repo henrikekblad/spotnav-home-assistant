@@ -9,6 +9,8 @@ PRICE_SOURCE_MISSING_ISSUE = "price_source_missing"
 HARDWARE_TEST_OUT_OF_SERVICE_ISSUE = "hardware_test_out_of_service"
 #: Repairs: a site turned off while SpotNav still held its home battery's settings (`battery/control/by_hand.py`).
 BATTERY_SET_BY_HAND_ISSUE = "battery_set_back_by_hand"
+#: Repairs: the battery control has waited long for the site's phase readings (`battery/control/readings_wait.py`).
+BATTERY_READINGS_MISSING_ISSUE = "battery_readings_missing"
 # A site set up as single-phase whose charger is measured drawing on more than one phase (one issue per site).
 SINGLE_PHASE_SITE_CONFLICT_ISSUE = "single_phase_site_charger_on_several_phases"
 #: A site whose legs read 120 V (North American split-phase), not supported yet (`site_capacity_controller/split_phase.py`).
@@ -289,6 +291,11 @@ DEFAULT_SOLAR_PRIORITY = SOLAR_PRIORITY_CAR_FIRST
 # hourly PV forecast from (entries implementing the Energy dashboard's `async_get_solar_forecast`).
 # Absent or empty means no forecast, and hybrid is exactly cheapest.
 CONF_SOLAR_FORECAST_ENTRIES = "solar_forecast_entries"
+# Stored in `CONF_SOLAR_FORECAST_ENTRIES` like an entry id: SpotNav's own solar forecast (`site/solar_shadow.py`,
+# `own_hours`), offered on a solar-capable site. Read only where no provider entry was read (never summed with one:
+# that would count the sun twice), as made, never corrected, at the raw trust.
+SOLAR_FORECAST_OWN = "spotnav_own"
+SOLAR_FORECAST_OWN_TITLE = "SpotNav (own)"
 
 # A charger's target vehicle while it plans for a guest car (`vehicles/guest.py`): no vehicle at all. Never a device
 # id (those are 32 hex digits).

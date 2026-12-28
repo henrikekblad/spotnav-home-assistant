@@ -475,10 +475,9 @@ def _detect_measured_current(hass: HomeAssistant, found: DetectedCharger, matche
     profile = matcher.profile
     if not profile.current_sensor_keys:
         return
+    # A limit or a setting whose unique id only ends in the key (an installation's available current) is no reading.
     entries = [
-        entry
-        for key in profile.current_sensor_keys
-        for entry in matcher.find("sensor", (key,))[:1]
+        entry for key in profile.current_sensor_keys if (entry := matcher.first_reading(key)) is not None
     ]
     # Measurements of another quantity that happen to share a key are refused by unit.
     usable = [entry for entry in entries if is_current_sensor(hass, entry)]
@@ -542,7 +541,7 @@ def detect_charger(hass: HomeAssistant, device_id: str) -> DetectedCharger | Non
         found.notes.append("platform_not_known")
         return found
     if not is_charger_device(profile, all_entries):
-        # Another device of a platform that also has chargers (a Sigenergy inverter or battery).
+        # Another device of a platform that also has chargers (a Sigenergy inverter or battery, a Zaptec installation).
         found.notes.append("not_a_charger_device")
         return found
     found.role = profile.role

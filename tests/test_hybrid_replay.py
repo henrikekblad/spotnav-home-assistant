@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, time, timedelta
+from typing import Any
 
 import pytest
 from freezegun import freeze_time
@@ -125,7 +126,7 @@ async def test_a_day_of_hybrid_buys_less_grid_energy_and_never_twice(
         sunny_start_utc = dt_util.utcnow() + timedelta(hours=10)
         forecast_wh = {sunny_start_utc + timedelta(hours=h): FORECAST_W for h in range(SUN_HOURS)}
 
-        async def fake_read(_hass: HomeAssistant, _entry_ids: list) -> ForecastReadResult:
+        async def fake_read(_hass: HomeAssistant, _entry_ids: list, **_kw: Any) -> ForecastReadResult:
             return ForecastReadResult(wh_hours=forecast_wh, sources_read=("fake_forecast_entry",))
 
         monkeypatch.setattr(

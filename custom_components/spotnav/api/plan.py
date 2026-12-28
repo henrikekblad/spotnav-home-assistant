@@ -111,15 +111,17 @@ def _house(controller: Any, now: datetime) -> tuple[dict[datetime, float], str, 
 async def _sun(hass: HomeAssistant, controller: Any, now: datetime) -> dict[datetime, float] | None:
     """The sun's forecast per hour (kW) as the battery plan counts on it: read, then corrected once learnt."""
     from ..battery.plan_runtime import corrected_solar_wh  # noqa: PLC0415 - it imports the site
-    from ..planning.hybrid_forecast import async_read_forecast_wh  # noqa: PLC0415
+    from ..planning.hybrid_forecast import async_read_forecast_wh, own_forecast_read  # noqa: PLC0415
 
     entries = list(controller.config.get(CONF_SOLAR_FORECAST_ENTRIES) or [])
     if not entries:
         return None
     try:
-        read = await async_read_forecast_wh(hass, entries, now=now)
+        read = await async_read_forecast_wh(hass, entries, now=now, site=controller)
         if read.wh_hours is None:
             return None
+        if own_forecast_read(read):
+            return {start: value / 1000.0 for start, value in read.wh_hours.items()}
         correction = controller.solar_correction
         wh, _basis = corrected_solar_wh(
             read.wh_hours, correction.state, observed_max_kwh=correction.observed_max_kwh, array_kwp=correction.array_kwp

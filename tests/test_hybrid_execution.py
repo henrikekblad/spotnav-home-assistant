@@ -181,7 +181,7 @@ async def test_a_configured_forecast_lowers_grid_kwh_below_the_full_need(
 
     sunny_hour = datetime(2026, 9, 28, 11, 0, tzinfo=UTC)
 
-    async def fake_read(_hass: HomeAssistant, _entry_ids: list[str]) -> ForecastReadResult:
+    async def fake_read(_hass: HomeAssistant, _entry_ids: list[str], **_kw: Any) -> ForecastReadResult:
         return ForecastReadResult(wh_hours={sunny_hour: 6000.0}, sources_read=("fake_entry",))
 
     monkeypatch.setattr(hybrid_execution, "async_read_forecast_wh", fake_read)

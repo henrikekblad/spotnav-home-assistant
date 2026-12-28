@@ -539,8 +539,10 @@ cannot, and for a direct site without the total it says the meter's total grid p
 
 Cheapest planning that may hold back grid energy in the hope of sun. Choose one or more solar
 forecast sources on the site (any integration that feeds the Energy dashboard's solar forecast,
-for example Forecast.Solar or Solcast). Without a forecast source, hybrid plans exactly like
-cheapest.
+for example Forecast.Solar or Solcast). Without a forecast integration, choose **SpotNav (own)**:
+SpotNav's own forecast, learnt from the site's production and an open weather forecast, which reads
+low rather than high ([more](forecasts.md#spotnavs-own-solar-forecast)). A provider wins when both
+are chosen. Without a forecast source, hybrid plans exactly like cheapest.
 
 - The sun it counts on is the forecast above what the charger needs to start: 6 A on the charger's phases, about
   4.1 kW on three. For a zappi on [its own Eco+](#solar) whose phase setting is one phase or automatic, it is one
@@ -567,6 +569,7 @@ cheapest.
   (the limit its integration states), by the sun's rules above only: the start and stop delays, phase
   switching, load balancing and the priority list all apply, and nothing is bought from the grid
   for it. The status says *Target reached – the sun tops up to the car's limit of 90 %*. When the car
-  is at its limit, the sun stands down again. Without a known limit or a reading of the car's level,
-  or with an amount of energy instead of a target, hybrid stops at the need as before. The energy
-  counts as solar in the charge history.
+  is at its limit, the sun stands down again. A car whose limit SpotNav cannot read is filled until it
+  ends the charge itself, as under Solar, and the status says *Target reached – the sun tops up until the
+  car is full*. Without a reading of the car's level, or with an amount of energy instead of a target,
+  hybrid stops at the need as before. The energy counts as solar in the charge history.

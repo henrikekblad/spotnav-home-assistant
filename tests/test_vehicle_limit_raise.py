@@ -151,6 +151,70 @@ async def test_a_raise_can_come_once_per_plug_in_for_a_car_whose_limit_is_writab
     assert not lr.limit_writable(hass, car)
 
 
+async def test_a_limit_changed_after_the_target_caps_it_until_the_target_is_set_again(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """The latest change wins (#40): a limit set in the car's app after the person's target is the ceiling."""
+    from custom_components.spotnav.vehicles import vehicle_target
+
+    freezer.move_to(T0)
+    await _store(hass)
+    car, limit = _car(hass)
+    _writes(hass)
+    assert lr.raise_possible_max(hass, car, PLUG_IN) == 100.0, "the first reading of the limit knows no time"
+    vehicle_target.note_target(hass, car, 90.0)
+    freezer.tick(timedelta(hours=1))
+    hass.states.async_set(limit, "70", hass.states.get(limit).attributes)
+    assert lr.limit_newer_than_target(hass, car)
+    assert lr.raise_possible_max(hass, car, PLUG_IN) is None
+    assert lr.raise_skip_reason(hass, car, PLUG_IN, 70.0, 90.0) == lr.SKIP_LIMIT_NEWER
+
+    freezer.tick(timedelta(hours=1))
+    vehicle_target.note_target(hass, car, 95.0)
+    assert not lr.limit_newer_than_target(hass, car)
+    assert lr.raise_possible_max(hass, car, PLUG_IN) == 100.0
+
+
+async def test_spotnavs_own_raise_and_putting_back_are_no_change_of_the_persons(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    from custom_components.spotnav.vehicles import vehicle_target
+
+    freezer.move_to(T0)
+    await _store(hass)
+    car, limit = _car(hass)
+    _writes(hass)
+    lr.limit_changed_at(hass, car)  # the limit first seen: 80
+    vehicle_target.note_target(hass, car, 90.0)
+    freezer.tick(timedelta(minutes=5))
+    await lr.async_raise_limit(hass, car, "charger", PLUG_IN, 90.0, 80.0)
+    assert float(_limit_state(hass, limit)) == 90.0
+    assert not lr.limit_newer_than_target(hass, car)
+    freezer.tick(timedelta(hours=2))
+    _forget_interval(hass)
+    await lr.async_put_back_at_unplug(hass, "charger", PLUG_IN, seen=True)
+    assert float(_limit_state(hass, limit)) == 80.0
+    assert not lr.limit_newer_than_target(hass, car)
+    assert lr.raise_possible_max(hass, car, NEXT_PLUG_IN) == 100.0
+
+
+async def test_the_times_survive_a_restart(hass: HomeAssistant, freezer: Any) -> None:
+    from custom_components.spotnav.vehicles import vehicle_target
+
+    freezer.move_to(T0)
+    await _store(hass)
+    car, limit = _car(hass)
+    lr.limit_changed_at(hass, car)
+    vehicle_target.note_target(hass, car, 90.0)
+    freezer.tick(timedelta(hours=1))
+    hass.states.async_set(limit, "70", hass.states.get(limit).attributes)
+    assert lr.limit_newer_than_target(hass, car)
+    await hass.async_block_till_done()
+    hass.data.pop("spotnav_vehicle_limit_seen")
+    hass.data.pop("spotnav_vehicle_target_set_at")
+    assert lr.limit_newer_than_target(hass, car), "read back from the store"
+
+
 # ---------------------------------------------------------------------------------------------- raising
 
 

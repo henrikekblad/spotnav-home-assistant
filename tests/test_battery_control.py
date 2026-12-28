@@ -4144,3 +4144,52 @@ async def test_spotnavs_own_command_left_after_a_failed_hand_back_is_its_own_act
     control.executor.state = replace(control.executor.state, phase="blocked", released_at=None)
     assert control.acting()
     plant.hangs = False
+
+
+async def test_releasing_control_ends_a_told_wait_for_the_phase_readings(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """Control leaving "on" hands back through `_async_release`; the Repairs notice of a wait for the phase readings
+    (only ever looked at in a step) goes with it."""
+    from custom_components.spotnav.battery.control.readings_wait import issue_id  # noqa: PLC0415
+    from custom_components.spotnav.const import DOMAIN as SPOTNAV  # noqa: PLC0415
+    from homeassistant.helpers import issue_registry as ir  # noqa: PLC0415
+
+    site, controller, _plant = await _site(hass, monkeypatch, hass_storage)
+    control = await _started(hass, site, controller, plan_source=_hold)
+    now = dt_util.now()
+    control.phase_wait.look(hass, site.entry_id, "Home", now - timedelta(hours=1), True, [])
+    control.phase_wait.look(hass, site.entry_id, "Home", now, True, [])
+    assert ir.async_get(hass).async_get_issue(SPOTNAV, issue_id(site.entry_id)) is not None
+    await control._async_release(now, "disabled")
+    assert ir.async_get(hass).async_get_issue(SPOTNAV, issue_id(site.entry_id)) is None
+    assert not control.phase_wait.told
+
+
+async def test_a_write_to_an_unavailable_entity_is_said_and_not_taken(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
+) -> None:
+    """Home Assistant skips an entity service's call to an unavailable entity without an error (an EcoFlow's Modbus
+    control switch, 19 Dec): the write would read as taken and fail only on its read-back."""
+    from custom_components.spotnav.battery.executor import Op  # noqa: PLC0415
+
+    site, controller, plant = await _site(hass, monkeypatch, hass_storage)
+    control = await _started(hass, site, controller, plan_source=_hold)
+    await _looks(control, dt_util.now(), 2)
+    calls = len(plant.calls)
+    hass.states.async_set(DISCHARGE, "unavailable", hass.states.get(DISCHARGE).attributes)
+    op = Op(role="discharge_limit", method="number", entity_id=DISCHARGE, value=0.0)
+    assert await control._async_write(op, control.executor, allowed=True) == "service_failed"
+    said = [row for row in control.log if row["kind"] == "entity_unavailable"]
+    assert said and said[-1]["entity_id"] == DISCHARGE and said[-1]["reason"] == "discharge_limit"
+    assert len(plant.calls) == calls, "no call made"
+    # Still unavailable at the next look: not taken, and not said again.
+    assert await control._async_write(op, control.executor, allowed=True) == "service_failed"
+    assert len([row for row in control.log if row["kind"] == "entity_unavailable"]) == len(said)
+    # Readable again: written as ever, and a later outage is said again.
+    hass.states.async_set(DISCHARGE, "10", hass.states.get(DISCHARGE).attributes)
+    assert await control._async_write(op, control.executor, allowed=True) is None
+    assert len(plant.calls) == calls + 1
+    hass.states.async_set(DISCHARGE, "unavailable", hass.states.get(DISCHARGE).attributes)
+    assert await control._async_write(op, control.executor, allowed=True) == "service_failed"
+    assert len([row for row in control.log if row["kind"] == "entity_unavailable"]) == len(said) + 1

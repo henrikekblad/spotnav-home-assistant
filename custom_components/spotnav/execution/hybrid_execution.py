@@ -31,7 +31,7 @@ from ..const import CONF_SOLAR_FORECAST_ENTRIES, DEFAULT_MIN_CURRENT_A
 from ..planning.auto_settings import AutoSettings
 from ..planning.grid_voltage import voltage_between_phases_v
 from ..planning.phases import effective_phases
-from ..planning.hybrid_forecast import async_read_forecast_wh, ForecastReadResult
+from ..planning.hybrid_forecast import async_read_forecast_wh, ForecastReadResult, own_forecast_read
 from ..planning.hybrid_plan import (
     CONFIDENCE_CORRECTED,
     CONFIDENCE_RAW,
@@ -88,7 +88,11 @@ class HybridInputs:
 
 
 def hybrid_inputs(
-    site: SiteCapacityController | None, forecast_wh: dict[datetime, float] | None, now: datetime
+    site: SiteCapacityController | None,
+    forecast_wh: dict[datetime, float] | None,
+    now: datetime,
+    *,
+    own: bool = False,
 ) -> HybridInputs:
     """What a hybrid plan counts on, from the forecast as read (`forecast_wh`) and the site's learnt figures.
 
@@ -99,8 +103,15 @@ def hybrid_inputs(
     load's median per hour, for the hours the profile knows; none of it on a site without the whole load, which keeps
     the flat baseline. Without a site the forecast is counted as read, and so it is when the site's figures cannot be
     read: a car's plan never fails for want of them.
+
+    `own`: the forecast is SpotNav's own (`hybrid_forecast.own_forecast_read`). It is counted as made, never
+    corrected (the correction is learnt against a provider's forecast), at the raw trust.
     """
-    from ..battery.plan_runtime import SOLAR_CORRECTED, corrected_solar_wh  # noqa: PLC0415 - it imports the site
+    from ..battery.plan_runtime import (  # noqa: PLC0415 - it imports the site
+        SOLAR_CORRECTED,
+        SOLAR_RAW,
+        corrected_solar_wh,
+    )
 
     if forecast_wh is None:
         return HybridInputs()
@@ -108,10 +119,16 @@ def hybrid_inputs(
     if site is None:
         return as_read
     try:
-        correction = site.solar_correction
-        sun_wh, basis = corrected_solar_wh(
-            forecast_wh, correction.state, observed_max_kwh=correction.observed_max_kwh, array_kwp=correction.array_kwp
-        )
+        if own:
+            sun_wh, basis = forecast_wh, SOLAR_RAW
+        else:
+            correction = site.solar_correction
+            sun_wh, basis = corrected_solar_wh(
+                forecast_wh,
+                correction.state,
+                observed_max_kwh=correction.observed_max_kwh,
+                array_kwp=correction.array_kwp,
+            )
         # Empty with a reason where the site has no whole load, or no median made lately.
         house_kw, _reason = site.house_forecast.surplus_house_by_hour(now)
     except Exception:  # noqa: BLE001 - without the learnt figures the plan is the one before
@@ -280,8 +297,8 @@ async def async_plan_hybrid(
         entries: list[str] = list(
             (site.config.get(CONF_SOLAR_FORECAST_ENTRIES) if site is not None else None) or []
         )
-        forecast_read = await async_read_forecast_wh(hass, entries)
-    inputs = hybrid_inputs(site, forecast_read.wh_hours, now)
+        forecast_read = await async_read_forecast_wh(hass, entries, site=site)
+    inputs = hybrid_inputs(site, forecast_read.wh_hours, now, own=own_forecast_read(forecast_read))
 
     max_charge_kw, solar_start_w = charge_power_limits(hass, charger_entry_id, settings, sun=True)
 
@@ -357,7 +374,8 @@ def log_hybrid_decision(charger_entry_id: str, outcome: HybridPlanOutcome, *, pl
         outcome.sources_read,
         outcome.inputs.sun,
         outcome.inputs.house,
-        outcome.inputs.confidence,
+        # No forecast read: no sun counted, so no confidence in it either (as the stored state says it).
+        None if outcome.inputs.sun is None else outcome.inputs.confidence,
     )
 
 

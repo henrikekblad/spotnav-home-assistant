@@ -29,6 +29,7 @@ from custom_components.spotnav.sessions.recorder import (
     SessionFacts,
     SessionRecorder,
     started_by,
+    UNREADABLE_CLOSE_S,
 )
 from custom_components.spotnav.sessions.store import MAX_PER_CHARGER, RETENTION_DAYS, SessionStore
 
@@ -205,6 +206,84 @@ async def test_a_charge_that_ended_while_unreadable_ends_when_last_seen(
 
     (done,) = store.closed(CHARGER)
     assert done.end == at(8, 31) and done.energy_kwh == pytest.approx(3.0)
+
+
+async def test_a_charge_unreadable_for_long_is_closed_where_it_was_last_seen(
+    hass: HomeAssistant, store: SessionStore
+) -> None:
+    """A charger whose integration is down (or whose entity was renamed) never leaves a charge running for days."""
+    world = World(hass, store)
+    world.at(at(8), charging=True)
+    world.at(at(8, 30), register_kwh=103.0)
+    world.at(at(8, 31), charging=None, connected=None, register_kwh=None)
+    world.at(at(8, 31) + timedelta(seconds=UNREADABLE_CLOSE_S - 60))
+    assert store.closed(CHARGER) == (), "a charger reloading for a while ends nothing"
+    world.at(at(8, 31) + timedelta(seconds=UNREADABLE_CLOSE_S))
+
+    (done,) = store.closed(CHARGER)
+    assert done.end == at(8, 31) and done.energy_kwh == pytest.approx(3.0)
+    assert world.recorder.session is None and store.open_session(CHARGER) is None
+
+
+async def test_energy_arriving_while_the_state_is_unreadable_keeps_the_charge_open(
+    hass: HomeAssistant, store: SessionStore
+) -> None:
+    world = World(hass, store)
+    world.at(at(8), charging=True)
+    world.at(at(8, 1), charging=None, connected=None)
+    world.at(at(9, 30), register_kwh=105.0)
+    world.at(at(8, 1) + timedelta(seconds=UNREADABLE_CLOSE_S))
+    assert store.closed(CHARGER) == (), "energy came 90 minutes in: the charge went on then"
+    world.at(at(9, 30) + timedelta(seconds=UNREADABLE_CLOSE_S))
+
+    (done,) = store.closed(CHARGER)
+    assert done.end == at(9, 30) and done.energy_kwh == pytest.approx(5.0)
+
+
+async def test_an_unreadable_start_after_a_long_restart_does_not_close_at_once(
+    hass: HomeAssistant, store: SessionStore
+) -> None:
+    """The time unreadable counts in this run: HA down for hours with the charger's integration still loading."""
+    world = World(hass, store)
+    world.at(at(8), charging=True)
+    world.at(at(8, 30), register_kwh=103.0)
+    world.recorder.async_shutdown()
+
+    resumed = world.build(hass)
+    world.recorder = resumed
+    world.clock = at(12)
+    world.set(charging=None, connected=None, register_kwh=None)
+    resumed.async_start()
+    world.at(at(12, 1), charging=True, connected=True, register_kwh=110.0)
+    world.at(at(13), charging=False, connected=False)
+
+    (done,) = store.closed(CHARGER)
+    assert done.start == at(8) and done.energy_kwh == pytest.approx(10.0)
+
+
+async def test_a_charge_after_an_unseen_unplug_is_a_new_entry(hass: HomeAssistant, store: SessionStore) -> None:
+    world = World(hass, store)
+    world.at(at(8), charging=True, plugged_in_at=at(7, 55))
+    world.at(at(8, 30), register_kwh=103.0)
+    world.at(at(8, 31), charging=None, connected=None)
+    world.at(at(9), charging=True, connected=True, plugged_in_at=at(8, 50), register_kwh=104.0)
+
+    (first,) = store.closed(CHARGER)
+    assert first.start == at(8) and first.end == at(8, 31)
+    assert world.recorder.session is not None and world.recorder.session.start == at(9)
+
+
+async def test_a_charge_back_from_unreadable_in_the_same_plug_in_is_the_same_entry(
+    hass: HomeAssistant, store: SessionStore
+) -> None:
+    world = World(hass, store)
+    world.at(at(8), charging=True, plugged_in_at=at(7, 55))
+    world.at(at(8, 31), charging=None, connected=None)
+    world.at(at(9), charging=True, connected=True, register_kwh=104.0)
+    world.at(at(9, 30), charging=False, connected=False)
+
+    (done,) = store.closed(CHARGER)
+    assert done.start == at(8) and done.energy_kwh == pytest.approx(4.0)
 
 
 async def test_unplugging_ends_the_session_at_once(hass: HomeAssistant, store: SessionStore) -> None:

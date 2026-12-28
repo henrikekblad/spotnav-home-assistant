@@ -42,6 +42,8 @@ from ..const import (
     CONF_SITE_CURRENT_SIGNED,
     CONF_SITE_CURRENT_SOURCE,
     CONF_SOLAR_FORECAST_ENTRIES,
+    SOLAR_FORECAST_OWN,
+    SOLAR_FORECAST_OWN_TITLE,
     CONF_YIELD_STEPPING_ENABLED,
     DEFAULT_MAX_AGE_S,
     DEFAULT_VOLTAGE_BETWEEN_PHASES_V,
@@ -59,7 +61,8 @@ from ..const import (
 from ..core.electric import stored_safety_margin_a
 from ..execution.charger_profiles import profile_for
 from ..execution.controller import RESTORE_FAILED
-from ..planning.hybrid_forecast import async_forecast_capable_domains
+from ..planning.hybrid_forecast import async_forecast_capable_domains, without_own_beside_provider
+from ..site.solar_capability import site_solar_capable
 from ..runtime import site_controller_for
 from ..site.site_capacity_controller import async_release_held_charges, SiteCapacityController, SiteControllerClosed
 from ..site.inverter_meter import ERROR_INVERTER_SENSOR, site_details_inverter_errors, source_inverter_entities
@@ -377,7 +380,8 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
     async def _async_ensure_forecast_entry_options(self) -> None:
         """Discover `self._forecast_entry_options` once per flow instance: the entries whose integration
         implements the Energy dashboard's solar-forecast platform, as `{"value": entry_id, "label": title}`,
-        plus every entry already stored in `CONF_SOLAR_FORECAST_ENTRIES` even if it no longer qualifies.
+        then SpotNav's own forecast (`SOLAR_FORECAST_OWN`) on a site that can run Sol/Hybrid, plus every entry
+        already stored in `CONF_SOLAR_FORECAST_ENTRIES` even if it no longer qualifies.
         """
         if self._forecast_entry_options is not None:
             return
@@ -387,9 +391,14 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
             for entry in self.hass.config_entries.async_entries()
             if entry.domain in domains
         ]
+        if site_solar_capable(self._entry.data):
+            options.append({"value": SOLAR_FORECAST_OWN, "label": SOLAR_FORECAST_OWN_TITLE})
         known = {option["value"] for option in options}
         for entry_id in self._entry.data.get(CONF_SOLAR_FORECAST_ENTRIES, []) or []:
             if entry_id in known:
+                continue
+            if entry_id == SOLAR_FORECAST_OWN:
+                options.append({"value": entry_id, "label": SOLAR_FORECAST_OWN_TITLE})
                 continue
             stored_entry = self.hass.config_entries.async_get_entry(entry_id)
             options.append(
@@ -743,7 +752,10 @@ class SiteCapacityOptionsFlow(ChargerWiringSteps, config_entries.OptionsFlow):
         # card: a stored old value is carried by `**self._entry.data` as it is, and never written here.
         # Hybrid's forecast sources, persisted the same way: written when at least one entry is
         # named or a value was already stored.
-        submitted_forecast_entries = list(self._pending_basic.get(CONF_SOLAR_FORECAST_ENTRIES, []))
+        # SpotNav's own forecast beside a provider would never be read: not stored.
+        submitted_forecast_entries = without_own_beside_provider(
+            self._pending_basic.get(CONF_SOLAR_FORECAST_ENTRIES, [])
+        )
         if submitted_forecast_entries or CONF_SOLAR_FORECAST_ENTRIES in self._entry.data:
             updated_data[CONF_SOLAR_FORECAST_ENTRIES] = submitted_forecast_entries
         # The site's current source is written from what `async_step_site_current_suggestions` or
@@ -904,6 +916,10 @@ async def async_save_charger_choices(
         charge_control=user_input[CONF_CHARGE_CONTROL],
         current_limit=user_input.get(CONF_CURRENT_LIMIT) or None,
         exclude_entry_id=entry.entry_id,
+        other_entities={
+            CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY),
+            CONF_POWER_ENTITY: user_input.get(CONF_POWER_ENTITY),
+        },
     )
     path: dict[str, Any] | None = None
     if detected and not errors:

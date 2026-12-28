@@ -36,6 +36,8 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    BATTERY_OUTSIDE_CONTROL_ISSUE,
+    BATTERY_READINGS_MISSING_ISSUE,
     BATTERY_SET_BY_HAND_ISSUE,
     CONF_CHARGE_CONTROL,
     CONF_CURRENT_LIMIT,
@@ -187,6 +189,14 @@ async def async_sync_resolution_repairs(
         if issue_id.startswith(f"{BATTERY_SET_BY_HAND_ISSUE}_"):
             # A site turned off with its home battery still held (`battery/control/by_hand.py`): raised at its
             # unload and deleted by its next start, kept while its entry is disabled and when another entry changes.
+            continue
+        if issue_id.startswith(f"{BATTERY_OUTSIDE_CONTROL_ISSUE}_"):
+            # A home battery SpotNav let go to another system (`battery/runtime.py` `_tell_outside`): raised and
+            # deleted by the site's battery.
+            continue
+        if issue_id.startswith(f"{BATTERY_READINGS_MISSING_ISSUE}_"):
+            # A battery control that waits long for its site's phase readings (`battery/control/readings_wait.py`):
+            # raised and deleted by the control.
             continue
         if issue_id.startswith(f"{SINGLE_PHASE_SITE_CONFLICT_ISSUE}_"):
             # A single-phase site's conflict (`site/site_capacity_controller/phases.py`): raised and deleted by the

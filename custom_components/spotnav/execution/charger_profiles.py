@@ -235,6 +235,9 @@ class PlatformProfile:
     #: The power key is a generic word (Ohme's `power`): only the entity whose unique id is the device's own
     #: identifier and the key (`<serial>_power`) is the charger's power, never another one ending in it.
     energy_power_exact: bool = False
+    #: The power sensor is a sum of other sensors of the device, whose unique ids match this pattern: those that are
+    #: learnt to add up to it stand in while it cannot be read (`execution/power_parts.py`).
+    energy_power_parts: str | None = None
     #: The sensor that says what the charger is doing, the values meaning "charging" and the values
     #: meaning "a vehicle is connected but asks for no current" (the `SuspendedEV` of OCPP).
     status_keys: tuple[str, ...] = ()
@@ -473,6 +476,9 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         vehicle_idle_values=("connected_finished",),
         disconnected_values=("disconnected",),
         current_sensor_keys=("current_phase1", "current_phase2", "current_phase3"),
+        # The Installation device above the charger shares the platform and carries the limit, never a charger's own
+        # status or switch: only a device with one of these is offered and detected as a charger.
+        device_keys=("charger_operation_mode", "charger_mode"),
         note="The limit is installation-wide: used only for a single-charger installation, "
         "and at most every 15 minutes.",
     ),
@@ -863,6 +869,9 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         # The power of every CT named Internal Load added up (pymyenergi's `ct_groups`): what the zappi charges, all
         # phases of a three-phase one. CT1 alone would be one phase of those.
         energy_power_keys=("power-ct_internal_load",),
+        # That sum is made only when the integration starts and the CT names came through ("None CT1" after one
+        # restart: no sum at all); the CTs themselves (`<entry>-<serial>-ctN.power`) still report.
+        energy_power_parts=r"-ct\d+\.power$",
         # The plug status is pymyenergi's `PLUG_STATES`, the pilot's IEC 61851 state in words: A `EV Disconnected`, B1
         # `EV Connected`, B2 `Waiting for EV`, C1 `EV ready to charge`, C2 `Charging`, F `Fault`. Its `status` sensor
         # (Paused, Charging, Boosting, Completed) says nothing of the plug, so it is not read.
@@ -895,6 +904,8 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         "when it is added again. The zappi reports once a minute, so a plug moved from one car to another within "
         "that minute never reads as unplugged: SpotNav takes its session's energy falling back to zero, while it "
         "still reads connected, as that unplug and the plug-in after it. "
+        "Its power is ha-myenergi's sum of the CTs named Internal Load, which it makes only when the CT names came "
+        "through at its start: SpotNav learns which CTs add up to that sum, and counts them while the sum is missing. "
         "What its modes and statuses read was checked on a zappi v2.1 (on OCPP, with a "
         "PIN); charging on the surplus in Eco+ is untested on real hardware.",
     ),

@@ -200,6 +200,10 @@ class ExecState:
     #: The value per role found before the first write (as read), the native value a restore writes, and where.
     snapshot: dict[str, str] = field(default_factory=dict)
     restore_values: dict[str, Native] = field(default_factory=dict)
+    #: A number's value to hand back as it was found, and the value it was bounded to, where the number took less (or
+    #: more) than it when last looked (`Executor._bound_restore_values`): the bound follows the number's range again
+    #: at each look, so a range that narrows for a while never lowers the value handed back for good.
+    restore_found: dict[str, tuple[Native, Native]] = field(default_factory=dict)
     entities: dict[str, str] = field(default_factory=dict)
     device_id: str | None = None
     snapshot_at: datetime | None = None
@@ -415,6 +419,9 @@ class ExecState:
         if self.handed_command:
             # With the hand-back's other leftovers: a state stored before this was kept loads without one.
             out["handed_command"] = dict(self.handed_command)
+        if self.restore_found:
+            # Only while a value to hand back is bounded: a state without one stores what it always did.
+            out["restore_found"] = {name: list(row) for name, row in self.restore_found.items()}
         return out
 
     def _settle_dict(self) -> dict[str, Any]:
@@ -501,6 +508,16 @@ class ExecState:
             return rows
 
         retries = counted("retries")
+        restore_found: dict[str, tuple[Native, Native]] = {}
+        raw_found = data.get("restore_found")
+        if isinstance(raw_found, Mapping):
+            for name, row in raw_found.items():
+                if (
+                    isinstance(row, list) and len(row) == 2
+                    and all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in row)
+                    and all(math.isfinite(value) for value in row)
+                ):
+                    restore_found[str(name)] = (row[0], row[1])
         return cls(
             phase=phase if isinstance(phase, str) and phase in _PHASES else "idle",
             brand=text("brand"),
@@ -509,6 +526,7 @@ class ExecState:
             target=natives("target"),
             snapshot=texts("snapshot"),
             restore_values=natives("restore_values"),
+            restore_found=restore_found,
             entities=texts("entities"),
             device_id=text("device_id"),
             snapshot_at=parse_aware_datetime(data.get("snapshot_at")),

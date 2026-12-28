@@ -240,7 +240,7 @@
       },
       "price_fees": {
         "title": "Avgifter och moms",
-        "description": "Elområde {area}. Dess förslag: moms {vat_suggestion}, energiskatt {tax_suggestion}, nätavgift {transfer_suggestion}. Välj för var och en förslaget, en egen siffra eller inget. En ✓ betyder att det publicerade priset redan innehåller den och att inget läggs till.",
+        "description": "Elområde {area}. Dess förslag: moms {vat_suggestion}, energiskatt {tax_suggestion}, nätavgift {transfer_suggestion}. Välj för var och en förslaget, en egen siffra eller inget. En ✓ betyder att det publicerade priset redan innehåller den och att inget läggs till. En egen prissensor (för en prisintegration som SpotNav inte läser direkt) väljer du efteråt, under elprisets Konfigurera, på dess andra sida.",
         "data": {
           "vat_mode": "Moms",
           "vat_value": "Moms, egen siffra",
@@ -303,6 +303,7 @@
       "charge_control_in_use": "Denna laddstyrning används redan av en annan SpotNav-laddare.",
       "current_limit_in_use": "Denna laddströmsstyrning används redan av en annan SpotNav-laddare.",
       "duplicate_charger": "{other} och den här laddaren är samma fysiska laddare. Två SpotNav-laddare på en laddare skickar motstridiga kommandon, så behåll bara en: ta bort den andra under Inställningar → Enheter och tjänster → SpotNav. SpotNav tar aldrig bort en åt dig.",
+      "spotnav_own_entity": "Det här är en av SpotNavs egna entiteter, inte laddarens. Välj entiteten från laddarens egen integration.",
       "charger_already_in_another_site": "En av dessa laddare är redan kopplad till en annan site.",
       "manual_source_entity_invalid": "Välj en sensorentitet som finns i Home Assistant.",
       "manual_source_entity_wrong_device": "Den entiteten är inte registrerad på den här laddarens egen enhet och kan därför inte vara laddarens uppmätta ström.",
@@ -375,7 +376,7 @@
           "max_age_s": "Ett mätvärde som är äldre än så litar SpotNav inte på. Höj den bara om mätaren verkligen uppdaterar så sällan.",
           "yield_stepping_enabled": "Låter bilen ta mer än huvudsäkringens andel medan ett hembatteri som visat sig ge vika slutar ladda, aldrig över 1,15 gånger huvudsäkringen. Slå på om ett hembatteri håller nätet vid säkringen.",
           "battery_aggregate_power_entity": "Hembatteriets effektsensor, positiv när det laddar. Solladdningen och hembatteriets andel ovan använder den för att se när batteriet laddar.",
-          "solar_forecast_entries": "Var hybridstrategin hämtar sin solprognos. Tomt: hybrid laddar bara på de billigaste timmarna.",
+          "solar_forecast_entries": "Var hybridstrategin hämtar sin solprognos. Tomt: hybrid laddar bara på de billigaste timmarna. SpotNav (own) är SpotNavs egen prognos, för en anläggning utan prognosintegration.",
           "change_switch_load": "En varmvattenberedare eller annan last på en brytare, som körs under de billigaste timmarna. I den här versionen visar SpotNav bara när den skulle slå om den; den gör det aldrig.",
           "change_measurement": "Lämna av för att bara spara det som står på den här sidan."
         }
@@ -481,7 +482,7 @@
       },
       "price_init": {
         "title": "Elpris",
-        "description": "Priser för automationer som inte handlar om en bil, till exempel golvvärme eller tvättmaskin. Vilket elområde?",
+        "description": "Priser för automationer som inte handlar om en bil, till exempel golvvärme eller tvättmaskin. Vilket elområde? På nästa sida väljer du en egen prissensor (för en prisintegration som SpotNav inte läser direkt), moms, energiskatt och nätavgift.",
         "data": {
           "area_id": "Elområde",
           "entsoe_key": "ENTSO-E-nyckel (hela installationen, valfri)",
@@ -517,6 +518,7 @@
       "charge_control_in_use": "Denna laddstyrning används redan av en annan SpotNav-laddare.",
       "current_limit_in_use": "Denna laddströmsstyrning används redan av en annan SpotNav-laddare.",
       "duplicate_charger": "{other} och den här laddaren är samma fysiska laddare. Två SpotNav-laddare på en laddare skickar motstridiga kommandon, så behåll bara en: ta bort den andra under Inställningar → Enheter och tjänster → SpotNav. SpotNav tar aldrig bort en åt dig.",
+      "spotnav_own_entity": "Det här är en av SpotNavs egna entiteter, inte laddarens. Välj entiteten från laddarens egen integration.",
       "charger_already_in_another_site": "En av dessa laddare är redan kopplad till en annan site.",
       "manual_source_entity_invalid": "Välj en sensorentitet som finns i Home Assistant.",
       "manual_source_entity_wrong_device": "Den entiteten är inte registrerad på den här laddarens egen enhet och kan därför inte vara laddarens uppmätta ström.",
@@ -1045,6 +1047,14 @@
           }
         }
       }
+    },
+    "battery_readings_missing": {
+      "title": "Hembatteriet väntar på nätets fasvärden på {site}",
+      "description": "I {minutes} minuter har batteriplanen för **{site}** velat använda hembatteriet, men platsens nätvärden per fas saknas eller är för gamla ({entities}). Utan dem kan SpotNav inte skydda huvudsäkringen, så batteriet lämnas som det är. Kontrollera att sensorerna ger värden, till exempel genom att ladda om deras integration. Meddelandet försvinner av sig självt när värdena är tillbaka."
+    },
+    "battery_outside_control": {
+      "title": "SpotNav har släppt hembatteriet på {site}",
+      "description": "Något annat än SpotNav har ändrat hembatteriets lägen eller gränser på **{site}**, så SpotNav bara tittar på det och skriver inget. SpotNav tar batteriet igen av sig själv 48 timmar efter det sista tecknet på det andra systemet. Var det du, till exempel under ett test? Tryck då på **Det var jag – rensa** i kortets avsnitt om hembatteriet, så styr SpotNav det igen direkt. Meddelandet försvinner av sig självt när SpotNav styr batteriet igen."
     }
   },
   "exceptions": {

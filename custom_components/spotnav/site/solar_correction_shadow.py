@@ -28,6 +28,12 @@ It refreshes when the UTC hour changes (checked every `TICK_S`), and again after
 could not be read. The nightly update runs on the first refresh of a local day from `NIGHTLY_HOUR` on, when the
 previous day's statistics are in.
 
+**SpotNav's own forecast** (`const.SOLAR_FORECAST_OWN`), where it is the site's only source: shown as the sun
+(`sun_kwh`, `next_hours`, `sun_basis` `own`, status `own_forecast`) from the solar shadow's `own_hours`, so the views,
+the sensors and the expected surplus have it. Nothing is learnt from it and it is never logged or scored as a
+provider's forecast, and nothing is logged (the views take the measured hours from the solar shadow). Beside a provider
+it is ignored (the provider is read, never both).
+
 Its own store keeps the correction's state. A log kept there by the release before (`log`) is moved into the site's
 forecast log once, at the start, and is no longer written there.
 """
@@ -46,7 +52,7 @@ from homeassistant.util import dt as dt_util
 
 from ..core.parse import is_number
 from .. import time_zones
-from ..const import CONF_SOLAR_FORECAST_ENTRIES, DOMAIN
+from ..const import CONF_SOLAR_FORECAST_ENTRIES, DOMAIN, SOLAR_FORECAST_OWN
 from ..debug_day import DayStore
 from ..planning.hybrid_forecast import async_read_forecast_wh
 from .solar_correction import (
@@ -113,6 +119,10 @@ STATUS_NO_FORECAST: Final = "no_forecast_source"
 SURPLUS_NO_SUN: Final = "no_sun_forecast"
 SURPLUS_NO_HOURS: Final = "no_common_hours"
 STATUS_NO_PRODUCTION: Final = "no_solar_statistics"
+#: The site's only source is SpotNav's own forecast, and it is there: shown as made, nothing learnt.
+STATUS_OWN: Final = "own_forecast"
+#: `sun_basis` while the sun shown is SpotNav's own forecast.
+SUN_BASIS_OWN: Final = "own"
 
 
 def store_key(entry_id: str) -> str:
@@ -325,6 +335,10 @@ class SiteSolarCorrection:
     def _forecast_entries(self) -> list[str]:
         return list(self.site.config.get(CONF_SOLAR_FORECAST_ENTRIES) or [])
 
+    def _provider_entries(self) -> list[str]:
+        """The chosen forecast integrations, without SpotNav's own forecast."""
+        return [entry_id for entry_id in self._forecast_entries() if entry_id != SOLAR_FORECAST_OWN]
+
     async def _async_energy_ids(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
         return await async_energy_ids(self.hass)
 
@@ -387,8 +401,12 @@ class SiteSolarCorrection:
             self._retry_at = now + timedelta(seconds=RETRY_S)
 
     async def _async_refresh(self, now: datetime) -> None:
-        entries = self._forecast_entries()
+        chosen = self._forecast_entries()
+        entries = self._provider_entries()
         if not entries:
+            if SOLAR_FORECAST_OWN in chosen:
+                await self._async_refresh_own(now)
+                return
             self.status = STATUS_NO_FORECAST
             self.sources = {}
             self._retry_at = None
@@ -407,7 +425,7 @@ class SiteSolarCorrection:
         area, negative = self._prices()
         self.array_kwp = self._array_kwp(entries)
         self.sources = {
-            "forecast_entries": entries,
+            "forecast_entries": chosen,
             "forecast_read": list(forecast.sources_read),
             "solar_statistics": list(solar_ids),
             "export_statistics": list(export_ids),
@@ -518,6 +536,57 @@ class SiteSolarCorrection:
         self.refreshes += 1
         self.last_refresh = now
         self._store.changed()
+
+    async def _async_refresh_own(self, now: datetime) -> None:
+        """The site's only source is SpotNav's own forecast: show it as the sun, learn nothing, log nothing (see the
+        module)."""
+        tz = self.site.demand.tracker.tz
+        self.log.tz = tz
+        hour = now.replace(minute=0, second=0, microsecond=0)
+        shadow = getattr(self.site, "solar_shadow", None)
+        own = {} if shadow is None else shadow.usable_own_hours(now)
+        solar_ids, export_ids = await self._async_energy_ids()
+        weather, clouds, read = await self._async_clouds()
+        self.array_kwp = None
+        self.sources = {
+            "forecast_entries": [SOLAR_FORECAST_OWN],
+            "forecast_read": [SOLAR_FORECAST_OWN] if own else [],
+            "solar_statistics": list(solar_ids),
+            "export_statistics": list(export_ids),
+            "weather_entity": weather,
+            "cloud_hours": len(clouds),
+            "price_area": None,
+        }
+        hourly: dict[datetime, float] = {}
+        if solar_ids:
+            hourly = summed(
+                await self._async_statistics(solar_ids, hour - timedelta(days=READ_DAYS), hour, "hour"), solar_ids
+            )
+        if self._closed:
+            return
+        # Nothing is logged: nothing scores or learns from SpotNav's own forecast as a provider's (the views take the
+        # measured hours from the solar shadow's history).
+        self.observed_max_kwh = max(hourly.values()) if hourly else None
+        running = {start: kwh for start, kwh in sorted(own.items()) if start >= hour}
+        self.sun_kwh = running
+        self.sun_basis = SUN_BASIS_OWN if running else None
+        self.detail_hours = 0
+        self.next_hours = [
+            {
+                "start": start.isoformat(),
+                "raw_kwh": round(kwh, 3),
+                "corrected_kwh": round(kwh, 3),
+                "kind": kind_of(clouds.get(start)),
+            }
+            for start, kwh in list(running.items())[:SHOWN_HOURS]
+        ]
+        if not solar_ids:
+            self.status = STATUS_NO_PRODUCTION
+        else:
+            self.status = STATUS_OWN if running else STATUS_NO_FORECAST
+        self._retry_at = None if read and running else now + timedelta(seconds=RETRY_S)
+        self.refreshes += 1
+        self.last_refresh = now
 
     # ---- the expected surplus
 

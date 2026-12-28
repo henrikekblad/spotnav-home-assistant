@@ -273,7 +273,7 @@ const V7_EXPECTED: Record<string, ExpectedV7> = {
       charger_count: 1,
       solar_priority: "car_first",
       forecastSelected: [],
-      forecastChoices: [],
+      forecastChoices: [{ id: "spotnav_own", title: "SpotNav (own)" }],
       // Its plain-switch charger can be paused by load balancing, so active control is available.
       activeControlReason: null,
       writable: true,
@@ -296,7 +296,10 @@ const V7_EXPECTED: Record<string, ExpectedV7> = {
       charger_count: 1,
       solar_priority: "car_first",
       forecastSelected: ["roof_hybrid"],
-      forecastChoices: [{ id: "roof_hybrid", title: "Roof (hybrid)" }],
+      forecastChoices: [
+        { id: "roof_hybrid", title: "Roof (hybrid)" },
+        { id: "spotnav_own", title: "SpotNav (own)" },
+      ],
       // Its plain-switch charger can be paused by load balancing, so active control is available.
       activeControlReason: null,
       writable: true,
@@ -317,7 +320,7 @@ const V7_EXPECTED: Record<string, ExpectedV7> = {
       charger_count: 1,
       solar_priority: "car_first",
       forecastSelected: [],
-      forecastChoices: [],
+      forecastChoices: [{ id: "spotnav_own", title: "SpotNav (own)" }],
       // Available (its plain-switch charger can be paused), but its current carries no sign: it works on the measured current alone.
       activeControlReason: "site_direction_unknown",
       writable: true,
@@ -338,7 +341,7 @@ const V7_EXPECTED: Record<string, ExpectedV7> = {
       charger_count: 1,
       solar_priority: "car_first",
       forecastSelected: [],
-      forecastChoices: [],
+      forecastChoices: [{ id: "spotnav_own", title: "SpotNav (own)" }],
       // Its plain-switch charger can be paused by load balancing, so active control is available.
       activeControlReason: null,
       writable: true,

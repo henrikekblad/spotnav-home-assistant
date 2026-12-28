@@ -56,6 +56,12 @@ DECISION_DOMAIN_VEHICLE_CHARGE_START = "vehicle_charge_start"
 # "result", "active", "let_go", "put_back", "put_back_at"}`), kept so a restart neither raises it twice nor forgets
 # to put it back. Written only by `vehicles/vehicle_limit_raise.py`.
 DECISION_DOMAIN_VEHICLE_LIMIT_RAISE = "vehicle_limit_raise"
+# When the person last set a car's target and when its own limit last changed (`{"target_set_at", "limit_seen":
+# [percent, at]}`), so the latest of the two wins over a restart. Written only by `vehicles/vehicle_limit_raise.py`.
+DECISION_DOMAIN_VEHICLE_LIMIT_TIMES = "vehicle_limit_times"
+# Which of a charger's part sensors add up to its power sum (`{"parts": [entity ids]}`), keyed by the sum's unique id,
+# so they stand in for it after a restart that loses it. Written only by `execution/power_parts.py`.
+DECISION_DOMAIN_POWER_PARTS = "power_parts"
 # The guest car's amount (`{"amount_kwh": 10.0}` under `"guest"`), the one for the whole installation. Written only by
 # `vehicles/guest.py`.
 DECISION_DOMAIN_GUEST = "guest"

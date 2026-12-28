@@ -1,8 +1,9 @@
 """The own solar forecast and the sun-position correction in Home Assistant, in shadow (SpotNav 3.0).
 
-Nothing here plans, and nothing is a setting: the candidates are logged beside the forecast the plans use, reviewed
-each night and shown in the site's diagnostics (`solar_shadow`). Promotion is the owner's decision, after a season of
-reviews. The math is pure (`site/sun_geometry.py`, `site/solar_planes.py`, `site/solar_own.py`), and so is what is
+Nothing here is a setting: the candidates are logged beside the forecast the plans use, reviewed each night and
+shown in the site's diagnostics (`solar_shadow`). One candidate, `own_sunpos`, is also kept for every fetched
+weather hour ahead (`own_hours`, up to `OWN_HOURS`, in memory only): a site that chose "SpotNav (own)" as its
+forecast source (`const.SOLAR_FORECAST_OWN`) plans on it (`planning/hybrid_forecast.py`). The math is pure (`site/sun_geometry.py`, `site/solar_planes.py`, `site/solar_own.py`), and so is what is
 kept (`site/solar_shadow_store.py`); this is the thin shell around them, one per site, owned by its
 `SiteCapacityController`.
 
@@ -69,6 +70,7 @@ from .open_meteo import (
 from .solar_capability import solar_capability
 from .solar_correction_shadow import NIGHTLY_HOUR, SHOWN_HOURS, hourly_cloud, pick_weather_entity
 from .solar_own import (
+    CANDIDATE_OWN_SUNPOS,
     CANDIDATE_PROVIDER,
     CANDIDATE_PROVIDER_CORRECTED,
     CANDIDATE_PROVIDER_SUNPOS,
@@ -116,6 +118,10 @@ FIT_MIN_DAYS: Final = 7
 YOUNG_DAYS: Final = 60
 #: The last fetch is used for an issue while it is younger than this.
 WEATHER_MAX_AGE: Final = timedelta(hours=30)
+#: The own forecast a plan may read (`own_hours`) reaches at most this many hours ahead.
+OWN_HOURS: Final = 48
+#: The candidate a site that chose SpotNav's own forecast plans on.
+OWN_SOURCE_CANDIDATE: Final = CANDIDATE_OWN_SUNPOS
 SAVE_DELAY_S: Final = 3 * 3600.0
 STORE_VERSION: Final = 1
 
@@ -211,6 +217,10 @@ class SiteSolarShadow:
         self.calls: dict[str, int] = {}
         self.status = STATUS_STARTING
         self.next_hours: dict[str, dict[datetime, float]] = {}
+        #: The own forecast a plan may read (`OWN_SOURCE_CANDIDATE`, kWh by UTC hour start) for every fetched weather
+        #: hour after the last refresh, up to `OWN_HOURS`; a night hour is 0. Empty while the weather is stale or the
+        #: factors are not learnt. In memory only: made again at each refresh.
+        self.own_hours: dict[datetime, float] = {}
         self._position: tuple[float, float] | None = None
         self._position_logged = False
         self._tz: str | None = None
@@ -347,6 +357,11 @@ class SiteSolarShadow:
     def _idle(self, status: str) -> None:
         self.status = status
         self._position = None
+        self.own_hours = {}
+
+    def usable_own_hours(self, now: datetime) -> dict[datetime, float]:
+        """`own_hours` while the weather they were made from is still usable at `now`, else empty."""
+        return dict(self.own_hours) if self._usable_weather(now) else {}
 
     async def _async_refresh(self, now: datetime) -> None:
         if not self._solar_capable():
@@ -511,8 +526,10 @@ class SiteSolarShadow:
         return self.weather
 
     async def _async_issue_own(self, position: tuple[float, float], now: datetime, tz: str) -> bool:
-        """The own candidates' issues whose time it is, and the next hours shown in the diagnostics."""
+        """The own candidates' issues whose time it is, the next hours shown in the diagnostics and the own forecast a
+        plan may read (`own_hours`)."""
         if self.factors is None:
+            self.own_hours = {}
             return False
         weather = self._usable_weather(now)
         changed = False
@@ -532,14 +549,30 @@ class SiteSolarShadow:
             }
             self.log.record(issue, day, GROUP_OWN, forecast, meta)
             changed = True
-        if weather:
-            hours = [start for start in sorted(weather) if start > now][:SHOWN_HOURS]
-            shown, _used = await self.hass.async_add_executor_job(
-                partial(own_forecast, self.factors, self.planes, position, now, hours, weather, None)
-            )
-            for name in OWN_CANDIDATES:
-                self.next_hours.pop(name, None)
-            self.next_hours.update({name: _rounded(by_hour) for name, by_hour in shown.items()})
+        if not weather:
+            self.own_hours = {}
+            return changed
+        # One call for the plan's hours, from the hour in progress (a plan counts the sun left in it, as it does a
+        # provider's); the diagnostics show the first `SHOWN_HOURS` hours after `now` of them (each hour is made on
+        # its own, so the shorter list gives the same figures).
+        current = now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+        hours = [start for start in sorted(weather) if start >= current][:OWN_HOURS]
+        ahead, _used = await self.hass.async_add_executor_job(
+            partial(own_forecast, self.factors, self.planes, position, now, hours, weather, None)
+        )
+        shown_hours = {start for start in hours if start > now}
+        shown_hours = set(sorted(shown_hours)[:SHOWN_HOURS])
+        for name in OWN_CANDIDATES:
+            self.next_hours.pop(name, None)
+        self.next_hours.update(
+            {
+                name: _rounded({start: kwh for start, kwh in by_hour.items() if start in shown_hours})
+                for name, by_hour in ahead.items()
+            }
+        )
+        own = ahead.get(OWN_SOURCE_CANDIDATE, {})
+        # A night hour is left out of the candidates; the plan reads it as no sun, not as a gap.
+        self.own_hours = {start: max(0.0, float(own.get(start, 0.0))) for start in hours}
         return changed
 
     @callback
@@ -641,6 +674,8 @@ class SiteSolarShadow:
             "review_30d": self.log.summary(now),
             "review_recent": self.log.recent(CANDIDATES),
             "review_skipped": self.log.skipped_summary(now),
+            # How many hours ahead the own forecast a plan may read reaches (`own_hours`; 0 while none is made).
+            "own_hours": len(self.own_hours),
         }
 
 

@@ -49,8 +49,14 @@ def test_no_fill_short_of_the_target_or_at_the_limit() -> None:
     assert sun_fill_limit_percent(target_soc_percent=90, reading=_reading(90), vehicle_max_percent=90) is None
 
 
-def test_no_fill_without_a_known_limit_a_target_or_a_level() -> None:
-    assert sun_fill_limit_percent(target_soc_percent=80, reading=_reading(80), vehicle_max_percent=None) is None
+def test_a_car_whose_limit_cannot_be_read_is_filled_until_it_ends_the_charge() -> None:
+    assert sun_fill_limit_percent(target_soc_percent=60, reading=_reading(60), vehicle_max_percent=None) == 100.0
+    assert sun_fill_limit_percent(target_soc_percent=60, reading=_reading(85), vehicle_max_percent=None) == 100.0
+    assert sun_fill_limit_percent(target_soc_percent=60, reading=_reading(100), vehicle_max_percent=None) is None
+    assert sun_fill_limit_percent(target_soc_percent=60, reading=_reading(59), vehicle_max_percent=None) is None
+
+
+def test_no_fill_without_a_target_or_a_level() -> None:
     assert sun_fill_limit_percent(target_soc_percent=None, reading=_reading(80), vehicle_max_percent=90) is None
     assert sun_fill_limit_percent(target_soc_percent=80, reading=None, vehicle_max_percent=90) is None
     unusable = replace(_reading(80), soc_percent=None)
@@ -148,18 +154,20 @@ async def test_hybrid_without_surplus_stays_stopped_past_a_met_target(
     assert coordinator.state is not None and coordinator.state.state == "off"
 
 
-async def test_hybrid_without_a_known_limit_stops_at_the_target_as_before(
+async def test_hybrid_without_a_known_limit_fills_until_the_car_ends_the_charge(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A car whose integration states no limit (a Fiat through Stellantis): the sun fills on, as under Solar."""
     site, coordinator, clock, turn_on_calls, _off, _car = await _target_met(
         hass, monkeypatch, strategy=STRATEGY_HYBRID, limit=None
     )
     await _surplus_ticks(hass, site, clock)
 
-    assert turn_on_calls == []
-    assert coordinator.state is not None and coordinator.state.satisfied is True
-    assert coordinator.state.sun_fill_limit_percent is None
-    assert coordinator.share_member(site, order=0) is None
+    assert len(turn_on_calls) == 1, "the sun fills on past the met target"
+    state = coordinator.state
+    assert state is not None and state.state == "on" and not state.satisfied
+    assert state.sun_fill_limit_percent == 100.0
+    assert coordinator.share_member(site, order=0) is not None
 
 
 async def test_solar_fills_past_a_reached_target_and_says_so(
@@ -174,7 +182,7 @@ async def test_solar_fills_past_a_reached_target_and_says_so(
     assert coordinator.state is not None and coordinator.state.sun_fill_limit_percent == 90.0
 
 
-async def test_solar_without_a_known_limit_charges_as_before_and_says_nothing(
+async def test_solar_without_a_known_limit_charges_as_before_and_says_until_full(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     site, coordinator, clock, turn_on_calls, _off, _car = await _target_met(
@@ -183,7 +191,7 @@ async def test_solar_without_a_known_limit_charges_as_before_and_says_nothing(
     await _surplus_ticks(hass, site, clock)
 
     assert len(turn_on_calls) == 1
-    assert coordinator.state is not None and coordinator.state.sun_fill_limit_percent is None
+    assert coordinator.state is not None and coordinator.state.sun_fill_limit_percent == 100.0
 
 
 async def test_the_fill_counts_as_solar_in_the_sessions_split(

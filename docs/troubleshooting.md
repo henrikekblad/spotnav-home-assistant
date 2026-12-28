@@ -220,7 +220,11 @@ changes.
   once it is back. A link that keeps dropping is logged once per outage (until it has stayed up for half an hour);
   `controller.owed_wait.waits_this_outage` in the diagnostics counts the drops. In the first two minutes after
   Home Assistant starts (or SpotNav is reloaded) it is an info line, since an OCPP charger takes about a minute to
-  reconnect, and a warning only if the charger is still offline two minutes later. "... the charger is not ready yet
+  reconnect, and a warning only if the charger is still offline two minutes later. Once the charge control has been
+  unavailable for half an hour, the card says so as well (*The charge control ... has been unavailable for over half
+  an hour*): reload the charger's integration and check that the charger is online. A charge that could not be read
+  for two hours is closed in the charge history where it was last seen going, so it is not shown as running for
+  days. "... the charger is not ready yet
   (its integration has not loaded)" is the same right after a restart, before the charger's integration is there:
   an info line, since it loads within seconds, and a warning only if it is still not ready two minutes later.
   While the charger last said no car is plugged in, an offline moment starts nothing at all.

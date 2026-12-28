@@ -28,6 +28,13 @@ car's own limit reads the target, and a raise that cannot come any more leaves t
   the write was asked (it reads nothing, or the value before), the raise no longer stands: the car's own limit caps
   the target again, so the plan does not wait for energy the car will not take. The record stays owed: a limit that
   reads the value later counts from then, and the unplug still puts it back.
+* **The latest change wins.** The limit is raised only when the person's target was set after the car's own limit
+  last changed. A limit changed later, in the car or its app, is the person's ceiling for the plug-in: the target is
+  capped by it, as for a car whose limit SpotNav cannot write, until the person sets a target again. SpotNav keeps
+  when the target was last set (`target_set_at`, `note_target_set`) and the limit as last seen with when it changed
+  (`limit_seen`, `limit_changed_at`), in a record of their own (`DECISION_DOMAIN_VEHICLE_LIMIT_TIMES`). SpotNav's own raise and putting back are no change of the person's: a limit that
+  reads what SpotNav wrote or replaced keeps the time it had. A change first seen when the limit is first read, or
+  before either time is known, decides nothing: the raise is made as before.
 * **A write that lands late counts.** A raise whose call timed out is not taken as made. Once the limit reads the
   value SpotNav asked for, in the same plug-in, it is (`async_look_for_change`): planned to, SpotNav's to stop at,
   and put back at the unplug. The look runs while a plan for the car is in force: a write that lands after the plan
@@ -57,7 +64,7 @@ from homeassistant.util import dt as dt_util
 
 from ..runtime import domain_data
 from . import vehicle_charge_limit as _limit
-from .discovery_decisions import DECISION_DOMAIN_VEHICLE_LIMIT_RAISE
+from .discovery_decisions import DECISION_DOMAIN_VEHICLE_LIMIT_RAISE, DECISION_DOMAIN_VEHICLE_LIMIT_TIMES
 from .vehicle_discovery import select_option_percent, vehicle_charge_limit_entity_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -110,12 +117,18 @@ SKIP_NOT_ABOVE: Final = "not_above"
 SKIP_TOO_SOON: Final = "too_soon"
 SKIP_BUSY: Final = "busy"
 SKIP_DAILY_CAP: Final = "daily_cap"
+#: The car's own limit was changed after the person's target was set: it caps the target (`limit_newer_than_target`).
+SKIP_LIMIT_NEWER: Final = "limit_newer"
 
 #: The errors a store write, or reading what is stored, can raise (`_note`'s own `RuntimeError` without a store).
 _STORE_ERRORS: Final = (HomeAssistantError, OSError, RuntimeError, ValueError, TypeError)
 
 _IN_FLIGHT: Final = "spotnav_vehicle_limit_raise_in_flight"
 _CHANGED_SINCE: Final = "spotnav_vehicle_limit_raise_changed_since"
+#: Per car, the limit as last seen and when it changed (ISO, or `None` when not known), ahead of the store's write.
+_SEEN: Final = "spotnav_vehicle_limit_seen"
+#: Per car, when the person's target was last set (ISO), ahead of the store's write.
+_TARGET_SET: Final = "spotnav_vehicle_target_set_at"
 
 
 def limit_raise_record(hass: HomeAssistant, vehicle_id: str) -> dict[str, Any] | None:
@@ -163,6 +176,84 @@ def _calls_today(record: dict[str, Any] | None, now: Any) -> list[str]:
     return kept
 
 
+def _times(hass: HomeAssistant, vehicle_id: str) -> dict[str, Any]:
+    """The car's target and limit times as stored (`DECISION_DOMAIN_VEHICLE_LIMIT_TIMES`), or an empty record."""
+    store = domain_data(hass).decision_store
+    payload = None if store is None else store.confirmed_payload(DECISION_DOMAIN_VEHICLE_LIMIT_TIMES, vehicle_id)
+    return payload if isinstance(payload, dict) else {}
+
+
+async def _async_note_times(hass: HomeAssistant, vehicle_id: str, changes: dict[str, Any]) -> None:
+    store = domain_data(hass).decision_store
+    if store is None:
+        return
+    try:
+        await store.async_confirm(DECISION_DOMAIN_VEHICLE_LIMIT_TIMES, vehicle_id, {**_times(hass, vehicle_id), **changes})
+    except _STORE_ERRORS as err:
+        _LOGGER.debug("Noting the car's limit or target time failed: %s", type(err).__name__)
+
+
+def _instant(value: object) -> Any:
+    at = dt_util.parse_datetime(value) if isinstance(value, str) else None
+    return at if at is not None and at.tzinfo is not None else None
+
+
+def note_target_set(hass: HomeAssistant, vehicle_id: str) -> None:
+    """The person set this car's target now (`vehicle_target.note_target`): stored with the car's record."""
+    now = dt_util.utcnow().isoformat()
+    hass.data.setdefault(_TARGET_SET, {})[vehicle_id] = now
+    hass.add_job(_async_note_times, hass, vehicle_id, {"target_set_at": now})
+
+
+def _target_set_at(hass: HomeAssistant, vehicle_id: str) -> Any:
+    held = hass.data.get(_TARGET_SET, {}).get(vehicle_id)
+    return _instant(held if held is not None else _times(hass, vehicle_id).get("target_set_at"))
+
+
+def limit_changed_at(hass: HomeAssistant, vehicle_id: str) -> Any:
+    """When the car's own limit was last changed by anyone but SpotNav, as far as SpotNav saw it, or `None` when not
+    known. A new reading is noted here: the time is the limit entity's own last change (at most now; after a restart
+    that is the restart, never earlier than the change), and SpotNav's own raise or putting back keeps the time it
+    had. The first reading of a car's limit knows no time."""
+    read = limit_reading(hass, vehicle_id)
+    record = limit_raise_record(hass, vehicle_id) or {}
+    seen = hass.data.setdefault(_SEEN, {}).get(vehicle_id)
+    if seen is None:
+        stored = _times(hass, vehicle_id).get("limit_seen")
+        if isinstance(stored, list) and len(stored) == 2 and isinstance(stored[0], (int, float)) and not isinstance(
+            stored[0], bool
+        ):
+            seen = (float(stored[0]), stored[1] if isinstance(stored[1], str) else None)
+    if read is None:
+        return None if seen is None else _instant(seen[1])
+    if seen is not None and abs(seen[0] - read) <= SAME_PCT:
+        return _instant(seen[1])
+    own = record.get("at") is not None and any(
+        isinstance(value, (int, float)) and not isinstance(value, bool) and abs(read - value) <= SAME_PCT
+        for value in (record.get("written"), record.get("replaced"))
+    )
+    if seen is None:
+        at = None
+    elif own:
+        at = seen[1]
+    else:
+        entity_id = vehicle_charge_limit_entity_id(hass, vehicle_id)
+        state = None if entity_id is None else hass.states.get(entity_id)
+        now = dt_util.utcnow()
+        at = (now if state is None else min(now, state.last_changed)).isoformat()
+    hass.data[_SEEN][vehicle_id] = (read, at)
+    hass.add_job(_async_note_times, hass, vehicle_id, {"limit_seen": [read, at]})
+    return _instant(at)
+
+
+def limit_newer_than_target(hass: HomeAssistant, vehicle_id: str) -> bool:
+    """Whether the car's own limit was changed after the person last set its target: the limit then caps the target
+    (the latest change wins). `False` while either time is unknown."""
+    changed = limit_changed_at(hass, vehicle_id)
+    target_set = _target_set_at(hass, vehicle_id)
+    return changed is not None and target_set is not None and changed > target_set
+
+
 def limit_writable(hass: HomeAssistant, vehicle_id: str | None) -> bool:
     """Whether SpotNav can write this car's limit (and so raises it for a target above it)."""
     return bool(vehicle_id) and _limit.charge_limit_range(hass, vehicle_id) is not None
@@ -171,8 +262,8 @@ def limit_writable(hass: HomeAssistant, vehicle_id: str | None) -> bool:
 def raise_possible_max(hass: HomeAssistant, vehicle_id: str | None, plug_in: str | None) -> float | None:
     """The highest the car's limit can still be raised to in this plug-in (`charge_limit_range`'s top), or `None`
     when no raise can come: a limit SpotNav cannot write, no plug-in known, this plug-in's raise already made (its
-    limit reads it then), let go or failed, or the day's raises used up. The caller (the charger) has confirmed the
-    car is at it."""
+    limit reads it then), let go or failed, the day's raises used up, or a limit changed after the person's target
+    (`limit_newer_than_target`). The caller (the charger) has confirmed the car is at it."""
     if not vehicle_id or plug_in is None:
         return None
     span = _limit.charge_limit_range(hass, vehicle_id)
@@ -180,6 +271,8 @@ def raise_possible_max(hass: HomeAssistant, vehicle_id: str | None, plug_in: str
         return None
     record = limit_raise_record(hass, vehicle_id)
     if record is not None and record.get("plug_in") == plug_in:
+        return None
+    if limit_newer_than_target(hass, vehicle_id):
         return None
     if len(_calls_today(record, dt_util.utcnow())) >= RAISE_DAILY_CAP:
         return None
@@ -286,6 +379,8 @@ def raise_skip_reason(
         return SKIP_PUT_BACK_PENDING
     if len(_calls_today(record, dt_util.utcnow())) >= RAISE_DAILY_CAP:
         return SKIP_DAILY_CAP
+    if limit_newer_than_target(hass, vehicle_id):
+        return SKIP_LIMIT_NEWER
     if raise_to_percent(hass, vehicle_id, span, target_percent) <= limit_percent + SAME_PCT:
         return SKIP_NOT_ABOVE
     if _limit.limiter_for(hass).retry_after_s(vehicle_id) is not None:

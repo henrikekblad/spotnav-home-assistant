@@ -65,6 +65,9 @@ class ExpectationFacts:
     window: str | None
     charging: bool
     available: bool = True
+    #: The charge control is there but has been unavailable for long (`charger_entities.CONTROL_UNAVAILABLE`): an
+    #: offline charger, which may simply have no car.
+    offline: bool = False
     #: An accepted Start the charger has not answered yet.
     start_pending: bool = False
     vehicle_not_requesting: bool = False
@@ -147,7 +150,7 @@ class UnexpectedStopDetector:
             return None
         not_requesting = facts.vehicle_not_requesting and not facts.at_vehicle_limit
         healthy = facts.available and facts.charging and not not_requesting
-        if facts.available and not facts.charging and facts.vehicle_unknown and not self._charged_in_window:
+        if (facts.available or facts.offline) and not facts.charging and facts.vehicle_unknown and not self._charged_in_window:
             # Perhaps no car at all: not a start that failed.
             self._trouble_since = None
             return None

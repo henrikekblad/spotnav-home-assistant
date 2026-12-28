@@ -21,6 +21,7 @@ from ..verify import Verification
 from .const import LOG_MAX, STORE_VERSION, PlanSource, SellSource
 from .stored import store_key
 from .trial import Trial
+from . import readings_wait
 from .life import Life
 from .gate_record import GateRecord
 from .report import Report
@@ -128,6 +129,9 @@ class BatteryControl(
         self._key: str | None = None
         self._enabled_seen = False
         self.took_from_ai = False
+        #: How long a start has waited for the site's phase readings, and whether the person was told
+        #: (`readings_wait.py`).
+        self.phase_wait = readings_wait.ReadingsWait()
         #: Control stopped while a takeover's write that never showed was still watched and the plant still read AI
         #: mode: the reminder is owed if that write lands (`Look._note_stopped`). Stored; cleared with `took_from_ai`.
         self.ai_reminder_owed = False

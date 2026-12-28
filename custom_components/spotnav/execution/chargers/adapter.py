@@ -665,6 +665,17 @@ class ChargerAdapter:
             return False
         return bool(self.status_entity_id and self._disconnected_values)
 
+    def control_at_rest(self) -> bool:
+        """Whether the charger's own status sensor reads, now, that there is nothing to start or stop: no car plugged
+        in, or a car that takes no more (its profile's `vehicle_idle_values`). An integration that takes its charge
+        control away while no command is valid (Zaptec's switch, unavailable with no car) has not lost the charger
+        then. Never from a status that is missing, unavailable or unknown, nor from an unplug told for the charger
+        (`reads_no_car`): only what the sensor itself reads."""
+        if not self.status_entity_id:
+            return False
+        status = _lower(self.hass.states.get(self.status_entity_id))
+        return status is not None and (status in self._disconnected_values or status in self._idle_values)
+
     def status_readable(self) -> bool:
         """Whether the status sensor is configured and says something (not unavailable or unknown)."""
         return self._status() is not None

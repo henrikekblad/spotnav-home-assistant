@@ -767,7 +767,7 @@ async def test_a_wait_for_room_for_the_grid_charge_is_said_and_ends_as_not_run_w
     battery.moment = "soc_out_of_range"
     runner = await _runner(hass, battery, _FakeHeat())
     assert await runner.async_start() is None
-    assert runner.view()["waiting_for"] is None, "a moment that comes by itself is not explained"
+    assert runner.view()["waiting_for"] == "soc_out_of_range", "the card names a moment that comes by itself"
     # The house uses too much for the test's grid charge: the card is told, while it waits.
     battery.moment = NO_ROOM_FOR_CHARGE
     runner.look_waiting(dt_util.now())

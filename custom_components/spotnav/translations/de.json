@@ -240,7 +240,7 @@
       },
       "price_fees": {
         "title": "Abgaben und MwSt.",
-        "description": "Preiszone {area}. Ihre Vorschläge: MwSt. {vat_suggestion}, Stromsteuer {tax_suggestion}, Netzentgelt {transfer_suggestion}. Wähle jeweils den Vorschlag, einen eigenen Wert oder nichts. Ein ✓ heißt, dass der veröffentlichte Preis ihn schon enthält und nichts hinzukommt.",
+        "description": "Preiszone {area}. Ihre Vorschläge: MwSt. {vat_suggestion}, Stromsteuer {tax_suggestion}, Netzentgelt {transfer_suggestion}. Wähle jeweils den Vorschlag, einen eigenen Wert oder nichts. Ein ✓ heißt, dass der veröffentlichte Preis ihn schon enthält und nichts hinzukommt. Einen eigenen Preissensor (für eine Preisintegration, die SpotNav nicht direkt liest) wählst du danach unter Konfigurieren dieses Strompreises, auf dessen zweiter Seite.",
         "data": {
           "vat_mode": "MwSt.",
           "vat_value": "MwSt., eigener Wert",
@@ -303,6 +303,7 @@
       "charge_control_in_use": "Diese Ladesteuerung wird bereits von einer anderen SpotNav-Ladestation verwendet.",
       "current_limit_in_use": "Diese Ladestromsteuerung wird bereits von einer anderen SpotNav-Ladestation verwendet.",
       "duplicate_charger": "{other} und diese Ladestation sind dieselbe physische Ladestation. Zwei SpotNav-Ladestationen an einer Ladestation senden ihr widersprüchliche Befehle, also behalte nur eine: Entferne die andere unter Einstellungen → Geräte & Dienste → SpotNav. SpotNav entfernt nie selbst eine.",
+      "spotnav_own_entity": "Das ist eine von SpotNavs eigenen Entitäten, nicht eine der Ladestation. Wähle die Entität aus der eigenen Integration der Ladestation.",
       "charger_already_in_another_site": "Eine dieser Ladestationen gehört bereits zu einem anderen Standort.",
       "manual_source_entity_invalid": "Wähle eine Sensor-Entität, die in Home Assistant existiert.",
       "manual_source_entity_wrong_device": "Diese Entität gehört nicht zum eigenen Gerät dieser Ladestation und kann daher nicht ihr gemessener Strom sein.",
@@ -375,7 +376,7 @@
           "max_age_s": "Einem älteren Messwert vertraut SpotNav nicht. Nur erhöhen, wenn Ihr Zähler wirklich so selten meldet.",
           "yield_stepping_enabled": "Lässt das Auto mehr als den Anteil der Hauptsicherung nehmen, während eine Hausbatterie, die nachweislich nachgibt, das Laden einstellt, nie über das 1,15-Fache der Hauptsicherung. Einschalten, wenn eine Hausbatterie das Netz an der Sicherung hält.",
           "battery_aggregate_power_entity": "Der Leistungssensor der Hausbatterie, positiv beim Laden. Solarladen und der Anteil der Hausbatterie oben lesen daraus, wann die Batterie lädt.",
-          "solar_forecast_entries": "Woher die Hybrid-Strategie ihre Solarprognose nimmt. Leer: Hybrid lädt nur in den günstigsten Stunden.",
+          "solar_forecast_entries": "Woher die Hybrid-Strategie ihre Solarprognose nimmt. Leer: Hybrid lädt nur in den günstigsten Stunden. SpotNav (own) ist SpotNavs eigene Prognose, für einen Standort ohne Prognose-Integration.",
           "change_switch_load": "Ein Warmwasserspeicher oder eine andere Last an einem Schalter, die in den günstigsten Stunden läuft. In dieser Version zeigt SpotNav nur, wann es sie schalten würde; es schaltet sie nie.",
           "change_measurement": "Aus lassen, um nur diese Seite zu speichern."
         }
@@ -481,7 +482,7 @@
       },
       "price_init": {
         "title": "Strompreis",
-        "description": "Preise für Automationen, die nichts mit einem Auto zu tun haben, etwa Fußbodenheizung oder Waschmaschine. Welche Preiszone?",
+        "description": "Preise für Automationen, die nichts mit einem Auto zu tun haben, etwa Fußbodenheizung oder Waschmaschine. Welche Preiszone? Auf der nächsten Seite wählst du einen eigenen Preissensor (für eine Preisintegration, die SpotNav nicht direkt liest), die Mehrwertsteuer, die Stromsteuer und das Netzentgelt.",
         "data": {
           "area_id": "Preiszone",
           "entsoe_key": "ENTSO-E-Schlüssel (ganze Installation, optional)",
@@ -517,6 +518,7 @@
       "charge_control_in_use": "Diese Ladesteuerung wird bereits von einer anderen SpotNav-Ladestation verwendet.",
       "current_limit_in_use": "Diese Ladestromsteuerung wird bereits von einer anderen SpotNav-Ladestation verwendet.",
       "duplicate_charger": "{other} und diese Ladestation sind dieselbe physische Ladestation. Zwei SpotNav-Ladestationen an einer Ladestation senden ihr widersprüchliche Befehle, also behalte nur eine: Entferne die andere unter Einstellungen → Geräte & Dienste → SpotNav. SpotNav entfernt nie selbst eine.",
+      "spotnav_own_entity": "Das ist eine von SpotNavs eigenen Entitäten, nicht eine der Ladestation. Wähle die Entität aus der eigenen Integration der Ladestation.",
       "charger_already_in_another_site": "Eine dieser Ladestationen gehört bereits zu einem anderen Standort.",
       "manual_source_entity_invalid": "Wähle eine Sensor-Entität, die in Home Assistant existiert.",
       "manual_source_entity_wrong_device": "Diese Entität gehört nicht zum eigenen Gerät dieser Ladestation und kann daher nicht ihr gemessener Strom sein.",
@@ -1045,6 +1047,14 @@
           }
         }
       }
+    },
+    "battery_readings_missing": {
+      "title": "Der Heimspeicher wartet auf die Phasenwerte des Netzes bei {site}",
+      "description": "Seit {minutes} Minuten will der Batterieplan für **{site}** den Heimspeicher nutzen, aber die Netzwerte je Phase des Standorts fehlen oder sind zu alt ({entities}). Ohne sie kann SpotNav die Hauptsicherung nicht schützen und lässt den Speicher, wie er ist. Prüfe, ob diese Sensoren Werte liefern, zum Beispiel indem du ihre Integration neu lädst. Diese Meldung verschwindet von selbst, sobald die Werte zurück sind."
+    },
+    "battery_outside_control": {
+      "title": "SpotNav hat die Hausbatterie bei {site} freigegeben",
+      "description": "Etwas anderes als SpotNav hat die Modi oder Grenzen der Hausbatterie bei **{site}** geändert, daher beobachtet SpotNav sie nur und schreibt nichts. SpotNav übernimmt die Batterie von selbst wieder 48 Stunden nach dem letzten Zeichen des anderen Systems. Warst du es, zum Beispiel bei einem Test? Dann tippe im Abschnitt Hausbatterie der Karte auf **Das war ich – zurücksetzen**, und SpotNav steuert sie sofort wieder. Diese Meldung verschwindet von selbst, sobald SpotNav die Batterie wieder steuert."
     }
   },
   "exceptions": {

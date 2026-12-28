@@ -19,6 +19,10 @@ cross-integration contract: a module-level
   skipped. Nothing is ever fetched: the read returns the integration's cached estimate.
 
 * SpotNav's own `energy` platform is never a source (`energy.py`).
+* SpotNav's own solar forecast (`const.SOLAR_FORECAST_OWN`, stored like an entry id) is read only with the site
+  given (`site.solar_shadow.usable_own_hours`) and only where no provider entry was read: never summed with a
+  provider, which would count the sun twice. Without the site it is skipped, so the correction, which learns against
+  the provider's forecast, never reads it.
 * Discovery uses `async_process_integration_platforms` for the `"energy"`
   platform; it also picks up integrations that load later. It appends
   bookkeeping to `hass.data` per call, so it runs once per `hass`.
@@ -29,17 +33,20 @@ cross-integration contract: a module-level
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone as dt_timezone
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.integration_platform import async_process_integration_platforms
 from homeassistant.util import dt as dt_util
 
-from ..const import DOMAIN
+from ..const import DOMAIN, SOLAR_FORECAST_OWN
 from ..runtime import domain_data
+
+if TYPE_CHECKING:
+    from ..site.site_capacity_controller import SiteCapacityController
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -127,10 +134,40 @@ def hourly_wh(slots: dict[datetime, float], *, now: datetime) -> dict[datetime, 
     return result
 
 
+def without_own_beside_provider(entry_ids: Iterable[str]) -> list[str]:
+    """The forecast sources to store: SpotNav's own forecast is dropped where a provider is chosen too (the provider
+    would be read and the own forecast ignored, never both)."""
+    ids = list(entry_ids)
+    if SOLAR_FORECAST_OWN in ids and any(entry_id != SOLAR_FORECAST_OWN for entry_id in ids):
+        return [entry_id for entry_id in ids if entry_id != SOLAR_FORECAST_OWN]
+    return ids
+
+
+def own_forecast_read(read: ForecastReadResult) -> bool:
+    """Whether the read is SpotNav's own forecast: planned on as made, never corrected, at the raw trust."""
+    return read.sources_read == (SOLAR_FORECAST_OWN,)
+
+
+def _own_wh(site: SiteCapacityController | None, now: datetime) -> dict[datetime, float]:
+    """The site's own forecast in Wh per UTC hour; empty without the site or while none is made."""
+    shadow = None if site is None else getattr(site, "solar_shadow", None)
+    if shadow is None:
+        return {}
+    return {start.astimezone(_UTC): kwh * 1000.0 for start, kwh in shadow.usable_own_hours(now).items()}
+
+
 async def async_read_forecast_wh(
-    hass: HomeAssistant, entry_ids: Sequence[str], *, now: datetime | None = None
+    hass: HomeAssistant,
+    entry_ids: Sequence[str],
+    *,
+    now: datetime | None = None,
+    site: SiteCapacityController | None = None,
 ) -> ForecastReadResult:
     """The summed hourly PV forecast from every readable entry in `entry_ids`.
+
+    `SOLAR_FORECAST_OWN` among them is SpotNav's own forecast, read from `site` only when no provider entry was
+    read (`sources_read` is then exactly `(SOLAR_FORECAST_OWN,)`, `own_forecast_read`); without `site` it is
+    skipped.
 
     Each entry is read independently; a missing entry, no platform, a `None`
     or raising read, or malformed `wh_hours` skips that source (logged at
@@ -147,6 +184,8 @@ async def async_read_forecast_wh(
     sources_read: list[str] = []
 
     for entry_id in entry_ids:
+        if entry_id == SOLAR_FORECAST_OWN:
+            continue
         entry = hass.config_entries.async_get_entry(entry_id)
         if entry is None:
             _LOGGER.debug("HYBRID forecast source %s: no such config entry", entry_id)
@@ -203,6 +242,10 @@ async def async_read_forecast_wh(
                 combined[hour_key] = combined.get(hour_key, 0.0) + hour_wh
             sources_read.append(entry_id)
 
+    if not sources_read and SOLAR_FORECAST_OWN in entry_ids:
+        own = _own_wh(site, read_at)
+        if own:
+            return ForecastReadResult(wh_hours=own, sources_read=(SOLAR_FORECAST_OWN,))
     if not sources_read:
         return ForecastReadResult(wh_hours=None, sources_read=())
     return ForecastReadResult(wh_hours=combined, sources_read=tuple(sources_read))

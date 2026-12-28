@@ -309,8 +309,81 @@ async def test_settings_changed_three_times_are_logged_once_without_a_notice_and
     assert [call for call in calls if call.data.get("domain") in ("number", "select", "switch", "sigen")] == []
 
 
+async def test_a_let_go_battery_is_said_in_repairs_while_control_is_on_and_goes_when_taken_back(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SN-TP4T: SpotNav's battery control on, another system's changes make it let go for 48 hours: said, with what
+    the person can do, and gone once SpotNav takes the battery again (by itself, or on "It was me – clear")."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    site, controller = await _site(hass, **{"sensor.sigen_plant_ems_work_mode": "max_self_consumption"})
+    monkeypatch.setattr(controller.battery_control, "options", lambda *_a, **_k: SimpleNamespace(enabled=True, shadow_only=False))
+    shadow = controller.battery_shadow
+    limit = "number.sigen_plant_ess_max_discharging_limit"
+    now = dt_util.now()
+    for minute, value in enumerate(("23.04", "5.0", "23.04", "0.0", "5.0", "23.04")):
+        _set(hass, limit, value, "kW")
+        shadow.tick(now + timedelta(minutes=minute))
+    await hass.async_block_till_done()
+    assert shadow.facts.management.reason == "settings_changed"
+    issue = _issue(hass, site.entry_id)
+    assert issue is not None and issue.translation_placeholders == {"site": site.title}
+    # It was the person: cleared, and the notice goes at the next look.
+    assert shadow.clear_outside_by_person(now + timedelta(minutes=7))
+    shadow.tick(now + timedelta(minutes=8))
+    await hass.async_block_till_done()
+    assert _issue(hass, site.entry_id) is None
+
+
+async def test_a_let_go_notice_goes_when_the_site_unloads_and_shadow_only_says_none(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The notice says SpotNav takes the battery back: an unloaded site will not, and shadow only never takes it."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    site, controller = await _site(hass, **{"sensor.sigen_plant_ems_work_mode": "max_self_consumption"})
+    shadow_only = {"on": False}
+    monkeypatch.setattr(
+        controller.battery_control, "options",
+        lambda *_a, **_k: SimpleNamespace(enabled=True, shadow_only=shadow_only["on"]),
+    )
+    shadow = controller.battery_shadow
+    limit = "number.sigen_plant_ess_max_discharging_limit"
+    now = dt_util.now()
+    for minute, value in enumerate(("23.04", "5.0", "23.04", "0.0", "5.0", "23.04")):
+        _set(hass, limit, value, "kW")
+        shadow.tick(now + timedelta(minutes=minute))
+    await hass.async_block_till_done()
+    assert _issue(hass, site.entry_id) is not None
+    shadow_only["on"] = True
+    shadow.tick(now + timedelta(minutes=7))
+    await hass.async_block_till_done()
+    assert _issue(hass, site.entry_id) is None, "shadow only takes nothing back"
+    shadow_only["on"] = False
+    shadow.tick(now + timedelta(minutes=8))
+    await hass.async_block_till_done()
+    assert _issue(hass, site.entry_id) is not None
+    assert await hass.config_entries.async_unload(site.entry_id)
+    await hass.async_block_till_done()
+    assert _issue(hass, site.entry_id) is None
+
+
+async def test_a_battery_planner_the_person_set_up_is_never_said_in_repairs(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    MockConfigEntry(domain="checkwatt", entry_id="CW").add_to_hass(hass)
+    site, controller = await _site(hass, **{"sensor.sigen_plant_ems_work_mode": "max_self_consumption"})
+    monkeypatch.setattr(controller.battery_control, "options", lambda *_a, **_k: SimpleNamespace(enabled=True, shadow_only=False))
+    controller.battery_shadow.tick(dt_util.now())
+    await hass.async_block_till_done()
+    assert controller.battery_shadow.facts.management.state == "externally_controlled"
+    assert _issue(hass, site.entry_id) is None
+
+
 async def test_a_left_over_outside_control_notice_is_deleted_at_start(hass: HomeAssistant) -> None:
-    """An earlier version raised a Repairs notice for an occurrence; it is retired, so one left over goes."""
+    """A notice left from before a reload goes at start; the first look raises it again where it still holds."""
     from homeassistant.helpers import issue_registry as ir  # noqa: PLC0415
 
     site, controller = await _site(hass, **{"sensor.sigen_plant_ems_work_mode": "max_self_consumption"})

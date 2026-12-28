@@ -240,7 +240,7 @@
       },
       "price_fees": {
         "title": "Heffingen en btw",
-        "description": "Prijsgebied {area}. De voorstellen: btw {vat_suggestion}, energiebelasting {tax_suggestion}, nettarief {transfer_suggestion}. Kies per onderdeel het voorstel, een eigen bedrag of niets. Een ✓ betekent dat de gepubliceerde prijs het al bevat en er niets bij komt.",
+        "description": "Prijsgebied {area}. De voorstellen: btw {vat_suggestion}, energiebelasting {tax_suggestion}, nettarief {transfer_suggestion}. Kies per onderdeel het voorstel, een eigen bedrag of niets. Een ✓ betekent dat de gepubliceerde prijs het al bevat en er niets bij komt. Een eigen prijssensor (voor een prijsintegratie die SpotNav niet direct leest) kies je daarna bij Configureren van deze stroomprijs, op de tweede pagina.",
         "data": {
           "vat_mode": "Btw",
           "vat_value": "Btw, eigen bedrag",
@@ -303,6 +303,7 @@
       "charge_control_in_use": "Deze laadbediening wordt al gebruikt door een andere SpotNav-laadpaal.",
       "current_limit_in_use": "Deze laadstroombediening wordt al gebruikt door een andere SpotNav-laadpaal.",
       "duplicate_charger": "{other} en deze laadpaal zijn dezelfde fysieke laadpaal. Twee SpotNav-laadpalen op één laadpaal sturen tegenstrijdige commando's, dus houd er maar één: verwijder de andere in Instellingen → Apparaten & diensten → SpotNav. SpotNav verwijdert er nooit zelf een.",
+      "spotnav_own_entity": "Dit is een van de eigen entiteiten van SpotNav, niet van de laadpaal. Kies de entiteit uit de eigen integratie van de laadpaal.",
       "charger_already_in_another_site": "Een van deze laadpalen is al aan een andere locatie toegewezen.",
       "manual_source_entity_invalid": "Kies een sensorentiteit die in Home Assistant bestaat.",
       "manual_source_entity_wrong_device": "Die entiteit is niet geregistreerd bij het eigen apparaat van deze laadpaal, dus het kan niet de gemeten stroom van deze laadpaal zijn.",
@@ -375,7 +376,7 @@
           "max_age_s": "Een oudere meting vertrouwt SpotNav niet. Verhoog dit alleen als uw meter echt zo zelden bijwerkt.",
           "yield_stepping_enabled": "Laat de auto meer nemen dan het deel van de hoofdzekering terwijl een thuisbatterij die aantoonbaar meegeeft stopt met laden, nooit boven 1,15 keer de hoofdzekering. Zet dit aan als een thuisbatterij het net op de zekering houdt.",
           "battery_aggregate_power_entity": "De vermogenssensor van de thuisbatterij, positief tijdens het laden. Zonneladen en het deel van de thuisbatterij hierboven zien daaraan wanneer de batterij laadt.",
-          "solar_forecast_entries": "Waar de hybride strategie haar zonneprognose vandaan haalt. Leeg: hybride laadt alleen in de goedkoopste uren.",
+          "solar_forecast_entries": "Waar de hybride strategie haar zonneprognose vandaan haalt. Leeg: hybride laadt alleen in de goedkoopste uren. SpotNav (own) is de eigen prognose van SpotNav, voor een locatie zonder prognose-integratie.",
           "change_switch_load": "Een boiler of een andere last op een schakelaar, die in de goedkoopste uren draait. In deze versie laat SpotNav alleen zien wanneer het hem zou schakelen; het doet dat nooit.",
           "change_measurement": "Laat uit om alleen deze pagina op te slaan."
         }
@@ -481,7 +482,7 @@
       },
       "price_init": {
         "title": "Elektriciteitsprijs",
-        "description": "Prijzen voor automatiseringen die niet over een auto gaan, zoals vloerverwarming of een wasmachine. Welk prijsgebied?",
+        "description": "Prijzen voor automatiseringen die niet over een auto gaan, zoals vloerverwarming of een wasmachine. Welk prijsgebied? Op de volgende pagina kies je een eigen prijssensor (voor een prijsintegratie die SpotNav niet direct leest), btw, energiebelasting en netbeheerkosten.",
         "data": {
           "area_id": "Prijsgebied",
           "entsoe_key": "ENTSO-E-sleutel (hele installatie, optioneel)",
@@ -517,6 +518,7 @@
       "charge_control_in_use": "Deze laadbediening wordt al gebruikt door een andere SpotNav-laadpaal.",
       "current_limit_in_use": "Deze laadstroombediening wordt al gebruikt door een andere SpotNav-laadpaal.",
       "duplicate_charger": "{other} en deze laadpaal zijn dezelfde fysieke laadpaal. Twee SpotNav-laadpalen op één laadpaal sturen tegenstrijdige commando's, dus houd er maar één: verwijder de andere in Instellingen → Apparaten & diensten → SpotNav. SpotNav verwijdert er nooit zelf een.",
+      "spotnav_own_entity": "Dit is een van de eigen entiteiten van SpotNav, niet van de laadpaal. Kies de entiteit uit de eigen integratie van de laadpaal.",
       "charger_already_in_another_site": "Een van deze laadpalen is al aan een andere locatie toegewezen.",
       "manual_source_entity_invalid": "Kies een sensorentiteit die in Home Assistant bestaat.",
       "manual_source_entity_wrong_device": "Die entiteit is niet geregistreerd bij het eigen apparaat van deze laadpaal, dus het kan niet de gemeten stroom van deze laadpaal zijn.",
@@ -1045,6 +1047,14 @@
           }
         }
       }
+    },
+    "battery_readings_missing": {
+      "title": "De thuisbatterij wacht op de fasewaarden van het net bij {site}",
+      "description": "Al {minutes} minuten wil het batterijplan voor **{site}** de thuisbatterij gebruiken, maar de netwaarden per fase van de locatie ontbreken of zijn te oud ({entities}). Zonder die waarden kan SpotNav de hoofdzekering niet beschermen, dus blijft de batterij zoals hij is. Controleer of deze sensoren waarden geven, bijvoorbeeld door hun integratie te herladen. Dit bericht verdwijnt vanzelf zodra de waarden terug zijn."
+    },
+    "battery_outside_control": {
+      "title": "SpotNav heeft de thuisbatterij bij {site} losgelaten",
+      "description": "Iets anders dan SpotNav heeft de standen of grenzen van de thuisbatterij bij **{site}** gewijzigd, dus SpotNav kijkt alleen mee en schrijft niets. SpotNav neemt de batterij vanzelf weer over 48 uur na het laatste teken van het andere systeem. Was jij het, bijvoorbeeld tijdens een test? Tik dan in het thuisbatterijdeel van de kaart op **Dat was ik – wissen**, en SpotNav stuurt hem meteen weer aan. Deze melding verdwijnt vanzelf zodra SpotNav de batterij weer aanstuurt."
     }
   },
   "exceptions": {

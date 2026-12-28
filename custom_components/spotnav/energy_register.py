@@ -191,6 +191,20 @@ def charger_power_counted(hass: HomeAssistant, data: dict[str, Any]) -> str | No
     return charger_power_for_energy(hass, _charger_device_id(hass, data))
 
 
+def charger_power_parts(hass: HomeAssistant, data: dict[str, Any], total_entity_id: str | None) -> Any:
+    """The parts that may stand in for the detected charger's power sum (`execution/power_parts.py`), or `None`: only
+    for an integration whose power sensor is such a sum (`PlatformProfile.energy_power_parts`)."""
+    from .execution.power_parts import PowerParts, find_parts
+
+    if data.get(CONF_MODE) != MODE_DETECTED or total_entity_id is None:
+        return None
+    profile = profile_for(data.get(CONF_CHARGER_PLATFORM))
+    if profile is None or profile.energy_power_parts is None:
+        return None
+    parts = find_parts(hass, total_entity_id, profile.energy_power_parts)
+    return PowerParts(hass, total_entity_id, parts) if parts else None
+
+
 def charger_own_power(hass: HomeAssistant, data: dict[str, Any]) -> str | None:
     """The detected charger's own power sensor (`PlatformProfile.energy_power_keys`: a zappi's CT power), whether or
     not its energy is counted from it, or `None`. Read only as what the charger draws where the site reads no current

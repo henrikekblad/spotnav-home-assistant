@@ -240,7 +240,7 @@
       },
       "price_fees": {
         "title": "Cargos e IVA",
-        "description": "Zona de precios {area}. Sus sugerencias: IVA {vat_suggestion}, impuesto sobre la electricidad {tax_suggestion}, peaje de acceso {transfer_suggestion}. Para cada uno, usa la sugerencia, una cifra propia o nada. Un ✓ significa que el precio publicado ya lo incluye y no se añade nada.",
+        "description": "Zona de precios {area}. Sus sugerencias: IVA {vat_suggestion}, impuesto sobre la electricidad {tax_suggestion}, peaje de acceso {transfer_suggestion}. Para cada uno, usa la sugerencia, una cifra propia o nada. Un ✓ significa que el precio publicado ya lo incluye y no se añade nada. Un sensor de precio propio (para una integración de precios que SpotNav no lee directamente) se elige después, en Configurar de este precio de la electricidad, en su segunda página.",
         "data": {
           "vat_mode": "IVA",
           "vat_value": "IVA, mi propia cifra",
@@ -303,6 +303,7 @@
       "charge_control_in_use": "Este control de carga ya lo usa otro cargador de SpotNav.",
       "current_limit_in_use": "Este control de corriente de carga ya lo usa otro cargador de SpotNav.",
       "duplicate_charger": "{other} y este cargador son el mismo cargador físico. Dos cargadores de SpotNav en un mismo cargador le envían órdenes contradictorias, así que conserva solo uno: elimina el otro en Ajustes → Dispositivos y servicios → SpotNav. SpotNav nunca elimina ninguno por ti.",
+      "spotnav_own_entity": "Esta es una de las entidades propias de SpotNav, no del cargador. Elige la entidad de la integración propia del cargador.",
       "charger_already_in_another_site": "Uno de estos cargadores ya está asignado a otra instalación.",
       "manual_source_entity_invalid": "Elige una entidad de sensor que exista en Home Assistant.",
       "manual_source_entity_wrong_device": "Esa entidad no está registrada en el propio dispositivo de este cargador, así que no puede ser la corriente medida de este cargador.",
@@ -375,7 +376,7 @@
           "max_age_s": "SpotNav no se fía de una lectura más antigua. Auméntelo solo si su contador de verdad se actualiza con tan poca frecuencia.",
           "yield_stepping_enabled": "Deja que el coche tome más que la parte del fusible general mientras una batería doméstica que ha demostrado ceder deja de cargar, nunca por encima de 1,15 veces el fusible general. Actívelo si una batería doméstica mantiene la red en el fusible.",
           "battery_aggregate_power_entity": "El sensor de potencia de la batería doméstica, positivo mientras carga. La carga solar y la parte de la batería doméstica de arriba lo usan para ver cuándo carga la batería.",
-          "solar_forecast_entries": "De dónde toma la estrategia híbrida su previsión solar. Vacío: el modo híbrido carga solo en las horas más baratas.",
+          "solar_forecast_entries": "De dónde toma la estrategia híbrida su previsión solar. Vacío: el modo híbrido carga solo en las horas más baratas. SpotNav (own) es la previsión propia de SpotNav, para un sitio sin integración de previsión.",
           "change_switch_load": "Un termo u otra carga en un interruptor, que funciona en las horas más baratas. En esta versión SpotNav solo muestra cuándo la conmutaría; nunca lo hace.",
           "change_measurement": "Déjelo desactivado para guardar solo lo que hay en esta página."
         }
@@ -481,7 +482,7 @@
       },
       "price_init": {
         "title": "Precio de la electricidad",
-        "description": "Precios para automatizaciones que no tienen que ver con un coche, como la calefacción por suelo radiante o una lavadora. ¿Qué zona de precios?",
+        "description": "Precios para automatizaciones que no tienen que ver con un coche, como la calefacción por suelo radiante o una lavadora. ¿Qué zona de precios? En la página siguiente eliges un sensor de precio propio (para una integración de precios que SpotNav no lee directamente), el IVA, el impuesto eléctrico y el peaje de red.",
         "data": {
           "area_id": "Zona de precios",
           "entsoe_key": "Clave de ENTSO-E (toda la instalación, opcional)",
@@ -517,6 +518,7 @@
       "charge_control_in_use": "Este control de carga ya lo usa otro cargador de SpotNav.",
       "current_limit_in_use": "Este control de corriente de carga ya lo usa otro cargador de SpotNav.",
       "duplicate_charger": "{other} y este cargador son el mismo cargador físico. Dos cargadores de SpotNav en un mismo cargador le envían órdenes contradictorias, así que conserva solo uno: elimina el otro en Ajustes → Dispositivos y servicios → SpotNav. SpotNav nunca elimina ninguno por ti.",
+      "spotnav_own_entity": "Esta es una de las entidades propias de SpotNav, no del cargador. Elige la entidad de la integración propia del cargador.",
       "charger_already_in_another_site": "Uno de estos cargadores ya está asignado a otra instalación.",
       "manual_source_entity_invalid": "Elige una entidad de sensor que exista en Home Assistant.",
       "manual_source_entity_wrong_device": "Esa entidad no está registrada en el propio dispositivo de este cargador, así que no puede ser la corriente medida de este cargador.",
@@ -1045,6 +1047,14 @@
           }
         }
       }
+    },
+    "battery_readings_missing": {
+      "title": "La batería doméstica espera los valores por fase de la red en {site}",
+      "description": "Desde hace {minutes} minutos, el plan de batería de **{site}** quiere usar la batería doméstica, pero faltan los valores de red por fase del sitio o son demasiado antiguos ({entities}). Sin ellos, SpotNav no puede proteger el fusible principal, así que deja la batería como está. Comprueba que estos sensores den valores, por ejemplo recargando su integración. Este mensaje desaparece solo en cuanto vuelvan los valores."
+    },
+    "battery_outside_control": {
+      "title": "SpotNav ha soltado la batería doméstica de {site}",
+      "description": "Algo distinto de SpotNav ha cambiado los modos o límites de la batería doméstica de **{site}**, así que SpotNav solo la observa y no escribe nada. SpotNav vuelve a tomar la batería por sí mismo 48 horas después de la última señal del otro sistema. ¿Fuiste tú, por ejemplo durante una prueba? Pulsa entonces **Fui yo – borrar** en la parte de batería doméstica de la tarjeta, y SpotNav la vuelve a controlar enseguida. Este mensaje desaparece por sí solo cuando SpotNav vuelve a controlar la batería."
     }
   },
   "exceptions": {

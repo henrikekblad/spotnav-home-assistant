@@ -19,6 +19,7 @@ from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_SEL
 from ..plan_shadow import PlannedSlot, slot_or_tail
 from ..runtime import read_role_reads
 from . import by_hand
+from .readings_wait import ReadingsWait
 from .const import (
     FAILED_LOOKS_HAND_BACK,
     NOTE_AI_MODE_BACK,
@@ -45,6 +46,7 @@ class Look:
     ai_reminder_owed: bool
     executor: Executor | None
     export_executor: Executor | None
+    phase_wait: ReadingsWait
     #: The plan's slot the last look ran on (`plan_shadow.slot_or_tail`).
     _running_slot: PlannedSlot | None = None
 
@@ -285,6 +287,8 @@ class Look:
         restores are written."""
         executor = self.executor
         self._plan_wrote = None
+        # Control left "on": a wait for the phase readings told in Repairs ends with it.
+        self.phase_wait.stop(self.hass)
         if executor is None or not (self._holding(executor) or executor.state.late):
             return
         await self._async_step(executor, self._hand_back_inputs(now, executor, reason), allowed=False)

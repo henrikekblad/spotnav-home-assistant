@@ -19,7 +19,7 @@ from ..charger_entities import (
     FixableConflict,
     full_on_own_solar,
 )
-from ..power_energy import read_power_w
+from ..power_energy import CHARGER_POWER_MAX_AGE_S, read_power_w
 from ..charge_progress import (
     ChargeProgress,
     ChargeProgressFacts,
@@ -88,7 +88,10 @@ class Readings(ChargerHost):
     def energy_count_reports(self) -> bool:
         """Whether the delivered energy count can move: a register, or a power sensor that reports a power now (one
         that never reports integrates nothing, so it ends no charge)."""
-        return not self.energy_from_power or read_power_w(self.hass, self.energy_power_entity_id) is not None
+        if not self.energy_from_power or read_power_w(self.hass, self.energy_power_entity_id) is not None:
+            return True
+        parts = getattr(self, "power_parts", None)
+        return parts is not None and parts.power_w(dt_util.utcnow(), CHARGER_POWER_MAX_AGE_S) is not None
 
     @callback
     def set_integrated_energy_entity(self, entity_id: str) -> None:

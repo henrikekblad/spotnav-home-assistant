@@ -34,7 +34,8 @@ from .const import (
 from .entity import AutoSurface, SpotNavAutoEntity, SpotNavChargingEntity, SpotNavSiteEntity
 from .execution.controller import ChargingController
 from .execution.solar_execution import site_solar_surplus
-from .execution.power_energy import fresh_power_w, integrated_energy_unique_id, power_max_age_s, PowerIntegrator
+from .execution.power_energy import integrated_energy_unique_id, power_max_age_s, PowerIntegrator
+from .execution.power_parts import charger_power_w
 from .runtime import controller_for, price_data
 from .sessions.sensors import session_entities
 from .site.forecast_shape import standard_forecast
@@ -231,7 +232,9 @@ class IntegratedEnergySensor(SpotNavChargingEntity, RestoreEntity, SensorEntity)
         now = dt_util.utcnow()
         self._integrator.sample(
             now,
-            fresh_power_w(self._hass, self.controller.energy_power_entity_id, now, self._integrator.max_age_s),
+            charger_power_w(
+                self._hass, self.controller, self.controller.energy_power_entity_id, now, self._integrator.max_age_s
+            ),
         )
         self.async_write_ha_state()
 
@@ -657,7 +660,8 @@ class SiteHouseForecastEntity(_SiteForecastEntity):
 
 class SiteSolarForecastEntity(_SiteForecastEntity):
     """The sun's expected power (kW, an hour's kWh is its mean kW) per hour at a site that names a solar forecast:
-    the correction's figure once it is learnt (`basis`: `corrected`), else the source's own (`raw`). Unknown while
+    the correction's figure once it is learnt (`basis`: `corrected`), else the source's own (`raw`), or SpotNav's own
+    forecast where that is the site's only source (`own`). Unknown while
     the forecast was last read longer ago than `MAX_AGE`. A prediction, read-only; the Energy dashboard's offer
     of the same figure is `energy.py`."""
 

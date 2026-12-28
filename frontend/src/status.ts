@@ -628,10 +628,13 @@ export function releaseConfirmText(status: Status | null, format: FormatContext,
   return sentences.join(" ");
 }
 
-/** The wording for why a charger is unavailable when its charge control is gone or disabled. */
+/** The wording for why a charger is unavailable when its charge control is gone, disabled or unavailable for long. */
 function chargerProblemKey(problem: StatusParam | undefined): TranslationKey | null {
   if (problem === "control_missing") {
     return "issue.chargeControlMissing";
+  }
+  if (problem === "control_unavailable") {
+    return "issue.chargeControlUnavailable";
   }
   return problem === "control_disabled" ? "issue.chargeControlDisabled" : null;
 }
@@ -1095,8 +1098,13 @@ export function lineText(
       return say("status.batterySizeLearned", { kwh: formatNumber(language, num(p["kwh"]) ?? 0, 0) });
     case "charging_to_vehicle_limit":
       return say("status.chargingToVehicleLimit", { percent: formatNumber(language, num(p["percent"]) ?? 100, 0) });
-    case "sun_past_target":
-      return say("strategy.status.sunPastTarget", { percent: formatNumber(language, num(p["percent"]) ?? 100, 0) });
+    case "sun_past_target": {
+      // 100 % is also a car whose limit cannot be read: the car ends the charge itself, so say full, not a limit.
+      const percent = num(p["percent"]) ?? 100;
+      return percent >= 100
+        ? say("strategy.status.sunPastTargetFull")
+        : say("strategy.status.sunPastTarget", { percent: formatNumber(language, percent, 0) });
+    }
     case "guest_planned": {
       // A guest car's amount, by the departure when it has one: "Guest car · 10 kWh by 07:00".
       const kwh = formatNumber(language, num(p["kwh"]) ?? 0, 1);

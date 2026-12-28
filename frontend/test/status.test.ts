@@ -212,6 +212,12 @@ describe("the status line renders the block and nothing else", () => {
     expect(issuesOf(fill, "en")).toEqual([]);
   });
 
+  it("says the sun fills on until the car is full where the car's limit is 100 % or cannot be read", () => {
+    const full = block(statusLine("sun_past_target", { percent: 100 }));
+    expect(statusText(full, format("sv"), NOW)).toBe("Målet nått – solen fyller på tills bilen är full");
+    expect(statusText(full, format("en"), NOW)).toBe("Target reached – the sun tops up until the car is full");
+  });
+
   it("says a car finishing past the plan's last window charges until it is full, at most until a time", () => {
     const topOff = block(
       statusLine("topping_off", { until: "2026-09-22T21:40:00+00:00" }),

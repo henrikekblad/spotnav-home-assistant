@@ -336,6 +336,27 @@ describe("the app's status words", () => {
 });
 
 describe("the car's charge limit", () => {
+  it("says the limit is the car's own, and that the target waits while the charger plans by energy", async () => {
+    const body = payload();
+    body.vehicles[0].max_percent = 80;
+    body.settings.driver = "manual_kwh";
+    const { element } = await openSettings("en", true, body);
+    const car = "[data-vehicle='vehicle_ev6']";
+    expect(dialog(element).querySelector(`${car} [data-help='charge_limit']`)?.textContent).toBe(
+      "The car's own limit, the one set in the car",
+    );
+    expect(dialog(element).querySelector(`${car} [data-help='target']`)?.textContent).toBe(
+      "Not used now: this charger plans by energy (kWh)",
+    );
+  });
+
+  it("says nothing of the target while the charger plans to it", async () => {
+    const body = payload();
+    body.settings.driver = "target_soc";
+    const { element } = await openSettings("en", true, body);
+    expect(dialog(element).querySelector("[data-vehicle='vehicle_ev6'] [data-help='target']")).toBeNull();
+  });
+
   it("shows the limit the car reports, and only where it reports one", async () => {
     const body = payload();
     body.vehicles[0].max_percent = 90;

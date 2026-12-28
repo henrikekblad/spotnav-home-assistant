@@ -61,7 +61,7 @@ from ..const import (
     CONF_SOLAR_FORECAST_ENTRIES,
     SOLAR_PRIORITY_CHOICES,
 )
-from ..planning.hybrid_forecast import async_forecast_capable_domains
+from ..planning.hybrid_forecast import async_forecast_capable_domains, without_own_beside_provider
 from ..runtime import site_controller_for
 from ..site.house_loads import merged_belongs, stored_belongs
 from ..site.import_target import stored_import_target_kw
@@ -413,11 +413,14 @@ async def _update_locked(
             await _refuse(ERROR_INVALID_VALUE)
         valid_ids = {
             entry_id
-            for entry_id, _ in solar_forecast_choices(hass, forecast_domains, current_forecast)
+            for entry_id, _ in solar_forecast_choices(
+                hass, forecast_domains, current_forecast, solar_capable=controller.capability_snapshot.solar.capable
+            )
         }
         if any(item not in valid_ids for item in candidate_forecast):
             await _refuse(ERROR_INVALID_VALUE)
-        new_forecast = tuple(candidate_forecast)
+        # SpotNav's own forecast beside a provider would never be read: not stored.
+        new_forecast = tuple(without_own_beside_provider(candidate_forecast))
 
     if new_target != current_target:
         # As the card's write (`entity_config._write_site`): in the entry's data, with no reload; the running

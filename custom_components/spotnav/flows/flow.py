@@ -564,6 +564,7 @@ class SpotNavChargingConfigFlow(
                 self.hass,
                 charge_control=user_input[CONF_CHARGE_CONTROL],
                 current_limit=user_input.get(CONF_CURRENT_LIMIT) or None,
+                other_entities={CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY)},
             )
             if not errors:
                 return await self._create_entry(user_input)
@@ -861,6 +862,10 @@ class SpotNavChargingConfigFlow(
                 charge_control=charge_control,
                 current_limit=user_input.get(CONF_CURRENT_LIMIT) or None,
                 measured_entities=tuple(detected.current_entities),
+                other_entities={
+                    CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY),
+                    FIELD_CHARGING_STATE_ENTITY: user_input.get(FIELD_CHARGING_STATE_ENTITY),
+                },
             )
         )
         path = control_path_for_entity(
@@ -962,6 +967,10 @@ class SpotNavChargingConfigFlow(
                 self.hass,
                 charge_control=user_input[CONF_CHARGE_CONTROL],
                 current_limit=user_input.get(CONF_CURRENT_LIMIT) or None,
+                other_entities={
+                    CONF_ENERGY_REGISTER_ENTITY: user_input.get(CONF_ENERGY_REGISTER_ENTITY),
+                    CONF_POWER_ENTITY: user_input.get(CONF_POWER_ENTITY),
+                },
             )
             if not errors:
                 return await self._create_entry(user_input)
@@ -1536,7 +1545,8 @@ class SpotNavChargingConfigFlow(
                 device_entries = er.async_entries_for_device(entities, device.id, include_disabled_entities=True)
                 profile = device_profile(domains.get(device.config_entry_id), device_entries)
                 if profile is not None and not is_charger_device(profile, device_entries):
-                    # A Sigenergy plant, inverter or battery: the platform's other devices are not chargers.
+                    # A Sigenergy plant, inverter or battery, a Zaptec installation: the platform's other devices are
+                    # not chargers.
                     continue
             label = device.name_by_user or device.name or device.id
             area = areas.async_get_area(device.area_id) if device.area_id else None

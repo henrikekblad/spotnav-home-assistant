@@ -1,4 +1,4 @@
-"""SpotNav's corrected solar forecast, offered to Home Assistant's Energy dashboard.
+"""SpotNav's corrected (or own) solar forecast, offered to Home Assistant's Energy dashboard.
 
 The Energy dashboard asks every integration with an `energy` platform for `async_get_solar_forecast(hass,
 config_entry_id)` and draws what comes back (`{"wh_hours": {ISO time: Wh}}`, UTC or local-offset keys, one entry per
@@ -13,6 +13,8 @@ It is a view, never a plan input:
 * **Only the learnt correction**: while the correction is still learning (or the sun forecast was last read longer ago
   than `MAX_AGE`), the answer is `None`, so a figure SpotNav does not stand behind never reaches the dashboard
   unmarked. The raw figure is the source's own, which the dashboard can already show from that source.
+* **Or SpotNav's own forecast**, on a site whose only source it is (`sun_basis` `own`): there is no source of its
+  own for the dashboard to show it from.
 * **Never read back**: SpotNav's own domain is left out of the platforms the Hybrid strategy and the correction read
   (`planning/hybrid_forecast.py`), and out of the site options' picker, so the corrected forecast can never be
   corrected again or planned on through this door.
@@ -37,7 +39,7 @@ async def async_get_solar_forecast(hass: HomeAssistant, config_entry_id: str) ->
     correction = controller.solar_correction
     now = dt_util.utcnow()
     if (
-        correction.sun_basis != "corrected"
+        correction.sun_basis not in ("corrected", "own")
         or correction.last_refresh is None
         or now - correction.last_refresh > MAX_AGE
     ):
