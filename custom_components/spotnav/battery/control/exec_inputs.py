@@ -54,6 +54,9 @@ def acting_grace_s(control: BrandControl) -> float:
 class Inputs:
     """The reads and an executor's inputs. A mixin of `BatteryControl`, on its state."""
 
+    #: The plan's slot as the last `_control_slot` gave it is its grid charge held under the cap (`gate.restricted`).
+    _plan_charge_held = False
+
     if TYPE_CHECKING:
         # A Deye's time-of-use table (`tou.py`), on the same `BatteryControl` (seen by the type checker only).
         tou_owner: Any
@@ -312,6 +315,8 @@ class Inputs:
         phase_caps: Phases | None = None
         hold_cap = 0.0
         hold_fallback = False
+        # The plan's grid charge already held under the cap (`_control_slot`): the executor's dwell counts from it.
+        shell_held = plan and slot is not None and slot[0] == ACTION_HOLD and self._plan_charge_held
         if slot is not None and slot[0] == ACTION_GRID_CHARGE:
             hold_fallback = plan and self._hold_allowed(options)
             # Where the charge cannot run: held where the plan may be (`ExecInputs.hold_fallback`), else handed back.
@@ -321,14 +326,16 @@ class Inputs:
             cap, phase_caps = self._charge_limits(now, options, phased=control.phased)
             if cap is not None and slot[1] > cap:
                 slot = (slot[0], cap, slot[2]) if cap >= gate.MIN_RATE_KW else stopped
+                shell_held = slot[0] == ACTION_HOLD
                 phase_caps = phase_caps if cap >= gate.MIN_RATE_KW else None
             soft = self._soft_charge_kw(now, grid_import_kw, facts.power_kw)
             if slot[0] == ACTION_GRID_CHARGE and soft is not None and slot[1] > soft:
                 # Don't add's live guard (plan power_tariff_3_1_design §3.7): the grid charge never lifts the running
                 # hour (or quarter) above the soft level; below the least rate it stops, as under the cap above.
-                # A plant that charges at its own fixed rate cannot be lowered: it stops.
+                # A plant that charges at its own fixed rate cannot be lowered: it stops. Handed back, never held:
+                # the battery then covers the house, which keeps the import under the level a hold would add to.
                 runs = soft >= gate.MIN_RATE_KW and not control.fixed_charge
-                slot = (slot[0], soft, slot[2]) if runs else stopped
+                slot = (slot[0], soft, slot[2]) if runs else (ACTION_SELF_CONSUME, 0.0, slot[2])
                 if not runs:
                     phase_caps = None
                 elif phase_caps is not None:
@@ -359,7 +366,9 @@ class Inputs:
             reads=self._reads(control),
             phase_caps_kw=phase_caps,
             hold_charge_cap_kw=hold_cap,
-            hold_fallback=hold_fallback and slot is not None and slot[0] == ACTION_GRID_CHARGE,
+            hold_fallback=slot is not None and (
+                (slot[0] == ACTION_GRID_CHARGE and hold_fallback) or (slot[0] == ACTION_HOLD and shell_held)
+            ),
             phase_headroom_a=self._phase_headroom_a(),
             plant_phase_kw=plant_phase_kw,
             plant_phases_mapped=self._phases_mapped(),

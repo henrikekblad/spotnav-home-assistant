@@ -2080,7 +2080,14 @@ async def test_no_grid_charge_where_the_cap_leaves_too_little(
     now, own = dt_util.now(), control.executor.control
     assert control.inputs(now, own, slot=("grid_charge", 2.0, None)).action == "self_consume"
     planned = control.inputs(now, own, slot=("grid_charge", 2.0, None), plan=True)
-    assert planned.action == "hold" and planned.hold_fallback is False, "held by the shell already"
+    assert planned.action == "hold" and planned.hold_fallback is True, "the plan's charge held under the cap"
+    # A hold the plan gave as one is no held charge; one the plan's cap made (`_control_slot`) is.
+    control._plan_charge_held = False
+    assert control.inputs(now, own, slot=("hold", 0.0, None), plan=True).hold_fallback is False
+    control._plan_charge_held = True
+    assert control.inputs(now, own, slot=("hold", 0.0, None), plan=True).hold_fallback is True
+    assert control.inputs(now, own, slot=("hold", 0.0, None)).hold_fallback is False
+    control._plan_charge_held = False
     # With room under the cap the plan's charge runs, and the executor may hold it if the live room is short.
     monkeypatch.setattr(BatteryControl, "_charge_limits", lambda self, now, options, **_kw: (3.0, None))
     planned = control.inputs(now, own, slot=("grid_charge", 2.0, None), plan=True)

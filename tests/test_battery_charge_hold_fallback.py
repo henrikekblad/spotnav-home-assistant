@@ -117,3 +117,29 @@ def test_the_plans_charge_under_a_cap_with_no_least_rate_is_a_hold_where_one_is_
 def test_a_fixed_rate_charge_over_the_cap_is_held_unless_the_hold_itself_charges(hold_charges: bool, expected: str) -> None:
     got, why = restricted(("grid_charge", 5.0, None), {"grid_charge", "hold"}, 4.0, None, 5.0, hold_charges=hold_charges)
     assert got == (expected, 0.0, None) and why == "grid_charge_cap_fixed"
+
+
+def test_a_hold_the_plans_cap_made_waits_the_same_dwell_before_the_charge() -> None:
+    """The shell held the plan's charge under its cap (`hold_fallback` with a hold): a cap that comes back over the
+    least rate a look later does not start the charge at once, so a cap that wobbles does not switch the plant at
+    every look and spend its writes."""
+    executor, plant = _plant(bms_kw=10.0)
+    now, results = _run(executor, plant, T0, 4, "hold", hold_fallback=True)
+    assert executor.state.action == "hold" and events(results, "charge_held")
+    held_at = executor.state.rate_changed_at
+    assert held_at is not None
+    looks = int((held_at + timedelta(seconds=RATE_UP_DWELL_S) - now) / TICK) - 1
+    assert looks > 0
+    now, _results = _run(executor, plant, now, looks, "grid_charge", 1.0, hold_fallback=True)
+    assert executor.state.action == "hold"
+    _now, _results = _run(executor, plant, held_at + timedelta(seconds=RATE_UP_DWELL_S), 3, "grid_charge", 1.0,
+                          hold_fallback=True)
+    assert executor.state.action == "grid_charge"
+
+
+def test_a_planned_hold_is_no_held_charge() -> None:
+    executor, plant = _plant(bms_kw=10.0)
+    now, results = _run(executor, plant, T0, 4, "hold")
+    assert events(results, "charge_held") == []
+    _now, _results = _run(executor, plant, now, 3, "grid_charge", 1.0, hold_fallback=True)
+    assert executor.state.action == "grid_charge", "the plan's own hold to its charge waits no dwell"

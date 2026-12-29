@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from .. import gate
 from ..commands import ACTION_CURTAIL_EXPORT, BrandControl, control_for, fixed_rate_kw
 from ..executor import Executor, StepResult, own_state, preview, taken_over
-from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_SELF_CONSUME
+from ..plan_model import ACTION_EXPORT_DISCHARGE, ACTION_GRID_CHARGE, ACTION_HOLD, ACTION_SELF_CONSUME
 from ..plan_shadow import PlannedSlot, slot_or_tail
 from ..runtime import read_role_reads
 from . import by_hand
@@ -375,9 +375,12 @@ class Look:
         if caps is None and gate.charge_by_phases(report):
             # The charge was shown only per phase: the balanced one is never run on that.
             allowed = allowed - {ACTION_GRID_CHARGE}
+        merged = self._merged_slot(now)
         slot, why = gate.restricted(
-            self._merged_slot(now), allowed, cap, self._export_cap_kw(), self._fixed_charge_kw(),
-            hold_charges=self._hold_charges(),
+            merged, allowed, cap, self._export_cap_kw(), self._fixed_charge_kw(), hold_charges=self._hold_charges(),
+        )
+        self._plan_charge_held = (
+            slot is not None and slot[0] == ACTION_HOLD and merged is not None and merged[0] == ACTION_GRID_CHARGE
         )
         if why == "grid_charge_cap" and cap is not None and (fuse_cap is None or cap < fuse_cap):
             why = RULE_CHARGE_POWER_ENTITY  # the battery's own charge power entity, not the fuse

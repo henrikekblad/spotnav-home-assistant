@@ -348,7 +348,12 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         switch the plant at every look. Never on a slow control (a cloud), which changes its action at its own pace
         and under its own write caps: the plan's slot alone (`gate.restricted`) holds there. Whether it holds is the
         second value."""
-        if inputs.action != ACTION_GRID_CHARGE or not inputs.hold_fallback or self.control.slow:
+        if not inputs.hold_fallback or self.control.slow:
+            return inputs, False
+        if inputs.action == ACTION_HOLD:
+            # Held by the shell under the plan's cap: the charge back waits the same dwell.
+            return inputs, True
+        if inputs.action != ACTION_GRID_CHARGE:
             return inputs, False
         held = replace(inputs, action=ACTION_HOLD, rate_kw=0.0, phase_caps_kw=None)
         state = self.state
