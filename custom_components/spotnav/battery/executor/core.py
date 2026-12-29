@@ -345,8 +345,10 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         after): handed back, the plant would cover the house, and a car behind the meter, from the battery in the
         hour the plan charges it. Only where the shell allows it (`ExecInputs.hold_fallback`). A hold taken so stays
         `RATE_UP_DWELL_S` before the charge starts again, so a room that wobbles round the least rate does not
-        switch the plant at every look. Whether it holds is the second value."""
-        if inputs.action != ACTION_GRID_CHARGE or not inputs.hold_fallback:
+        switch the plant at every look. Never on a slow control (a cloud), which changes its action at its own pace
+        and under its own write caps: the plan's slot alone (`gate.restricted`) holds there. Whether it holds is the
+        second value."""
+        if inputs.action != ACTION_GRID_CHARGE or not inputs.hold_fallback or self.control.slow:
             return inputs, False
         held = replace(inputs, action=ACTION_HOLD, rate_kw=0.0, phase_caps_kw=None)
         state = self.state
