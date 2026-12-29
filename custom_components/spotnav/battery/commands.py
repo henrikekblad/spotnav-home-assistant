@@ -1365,6 +1365,13 @@ class BrandControl:
     hacs_roles: tuple[str, ...] = ()
     #: The custom integration those roles come from (`owner/repository`), named in the status' need.
     hacs_repo: str = ""
+    #: Roles whose entity's range is the plant's own rating (`charge`, `discharge` to a role's name: its maximum, the
+    #: role's native unit, over `Role.scale`), for the hardware test and the verification where no rating is read
+    #: (`range_rating_kw`): EcoFlow's power numbers, whose ceiling the integration works out from the battery's
+    #: modules and the inverter's rating. Never for live control's own judging.
+    rating_roles: Mapping[str, str] = field(default_factory=dict)
+    #: The range's maximum (native unit) a rating role shows when the integration knows no rating: no rating then.
+    rating_unbounded: float | None = None
     #: Percentage points a floor set to the SoC now (`SOC_FLOOR`, `SOC_DEPTH`) is kept below it: a SoC read late (a
     #: cloud's, up to a minute old, while the battery discharges) must not put the floor above the real level, where
     #: the plant charges from the grid to reach it.
@@ -1549,6 +1556,18 @@ class BrandControl:
         charge from the grid, not a full battery. `None`: no such block."""
         expiry = self.expiry_by_action.get(ACTION_GRID_CHARGE)
         return expiry.window_s if expiry is not None and expiry.kind == "soc_bound" else None
+
+    def range_rating_kw(self, way: str, reads: Mapping[str, Any]) -> float | None:
+        """The plant's rating for `way` (`charge`, `discharge`) from its rating role's range (`rating_roles`, kW):
+        `None` without one, a maximum not read, not above 0, or the integration's own unbounded figure."""
+        name = self.rating_roles.get(way)
+        read = None if name is None else reads.get(name)
+        maximum = None if read is None else getattr(read, "maximum", None)
+        if not isinstance(maximum, (int, float)) or isinstance(maximum, bool) or not math.isfinite(maximum):
+            return None
+        if maximum <= 0 or (self.rating_unbounded is not None and maximum >= self.rating_unbounded):
+            return None
+        return float(maximum) / self.role(str(name)).scale
 
     def role(self, name: str) -> Role:
         for role in (*self.roles, *(role for role, _value, _why in self.watched)):
@@ -2971,6 +2990,11 @@ ECOFLOW_CONTROL: Final = BrandControl(
     # The controls are the HACS integration `ef_powerocean_tcpmodbus`'s; `ecoflow_energy` (read only here) has its own.
     hacs_roles=("charge_power", "discharge_power", "battery_mode"),
     hacs_repo="MaxGrmm/EF-PowerOcean-TcpModbus",
+    # The integration bounds each power number by the battery's modules (datasheet) and the inverter's rating, and
+    # shows 30 kW (`CONTROL_POWER_FALLBACK_MAX`) where it knows neither: the hardware test's rating, as no rating is
+    # read on this plant.
+    rating_roles={"charge": "charge_power", "discharge": "discharge_power"},
+    rating_unbounded=30000.0,
     # The protocol (EcoFlow Open Modbus V1.0, a trial version) says nothing of how often the setpoint may be written.
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
     hardware_test_first=True,

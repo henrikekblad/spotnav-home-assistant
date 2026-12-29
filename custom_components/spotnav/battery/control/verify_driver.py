@@ -289,9 +289,14 @@ class VerifyDriver:
             expiry_probe=verification.expiry_probe(),
         )
         result = await self._async_step(executor, inputs, allowed=True)
+        # Where no rating is read, the plant's own range for it (`BrandControl.range_rating_kw`: EcoFlow's).
+        charge_kw, discharge_kw = inputs.facts.max_charge_kw, inputs.facts.max_discharge_kw
         capability = Capability(
-            rated_charge_kw=inputs.facts.max_charge_kw,
-            rated_discharge_kw=inputs.facts.max_discharge_kw,
+            rated_charge_kw=charge_kw if charge_kw is not None else executor.control.range_rating_kw("charge", inputs.reads),
+            rated_discharge_kw=(
+                discharge_kw if discharge_kw is not None
+                else executor.control.range_rating_kw("discharge", inputs.reads)
+            ),
             soc_min_pct=inputs.facts.reserve_soc_pct or 0.0,
         )
         verification.after(now, result, sample, capability)
