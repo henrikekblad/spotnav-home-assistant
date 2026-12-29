@@ -409,7 +409,8 @@ def test_the_dead_man_is_the_integrations_and_never_lifts_a_cap() -> None:
     assert expiry.silence == (("modbus_control", False),) and ECOFLOW_CONTROL.watchdog_roles == ()
     assert not gate.expiry_lifts(expiry, measured=True, slow=False, fixed_charge=False)
     assert not gate.expiry_testable(expiry, slow=False, fixed_charge=False)
-    assert ECOFLOW_CONTROL.hardware_test_first and not ECOFLOW_CONTROL.field_tested
+    # Field-tested (owner, 2026-12-29): no tester sign-up or code, on ef_powerocean_tcpmodbus 2.14.4 or later only.
+    assert ECOFLOW_CONTROL.field_tested and not commands.hardware_test_first("ecoflow")
     assert ECOFLOW_CONTROL.grid_charge_phases == 1 and ECOFLOW_CONTROL.import_limit is None
     # A silence is only for a dead-man an integration renews, and only of the control's own roles.
     with pytest.raises(ValueError):
