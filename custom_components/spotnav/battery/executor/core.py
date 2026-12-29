@@ -71,6 +71,8 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         #: current worked out from a power (`commands.amps_of`); not stored.
         self._volts: float | None = None
         self._inputs = 1
+        #: Roles idle until their switch takes the plant, waited for since (`Writer._waits_awake`); not stored.
+        self._wake_since: dict[str, datetime] = {}
         #: The plan's grid charge runs as a hold now (`_charge_or_hold`); not stored.
         self._charge_held = False
         #: The renewed roles read as expired in the running expiry test (`ExecInputs.expiry_probe`), and those that

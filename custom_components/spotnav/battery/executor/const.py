@@ -146,6 +146,10 @@ BLOCKED_RESTORE_S: Final = 900.0
 FUSE_SENDS: Final = 6
 FUSE_SEND_GAP_S: Final = 8.0
 FUSE_AWAIT_S: Final = 20.0
+#: The longest a role that is idle until its switch takes the plant (`Role.idle_when`: EcoFlow's mode and powers until
+#: the integration's heartbeat holds control, a few seconds after its switch reads on) is waited for before it is
+#: written (s): written while idle, Home Assistant skips the call and the command is handed back at once.
+IDLE_WAKE_S: Final = 30.0
 FUSE_SLOW_S: Final = 60.0
 #: A renewal's button press (SolaX's trigger) whose call failed is pressed again at the next looks, this many tries
 #: in all, before the action is handed back as a write not taken: one failed call a quarter of an hour into a
