@@ -1428,3 +1428,31 @@ def test_a_mode_that_never_wakes_is_written_after_the_wait_and_handed_back() -> 
     _now, results = _run(executor, ocean, T0, looks, "hold")
     handed = events(results, "hand_back")
     assert handed and handed[0]["reason"].startswith("write_not_taken:battery_mode:")
+
+
+# --- the rating from the integration's range (#373) ------------------------------------------------------------------
+
+
+def test_the_power_numbers_range_is_the_rating_the_hardware_test_judges_a_discharge_by() -> None:
+    """No rating is read on a PowerOcean, so the hardware test never judged its discharge (`rating_unknown`). The
+    integration bounds its Charge and Discharge Battery powers by the battery's modules and the inverter's rating:
+    that maximum is the rating, unless it is its own 30 kW for a ceiling it does not know."""
+    from custom_components.spotnav.battery.executor import RoleRead  # noqa: PLC0415
+
+    def reads(charge: float | None, discharge: float | None) -> dict[str, RoleRead]:
+        return {
+            "charge_power": RoleRead(entity_id="number.c", state="2000", found=True, enabled=True, maximum=charge),
+            "discharge_power": RoleRead(entity_id="number.d", state="2000", found=True, enabled=True, maximum=discharge),
+        }
+
+    control = ECOFLOW_CONTROL
+    assert control.range_rating_kw("discharge", reads(5000.0, 10000.0)) == 10.0
+    assert control.range_rating_kw("charge", reads(5000.0, 10000.0)) == 5.0
+    for unknown in (30000.0, 0.0, None, float("nan")):
+        assert control.range_rating_kw("discharge", reads(5000.0, unknown)) is None
+    assert control.range_rating_kw("discharge", {}) is None
+    assert control.range_rating_kw("sale", reads(5000.0, 10000.0)) is None
+    # Other recipes read their rating elsewhere: no range stands in for it.
+    assert all(
+        not other.rating_roles for other in commands.CONTROLS if other is not ECOFLOW_CONTROL
+    )

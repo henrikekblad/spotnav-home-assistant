@@ -80,6 +80,9 @@ SKIPPED: frozenset[tuple[str, str]] = frozenset({
     ("BrandControl", "sale_step"),
     # How the takeover's acknowledgement is asked and whether a reminder is owed: it writes nothing.
     ("BrandControl", "takeover_keeps_mode"),
+    # The rating a hardware test judges a reading by, from a role's range: it writes nothing.
+    ("BrandControl", "rating_roles"),
+    ("BrandControl", "rating_unbounded"),
     ("Expiry", "note"),
     ("Expiry", "evidence"),
     ("Expiry", "measured_on"),
