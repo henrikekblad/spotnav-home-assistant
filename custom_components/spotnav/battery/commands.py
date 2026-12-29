@@ -355,7 +355,8 @@ The entity keys, options and services below were checked against each integratio
   (44000/46001) is not readable here. Whether 41000/49203 and 41007/41008, 46607/46608 are kept in flash is not
   stated anywhere: settings, 96 writes a day. Live writes wait for a person's hardware test on the plant's firmware
   (`hardware_test_first`).
-* **EcoFlow PowerOcean** (`ECOFLOW_CONTROL`; **never run on a plant**), `ef_powerocean_tcpmodbus`, MaxGrmm/EF-PowerOcean-
+* **EcoFlow PowerOcean** (`ECOFLOW_CONTROL`; field-tested on one plant, on `ef_powerocean_tcpmodbus` 2.14.4 or later
+  only, `integration_versions.FLOORS`), `ef_powerocean_tcpmodbus`, MaxGrmm/EF-PowerOcean-
   TcpModbus `56331de` (2.10.1, read 2026-11-24; `plans/research_integrations/ecoflow_control_2026-11-23.md`), local
   Modbus TCP, which EcoFlow support or the installer must first enable on the inverter. Unique id `<config entry
   id>_<key>` (`entity.py`). Switch `modbus_control` (`switch.py`: the integration's own flag, kept over a restart,
@@ -2946,6 +2947,12 @@ ECOFLOW_HOLDS: Final = (
 
 ECOFLOW_CONTROL: Final = BrandControl(
     brand="ecoflow",
+    # A tester's hardware tests passed every step on a PowerOcean (firmware 5.2.38.81) with ef_powerocean_tcpmodbus
+    # 2.14.4 (2026-12-29): the hold, the heartbeat dead-man (the hold kept about 60 s after Modbus Control off), a
+    # 0.6 kW grid charge (SN-T77T, SN-7EYP), the discharge to the house judged by the integration's power range and
+    # the hand-back (SN-QRKW, SN-FFQK, SN-PXEH). Marked field-tested by the owner: control opens without a tester
+    # sign-up or code, on ef_powerocean_tcpmodbus 2.14.4 or later only (`integration_versions.FLOORS`).
+    field_tested=True,
     adapter=ECOFLOW,
     roles=(_EF_SWITCH, _EF_CHARGE_POWER, _EF_DISCHARGE_POWER, _EF_MODE),
     states={
@@ -2975,8 +2982,9 @@ ECOFLOW_CONTROL: Final = BrandControl(
     peak_first={ACTION_HOLD: ECOFLOW_HOLDS[0].peak_first, ACTION_GRID_CHARGE: ("battery_mode",)},
     # The inverter's own heartbeat dead-man, renewed by the integration (not by SpotNav): it ends the command when Home
     # Assistant stops, never when SpotNav alone stalls, so it never lifts a cap (`gate.expiry_lifts`). Stated by the
-    # integration and measured by another integration's author on one HJ31 (30-65 s); not yet seen by SpotNav. The
-    # switch off is the silence its hardware test times it with.
+    # integration and measured by another integration's author on one HJ31 (30-65 s); seen by SpotNav's hardware test
+    # on a PowerOcean (firmware 5.2.38.81, 2026-12-29: the hold kept about 60 s). The switch off is the silence its
+    # hardware test times it with.
     expiry=Expiry(
         "device_deadman", "integration", ECOFLOW_HEARTBEAT_WINDOW_S, integration="ef_powerocean_tcpmodbus",
         note="heartbeat 40608, written by the integration every 20 s while Modbus Control is on",
@@ -2997,6 +3005,7 @@ ECOFLOW_CONTROL: Final = BrandControl(
     rating_unbounded=30000.0,
     # The protocol (EcoFlow Open Modbus V1.0, a trial version) says nothing of how often the setpoint may be written.
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
+    # Field-tested (above), so this no longer gates a plant (`hardware_test_first()` reads `field_tested` first).
     hardware_test_first=True,
     # 2: mode 7 (`battery_heating`) under SpotNav's own command is its own (`own_states`), 2026-12-22.
     # 3: mode 7 read `unknown` (ef_powerocean_tcpmodbus 2.14.3) is its own while Control Status says `in_control`
@@ -3007,7 +3016,8 @@ ECOFLOW_CONTROL: Final = BrandControl(
     # had passed on rev 4).
     recipe_rev=4,
     note="Modbus Control through ef_powerocean_tcpmodbus: the EcoFlow app is locked while it is on and for about a"
-    " minute after. Untested on a plant: runs only after the site's hardware test passed on its firmware.",
+    " minute after. Field-tested on one plant (firmware 5.2.38.81, ef_powerocean_tcpmodbus 2.14.4): hold, dead-man,"
+    " grid charge, discharge to the house and hand-back.",
 )
 
 # --- Marstek Venus (marstek_modbus, see the module) ------------------------------------------------------------------

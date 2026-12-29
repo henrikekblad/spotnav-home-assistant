@@ -1211,10 +1211,12 @@ OVERVIEW: tuple[Overview, ...] = (
         keys=("ef_powerocean_tcpmodbus", "ecoflow_energy"),
         adapter="ecoflow",
         note="Control is mapped for `ef_powerocean_tcpmodbus` only (Modbus Control, Battery Mode and its power; "
-        "`ecoflow_energy` is read only) and runs only after the site's own hardware test passed on its firmware. "
+        "`ecoflow_energy` is read only; 2.14.4 or later, an older release keeps control off). Hold, dead-man, grid "
+        "charge, discharge to the house and hand-back passed a hardware test on a PowerOcean (firmware 5.2.38.81); "
+        "other models and firmware are untested. "
         "Modbus is first enabled by EcoFlow's support or the installer; the EcoFlow app is locked while SpotNav "
         "controls the battery. The inverter drops a command about a minute after the integration's heartbeat stops "
-        "(when Home Assistant stops, not when SpotNav alone stalls); the hardware test times it. The ratings are "
+        "(when Home Assistant stops, not when SpotNav alone stalls). The ratings are "
         "learnt. The size is read over Modbus only. Two of the integration's own settings must be set first "
         "(Configure): Battery Hold to Emulated (its Native hold is ignored by a plain PowerOcean and kept by the "
         "inverter when Home Assistant stops) and Poll Interval to 10 s or less (5 is its default; at 30 s the "
