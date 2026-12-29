@@ -5,10 +5,11 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime
 
 from ..commands import BrandControl, Native, Role, reading
 from ..ledger import READBACK_DEADLINE_S, same
-from .const import FUSE_AWAIT_S
+from .const import FUSE_AWAIT_S, IDLE_WAKE_S
 from .helpers import _for_fuse, _writes_today
 from .state import ExecInputs, ExecState, Op, RoleRead
 from .values import _tolerance, restore_order
@@ -20,6 +21,8 @@ class Writer:
     # `Executor`'s own, which this mixin works on.
     control: BrandControl
     answers_lost: tuple[str, ...]
+    #: When each role idle until its switch takes the plant was first found idle while due (`_waits_awake`).
+    _wake_since: dict[str, datetime]
 
     def _capped(self, state: ExecState, inputs: ExecInputs, name: str) -> bool:
         """Whether the day's write cap holds this write back (a restore, a peak cover and a watchdog renewal never
@@ -74,6 +77,8 @@ class Writer:
         if restoring and name is not None and self._restore_unread(state, inputs, name):
             return []
         if name is None or self._capped(state, inputs, name) or (restoring and self._limit_waits(state, inputs, name)):
+            return []
+        if not restoring and self._waits_awake(state, inputs, name):
             return []
         role = self.control.role(name)
         value = state.target[name]
@@ -131,6 +136,23 @@ class Writer:
                 self.state = replace(state, pending=name, sent=sent, renew=renew, writes_today=writes, written=written,
                                      setpoint_writes_today=setpoints)
         return [Op(name, role.method, entity_id, value, device_id=state.device_id, restore=restoring)]
+
+    def _waits_awake(self, state: ExecState, inputs: ExecInputs, name: str) -> bool:
+        """Whether a role due now still reads idle as its switch was off (`Role.idle_when`) after the switch was
+        written in this command: it is waited for, at most `IDLE_WAKE_S` from the first look that found it so, and
+        then written as it is (and judged as any write not taken). Never in a hand-back, and not for a role already
+        written in this command (a write again is judged by its read-back)."""
+        role = self.control.role(name)
+        read = inputs.reads.get(name)
+        idle = bool(role.idle_when) and read is not None and read.state in role.idle_when
+        if not idle or name in state.written or not state.written:
+            self._wake_since.pop(name, None)
+            return False
+        since = self._wake_since.setdefault(name, inputs.now)
+        if (inputs.now - since).total_seconds() < IDLE_WAKE_S:
+            return True
+        self._wake_since.pop(name, None)
+        return False
 
     def _readback_s(self, state: ExecState, name: str) -> float:
         """How long this write may take to read back: the role's longer wait (`Role.readback_s`) only for a write

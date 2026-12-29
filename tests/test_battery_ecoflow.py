@@ -252,6 +252,15 @@ class PowerOcean(FakeBattery):
     status: str | None = None
     in_control: bool | None = None
     status_window_s: float = 60.0
+    #: How long (s) the mode and its powers stay unavailable after the switch reads on, until the heartbeat holds
+    #: control (a hardware test on firmware 5.2.38.81 found them unavailable a moment after the switch's echo).
+    wake_s: float = 0.0
+    switched_at: datetime | None = None
+
+    def awake(self) -> bool:
+        return self.states["modbus_control"] == "on" and (
+            self.switched_at is None or (self.now - self.switched_at).total_seconds() >= self.wake_s
+        )
 
     def control_status(self) -> str:
         if self.status is not None:
@@ -263,7 +272,7 @@ class PowerOcean(FakeBattery):
         return "no_modbus_control"
 
     def _shown(self) -> None:
-        on = self.states["modbus_control"] == "on"
+        on = self.awake()
         self.states["battery_mode"] = self.mode if on else "unavailable"
         for name, value in self.presets.items():
             self.states[name] = f"{value:g}" if on else "unavailable"
@@ -277,6 +286,7 @@ class PowerOcean(FakeBattery):
         self.now = now
         if self.states["modbus_control"] == "on":
             self.beat_at = now
+        self._shown()
         return self
 
     def following(self) -> str:
@@ -298,9 +308,12 @@ class PowerOcean(FakeBattery):
             self.mode = "automatic" if not on else self.mode
             if on:
                 self.beat_at = self.now
+                self.switched_at = self.now if self.wake_s > 0 else None
                 self._send()
         elif self.states["modbus_control"] != "on":
             return True  # unavailable: Home Assistant calls nothing
+        elif not self.awake():
+            return False  # still unavailable: the shell refuses the write (`service_failed`)
         elif op.role == "battery_mode":
             self.mode = str(op.value)
             self._send()
@@ -1383,3 +1396,63 @@ def test_shadow_only_shows_what_it_would_write_and_hand_back_and_writes_nothing(
     ]
     assert [(op.role, op.value) for op in seen.restores] == [("battery_mode", "automatic"), ("modbus_control", False)]
     assert ocean.writes == [] and ocean.states == STATES
+
+
+# --- the mode wakes a moment after the switch (hardware test, firmware 5.2.38.81) ------------------------------------
+
+
+def test_a_hold_waits_for_the_mode_to_wake_after_the_switch_instead_of_failing() -> None:
+    """The switch echoes on at once, while the mode stays unavailable until the integration's heartbeat holds control:
+    written then, Home Assistant skips it and the hold was handed back (`write_not_taken:battery_mode:service_failed`).
+    The executor waits for the mode to wake (`IDLE_WAKE_S`) and writes it then."""
+    executor, ocean = _ocean(wake_s=12.0)
+    _now, results = _run(executor, ocean, T0, 12, "hold")
+    assert events(results, "hand_back") == [] and events(results, "not_taken") == []
+    modes = [op for result in results for op in result.ops if op.role == "battery_mode"]
+    assert len(modes) == 1, "the mode written once, once awake"
+    assert executor.state.phase == "active" and ocean.mode == "hold_battery" and ocean.power_kw() == 0.0
+
+
+def test_a_charge_waits_for_its_power_to_wake_too() -> None:
+    executor, ocean = _ocean(wake_s=12.0)
+    _now, results = _run(executor, ocean, T0, 14, "grid_charge", 2.0)
+    assert events(results, "hand_back") == []
+    assert ocean.mode == "charge_battery" and ocean.presets["charge_power"] == 2000.0
+
+
+def test_a_mode_that_never_wakes_is_written_after_the_wait_and_handed_back() -> None:
+    from custom_components.spotnav.battery.executor.const import IDLE_WAKE_S
+
+    executor, ocean = _ocean(wake_s=10_000.0)
+    looks = int(IDLE_WAKE_S / TICK.total_seconds()) + 8
+    _now, results = _run(executor, ocean, T0, looks, "hold")
+    handed = events(results, "hand_back")
+    assert handed and handed[0]["reason"].startswith("write_not_taken:battery_mode:")
+
+
+# --- the rating from the integration's range (#373) ------------------------------------------------------------------
+
+
+def test_the_power_numbers_range_is_the_rating_the_hardware_test_judges_a_discharge_by() -> None:
+    """No rating is read on a PowerOcean, so the hardware test never judged its discharge (`rating_unknown`). The
+    integration bounds its Charge and Discharge Battery powers by the battery's modules and the inverter's rating:
+    that maximum is the rating, unless it is its own 30 kW for a ceiling it does not know."""
+    from custom_components.spotnav.battery.executor import RoleRead  # noqa: PLC0415
+
+    def reads(charge: float | None, discharge: float | None) -> dict[str, RoleRead]:
+        return {
+            "charge_power": RoleRead(entity_id="number.c", state="2000", found=True, enabled=True, maximum=charge),
+            "discharge_power": RoleRead(entity_id="number.d", state="2000", found=True, enabled=True, maximum=discharge),
+        }
+
+    control = ECOFLOW_CONTROL
+    assert control.range_rating_kw("discharge", reads(5000.0, 10000.0)) == 10.0
+    assert control.range_rating_kw("charge", reads(5000.0, 10000.0)) == 5.0
+    for unknown in (30000.0, 0.0, None, float("nan")):
+        assert control.range_rating_kw("discharge", reads(5000.0, unknown)) is None
+    assert control.range_rating_kw("discharge", {}) is None
+    assert control.range_rating_kw("sale", reads(5000.0, 10000.0)) is None
+    # Other recipes read their rating elsewhere: no range stands in for it.
+    assert all(
+        not other.rating_roles for other in commands.CONTROLS if other is not ECOFLOW_CONTROL
+    )

@@ -60,7 +60,8 @@ class WritePath:
             return None
         slot = None if stopping is not None else self._control_slot(now, options)
         return await self._async_step(
-            executor, self.inputs(now, executor.control, stopping=stopping, slot=slot), allowed=True
+            executor, self.inputs(now, executor.control, stopping=stopping, slot=slot, plan=stopping is None),
+            allowed=True
         )
 
     async def async_export_tick(self, now: datetime | None = None, *, stopping: str | None = None) -> StepResult | None:

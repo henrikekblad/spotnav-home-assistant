@@ -1508,7 +1508,10 @@ async def test_the_status_suggests_an_import_limit_that_covers_the_worst_phase_a
                                    "per_phase": unrecorded}
     assert cap["rule"] == "conservative" and cap["cap_kw"] < gate.MIN_RATE_KW
     await _looks(control, dt_util.now(), 6)
-    assert plant.calls == [], "no grid charge under a limit that lets one phase pass the fuse"
+    # No grid charge under a limit that lets one phase pass the fuse: the plan's charge is held, never charged.
+    assert control.executor.state.action == "hold"
+    assert all(call[2].get("value") in (0, 0.0) for call in plant.calls if call[0] == "number")
+    assert not any(call[2].get("entity_id") == IMPORT_LIMIT for call in plant.calls)
     # Set to the suggested value by the person: the rule holds and the charge runs; SpotNav wrote the limit never.
     _import_limit(hass, "4.4")
     cap = control.status()["grid_charge_cap"]
@@ -2069,8 +2072,27 @@ async def test_no_grid_charge_where_the_cap_leaves_too_little(
     site, controller, plant = await _site(hass, monkeypatch, hass_storage, main_fuse_a=20.0)
     control = await _started(hass, site, controller, plan_source=lambda _now: ("grid_charge", 15.0, None))
     await _looks(control, dt_util.now(), 6)
-    assert plant.calls == []
+    # Held instead (the battery is not handed back to cover the house in the hour the plan charges it): no charge.
+    assert control.executor.state.action == "hold"
+    assert all(call[2].get("value") in (0, 0.0) for call in plant.calls if call[0] == "number")
     assert [row["reason"] for row in control.log if row["kind"] == "restricted"] == ["grid_charge_cap"]
+    # Only the plan's own slot is held so: a slot given by a test or the verification is handed back as before.
+    now, own = dt_util.now(), control.executor.control
+    assert control.inputs(now, own, slot=("grid_charge", 2.0, None)).action == "self_consume"
+    planned = control.inputs(now, own, slot=("grid_charge", 2.0, None), plan=True)
+    assert planned.action == "hold" and planned.hold_fallback is True, "the plan's charge held under the cap"
+    # A hold the plan gave as one is no held charge; one the plan's cap made (`_control_slot`) is.
+    control._plan_charge_held = False
+    assert control.inputs(now, own, slot=("hold", 0.0, None), plan=True).hold_fallback is False
+    control._plan_charge_held = True
+    assert control.inputs(now, own, slot=("hold", 0.0, None), plan=True).hold_fallback is True
+    assert control.inputs(now, own, slot=("hold", 0.0, None)).hold_fallback is False
+    control._plan_charge_held = False
+    # With room under the cap the plan's charge runs, and the executor may hold it if the live room is short.
+    monkeypatch.setattr(BatteryControl, "_charge_limits", lambda self, now, options, **_kw: (3.0, None))
+    planned = control.inputs(now, own, slot=("grid_charge", 2.0, None), plan=True)
+    assert planned.action == "grid_charge" and planned.hold_fallback is True
+    assert control.inputs(now, own, slot=("grid_charge", 2.0, None)).hold_fallback is False
 
 
 async def test_a_discharge_to_the_grid_keeps_the_sun_s_export_and_its_own_under_the_fuse_on_each_phase(
