@@ -147,7 +147,7 @@ class Look:
             if state == "on":
                 aside = self._plan_aside(now, options)
                 slot = None if aside else self._control_slot(now, options)
-                self._credit_plan(await self._async_battery_step(now, slot, allowed=True), now)
+                self._credit_plan(await self._async_battery_step(now, slot, allowed=True, plan=True), now)
             else:
                 self._plan_wrote = None
                 await self._async_release(now, "shadow_only" if state == "shadow_only" else f"control_{state}")
@@ -300,12 +300,14 @@ class Look:
         await self._async_export_raw(now, executor, None, stopping=reason, allowed=False)
 
     async def _async_battery_step(
-        self, now: datetime, slot: tuple[str, float, datetime | None] | None, *, allowed: bool
+        self, now: datetime, slot: tuple[str, float, datetime | None] | None, *, allowed: bool, plan: bool = False,
     ) -> StepResult | None:
         executor = self._control_executor()
         if executor is None:
             return None
-        return await self._async_step(executor, self.inputs(now, executor.control, slot=slot), allowed=allowed)
+        return await self._async_step(
+            executor, self.inputs(now, executor.control, slot=slot, plan=plan), allowed=allowed
+        )
 
     # ---- shadow only
 
