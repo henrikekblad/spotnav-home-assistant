@@ -840,10 +840,36 @@ class Expiry:
     #: fallback (`(role, allowed readings)`): the device's own sign that the command ended cleanly (an Emaldo box ran
     #: its lease's neutral tail at 0 W and the battery is still). Missing for a few looks: the step fails.
     fallback_confirm: tuple[tuple[str, frozenset[str]], ...] = ()
+    #: For a command SpotNav renews whose timer runs in the integration (EcoFlow's `expire_in`): what still ends it
+    #: when Home Assistant itself stops and that timer with it, the device's own dead-man the integration renews (the
+    #: inverter's heartbeat window). The HA-down cap is lifted only when both were measured on the firmware
+    #: (`gate.expiry_lifts`, owner decision 2026-12-30). `None`: the expiry ends the command on its own.
+    backstop: Expiry | None = None
+    #: A renewed role read at its documented fallback while SpotNav's command runs (`fallback_values`), or the
+    #: integration's word that the command expired (`ExecInputs.lease_lapsed`), outside the expiry test, is a command
+    #: not obeyed: logged, handed back and the control blocked (`not_obeyed:<action>:expired`), never started again
+    #: by itself (owner decision 2026-12-30). `False`: as any other change of the role.
+    lapse_not_obeyed: bool = False
+    #: The integration's event that says a command it timed expired (EcoFlow's `command_expired`), with its device in
+    #: `device_id`; empty: none.
+    lapse_event: str = ""
+    #: The integration's entity and attribute that say when the running command expires (EcoFlow's Control Status
+    #: `expires_at`): a time already past while SpotNav's command runs is the command lapsing. `None`: none.
+    lapse_at: tuple[Match, str] | None = None
 
     def __post_init__(self) -> None:
         if self.silence and (self.kind != "device_deadman" or self.renewer != "integration"):
             raise ValueError("a silence is written only for a dead-man an integration renews")
+        if self.backstop is not None and (
+            self.renewer != "spotnav" or self.backstop.kind != "device_deadman"
+            or self.backstop.renewer != "integration" or self.backstop.backstop is not None
+        ):
+            raise ValueError("a backstop is the integration's dead-man under a command SpotNav renews")
+        if (self.lapse_not_obeyed or self.lapse_event or self.lapse_at is not None) and (
+            self.renewer != "spotnav" or not self.lapse_not_obeyed
+            or not any(role in self.renewed_roles for role, _value in self.fallback_values)
+        ):
+            raise ValueError("a lapse not obeyed is a renewed role's documented fallback")
         renews = self.renewer == "spotnav" and self.kind in _RENEWED_KINDS
         if bool(self.renewed_roles) != renews:
             raise ValueError("renewed_roles are set exactly for an expiry SpotNav renews")

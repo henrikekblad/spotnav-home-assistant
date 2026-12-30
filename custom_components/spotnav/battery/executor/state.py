@@ -136,6 +136,11 @@ class ExecInputs:
     #: For the export limit: what the site's battery charges and its chargers draw now (kW), where read: an import
     #: up to it under a curtail is theirs (`monitor`'s `import_rose`).
     excused_import_kw: float | None = None
+    #: The battery's integration says SpotNav's own timed command expired (`commands.Expiry.lapse_event` fired for
+    #: the plant since the last look, or `Expiry.lapse_at` reads a time already past): on a recipe whose lapse is a
+    #: command not obeyed (`Expiry.lapse_not_obeyed`) the running command is handed back and the control blocked,
+    #: outside the expiry test. The shell sets it.
+    lease_lapsed: bool = False
 
 
 @dataclass(frozen=True, slots=True)

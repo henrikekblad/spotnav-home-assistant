@@ -411,6 +411,7 @@ class Inputs:
             takeover=options.ai_takeover_ack,
             own_import_a=self._own_import_a(control_for(self.facts.control_brand), live=True),
             plants=package_plants(self.hass, config, control),
+            lease_lapsed=self._lease_lapsed(now, control),
         )
 
     def _hold_allowed(self, options: gate.Options) -> bool:
