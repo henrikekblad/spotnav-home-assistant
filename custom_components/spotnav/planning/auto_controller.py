@@ -3244,12 +3244,14 @@ class AutoPlannerController:
             )
         if reason == "already_at_target":
             # The car needs nothing, so `async_plan_hybrid` is never reached: record the `satisfied`
-            # result it would produce so the solar coordinator sees the need is gone.
+            # result it would produce so the solar coordinator sees the need is gone. The answer names the car it is
+            # about: a plan made for another car is cleared by it (`auto_execution.met_for_another_need`), one made for
+            # this car is not.
             if settings.strategy == STRATEGY_HYBRID and not preview:
                 hybrid_execution.record_satisfied_state(self._hass, self._entry_id)
             return self._fresh_snapshot(
                 settings, "nothing_to_charge", "already_at_target", calculated_at,
-                entry=entry, price_snapshot=price_snapshot,
+                entry=entry, price_snapshot=price_snapshot, planned_vehicle_id=facts.vehicle_id,
             )
         if wall_kwh is not None and basis is None:
             # Only on a level read now: the wait is for the car's next report after a charge.

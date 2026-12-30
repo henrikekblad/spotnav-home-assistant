@@ -534,6 +534,22 @@ def drops_superseded(settings: AutoSettings, snapshot: Any, plan: ChargingPlan) 
     )
 
 
+def met_for_another_need(settings: AutoSettings, snapshot: Any, plan: ChargingPlan) -> bool:
+    """Whether this answer, for the settings the plan was made from, says the target is met for another car or another
+    target than the plan's (`asks_otherwise`): a target plan made for the only car that read (after a restart, before the
+    target's own car loaded), where the target's car now reads already past it. The plan's own target stop reads its own
+    car and would keep it; its windows would charge the target's car past what was asked for."""
+    return (
+        getattr(snapshot, "state", None) == "nothing_to_charge"
+        and getattr(snapshot, "reason", None) == "already_at_target"
+        and not getattr(snapshot, "room_limited", False)
+        and settings.driver == DRIVER_TARGET_SOC
+        and settings.target.target_percent is not None
+        and plan.target_soc_percent is not None
+        and asks_otherwise(settings, plan, snapshot)
+    )
+
+
 def application_for(settings: AutoSettings, snapshot: Any, phases: int = 3) -> AutoApplication | None:
     """The application one snapshot describes, or `None` if not usable to execute: a proposal
     must be ready (or unpriced) and exist, and the settings must carry the current and phases
@@ -736,14 +752,17 @@ class AutoExecutor:
     def superseded_by_wait(self) -> bool:
         """Whether the plan in force is superseded by a wait, or by a need already met: it was built from settings the
         person has since changed (`_superseded_by_settings`), and the answer for the settings stored now drops it
-        (`drops_superseded`), or that answer already marked it for clearing. Nothing of such a plan starts a charge
-        (`automatic_allowed`, `ChargingController._superseded_holds_start`); stops are always allowed. Read without
+        (`drops_superseded`), or that answer already marked it for clearing; or the answer for the settings it was made
+        from says the target is met for another car than the plan's (`_met_for_another`). Nothing of such a plan starts a
+        charge (`automatic_allowed`, `ChargingController._superseded_holds_start`); stops are always allowed. Read without
         the lock and without side effects: a restore's re-arm asks it before the first reconcile of the restored plan."""
         if self._shutdown:
             return False
         applied = self.applied
-        if applied is None or not self._superseded_by_settings(applied):
+        if applied is None:
             return False
+        if not self._superseded_by_settings(applied):
+            return self._met_for_another(applied)
         if self._clear_waiting is not None:
             return True
         snapshot = None if self._live_snapshot is None else self._live_snapshot()
@@ -751,6 +770,17 @@ class AutoExecutor:
         return (
             getattr(snapshot, "settings_revision", None) == settings.revision
             and drops_superseded(settings, snapshot, applied.plan)
+        )
+
+    def _met_for_another(self, applied: AutoApplication) -> bool:
+        """Whether the latest answer, for the settings stored now, says the target is met for another car or target than
+        the installed plan's (`met_for_another_need`). Under a pause the pause decides; no answer yet says nothing."""
+        settings = self._store.settings(self._entry_id)
+        if pause_blocks_execution(settings) or self._live_snapshot is None:
+            return False
+        snapshot = self._live_snapshot()
+        return getattr(snapshot, "settings_revision", None) == settings.revision and met_for_another_need(
+            settings, snapshot, applied.plan
         )
 
     def waits_for_prices(self, snapshot: Any = None) -> bool:
@@ -1110,8 +1140,13 @@ class AutoExecutor:
             if (
                 applied is not None
                 and self.current(attempt)
-                and self._superseded_by_settings(applied)
-                and drops_superseded(settings, snapshot, applied.plan)
+                and (
+                    (self._superseded_by_settings(applied) and drops_superseded(settings, snapshot, applied.plan))
+                    or (
+                        not pause_blocks_execution(self._store.settings(self._entry_id))
+                        and met_for_another_need(settings, snapshot, applied.plan)
+                    )
+                )
             ):
                 # The person changed what they want and the answer for it is to wait for prices still to be published
                 # (or for a cheaper night the history shows), or that the new need is met (a manual amount charging to
@@ -1121,7 +1156,10 @@ class AutoExecutor:
                 # person's Start, the car's minimum level, the sun's) goes on (`_clear_superseded_locked`). Only its
                 # top-off and a guest car's charge run to their end, the plan cleared then. Only those answers: one that
                 # says nothing about the settings (prices not in yet after a start, stale or unavailable prices,
-                # incomplete settings) leaves the plan alone, as ever.
+                # incomplete settings) leaves the plan alone, as ever. With the settings unchanged, so does an answer
+                # that the target is met for another car than the plan's (`met_for_another_need`: the plan made for the
+                # only car that read after a restart, the target's own car now past it): the plan's own target stop
+                # reads its own car and would keep it, and its windows would charge the target's car.
                 if self._superseded_runs_to_end():
                     self._clear_waiting = attempt
                     await self._notify_change()
@@ -1254,7 +1292,7 @@ class AutoExecutor:
             await self._notify_change()
             return self.applied
         _LOGGER.info(
-            "SpotNav charger %s: the settings changed and need no charge now; the earlier plan is cleared",
+            "SpotNav charger %s: the plan was made for another need than asked now, and none is needed now; it is cleared",
             self._entry_id,
         )
         self._applied = None
@@ -1304,7 +1342,7 @@ class AutoExecutor:
                 self._applied = None
                 await self._notify_change()
                 return None
-            if not self._superseded_by_settings(applied):
+            if not (self._superseded_by_settings(applied) or self._met_for_another(applied)):
                 self._clear_waiting = None
                 self._unwatch_unseen_charge()
                 return applied
