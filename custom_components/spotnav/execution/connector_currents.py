@@ -80,7 +80,7 @@ def own_connector_currents(hass: HomeAssistant, data: dict[str, Any]) -> dict[st
     matcher = EntityMatcher(hass, entries, profile, scope=scope)
     own: list[str] = []
     for key in profile.current_sensor_keys:
-        found = matcher.first("sensor", (key,))
+        found = matcher.first_reading(key)
         if found is None or not (found.unique_id or "").lower().startswith(scope) or not is_current_sensor(hass, found):
             return None
         if found.disabled_by is not None:

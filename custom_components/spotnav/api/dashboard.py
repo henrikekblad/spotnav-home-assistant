@@ -1077,7 +1077,9 @@ def capture_charger(hass: HomeAssistant, entry: ConfigEntry) -> CapturedCharger:
     """One charger as the contract states it, captured now."""
     controller = controller_for(hass, entry.entry_id)
     problem = (
-        None if controller is None else charge_control_problem(hass, controller.charge_control)
+        None
+        if controller is None
+        else charge_control_problem(hass, controller.charge_control, at_rest=controller.adapter.control_at_rest())
     )
     return CapturedCharger(
         charger_id=entry.entry_id,

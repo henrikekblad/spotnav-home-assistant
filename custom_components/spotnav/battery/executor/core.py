@@ -71,6 +71,10 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         #: current worked out from a power (`commands.amps_of`); not stored.
         self._volts: float | None = None
         self._inputs = 1
+        #: Roles idle until their switch takes the plant, waited for since (`Writer._waits_awake`); not stored.
+        self._wake_since: dict[str, datetime] = {}
+        #: The plan's grid charge runs as a hold now (`_charge_or_hold`); not stored.
+        self._charge_held = False
         #: The renewed roles read as expired in the running expiry test (`ExecInputs.expiry_probe`), and those that
         #: changed there to anything but the device's documented fallback (`diverged`: another writer); not stored:
         #: a restart ends the test.
@@ -241,6 +245,12 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
                 # Also after a restart in the silence (`ExecState.retake` is stored, `silenced` is not).
                 self._unsilence()
         events: list[dict[str, Any]] = []
+        if not probing:
+            inputs, held = self._charge_or_hold(inputs)
+            if held != self._charge_held:
+                self._charge_held = held
+                if held:
+                    events.append(_event(now, "charge_held", ACTION_HOLD, headroom_a=inputs.headroom_a))
         today = now.date().isoformat()
         if self.state.day != today:
             self.state = replace(
@@ -330,6 +340,35 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             self._unload_idle_done(inputs)
             events += self._finish(inputs)
         return StepResult(self.state, tuple(ops), tuple(events), persist_first)
+
+    def _charge_or_hold(self, inputs: ExecInputs) -> tuple[ExecInputs, bool]:
+        """The plan's grid charge as a hold where it cannot run at the least rate (`fuse_headroom`: the fuse's room,
+        or a yield to a held car, leaves less) and the hold may start or run (`hold_headroom_ok`, its own rules
+        after): handed back, the plant would cover the house, and a car behind the meter, from the battery in the
+        hour the plan charges it. Only where the shell allows it (`ExecInputs.hold_fallback`). A hold taken so stays
+        `RATE_UP_DWELL_S` before the charge starts again, so a room that wobbles round the least rate does not
+        switch the plant at every look. Never on a slow control (a cloud), which changes its action at its own pace
+        and under its own write caps: the plan's slot alone (`gate.restricted`) holds there. Whether it holds is the
+        second value."""
+        if not inputs.hold_fallback or self.control.slow:
+            return inputs, False
+        if inputs.action == ACTION_HOLD:
+            # Held by the shell under the plan's cap: the charge back waits the same dwell.
+            return inputs, True
+        if inputs.action != ACTION_GRID_CHARGE:
+            return inputs, False
+        held = replace(inputs, action=ACTION_HOLD, rate_kw=0.0, phase_caps_kw=None)
+        state = self.state
+        if (
+            self._charge_held and state.phase == "active" and state.action == ACTION_HOLD
+            and state.rate_changed_at is not None
+            and (inputs.now - state.rate_changed_at).total_seconds() < RATE_UP_DWELL_S
+        ):
+            return held, True
+        _rate, _phases, why = self._aim(inputs, state.phase != "active")
+        if why != "fuse_headroom" or not hold_headroom_ok(inputs):
+            return inputs, False
+        return held, True
 
     # --- observing ---
 

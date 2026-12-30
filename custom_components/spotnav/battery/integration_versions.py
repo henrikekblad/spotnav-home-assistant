@@ -75,6 +75,12 @@ FLOORS: Final[tuple[VersionFloor, ...]] = (
         "select keeping the option before its register write, as read in 1.17.1. The recipe is field-tested on "
         "1.17.1, with no hardware test on each plant, so every older release blocks control (shadow only).",
     ),
+    VersionFloor(
+        "ef_powerocean_tcpmodbus", "2.14.4", blocks=True,
+        note="The recipe was field-tested on 2.14.4: control kept available on an idle link and every reading "
+        "written on each poll (2.14.3), and mode 7 named `following_setpoint`. With no hardware test on each plant, "
+        "every older release blocks control (shadow only).",
+    ),
 )
 
 

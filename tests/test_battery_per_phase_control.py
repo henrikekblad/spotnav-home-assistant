@@ -263,7 +263,8 @@ async def test_a_reading_per_phase_that_goes_missing_ends_the_charge_per_phase(
     # The site no longer reads each phase: per phase is not there, the balanced cap (nothing here) counts again.
     monkeypatch.setattr(BatteryControl, "_phase_headroom_a", lambda self: None)
     await _looks(control, now, 8)
-    assert world.targets() == (0.0, 0.0, 0.0) and hass.states.get(SWITCH).state == "off"
+    # The balanced cap leaves no charge: the plan's charge is held (the battery kept for the cheap hour), not run.
+    assert world.targets() == (0.0, 0.0, 0.0) and control.executor.state.action == "hold"
     assert control.status()["per_phase"]["why"] == "site_phases"
 
 

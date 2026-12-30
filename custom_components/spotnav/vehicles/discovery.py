@@ -290,7 +290,7 @@ def _profile_phase_entity_candidates(
         )
         phase_map: dict[PhaseName, str] = {}
         for phase, key in zip(PHASES, profile.current_sensor_keys):
-            entry = matcher.first("sensor", (key,))
+            entry = matcher.first_reading(key)
             if entry is None:
                 break
             phase_map[phase] = entry.entity_id

@@ -98,6 +98,10 @@ class ExecInputs:
     #: the HA-down grid charge cap, since a limit left standing grid-charges once the sun goes; `math.inf` where the
     #: plant's own import limit guards the fuse instead. 0 (no follow) unless the shell gives it.
     hold_charge_cap_kw: float = 0.0
+    #: The plan's grid charge may be held instead where the executor cannot run it at the least rate (`fuse_headroom`):
+    #: the plan's own slot only (never a verification, a hardware test or a test action) with a hold allowed. With
+    #: the action a hold: the plan's grid charge, held by the shell under its cap (the dwell back counts from it).
+    hold_fallback: bool = False
     #: Each phase's headroom now (A), `None` when one is unknown.
     phase_headroom_a: Phases | None = None
     #: The plant's own power on each phase now (kW, + output; the adapter's `plant_phase_power`), `None` when it is

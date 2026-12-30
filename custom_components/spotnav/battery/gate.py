@@ -8,7 +8,8 @@ The site's options (`Options`, kept in the site entry's data beside its other se
   each step's latest answer for the brand on this plant while the routine checks the new key (`control_report`).
 * `battery_control_shadow_only`: while on, nothing is written whatever else is set; the shell only logs what it would
   do. Its default depends on the plant (`shadow_default`): **off** for a recipe tested on a real plant
-  (`commands.BrandControl.field_tested`: Sigenergy and Solis, owner 2026-12-02; Alpha ESS, 2026-12-22) and
+  (`commands.BrandControl.field_tested`: Sigenergy and Solis, owner 2026-12-02; Alpha ESS, 2026-12-22;
+  EcoFlow, 2026-12-29) and
   for a beta tester's site (`beta.learning_gate_open`), **on** for every other recipe. A value the site stored is kept
   whatever the default (a site that set it keeps it). Off only lets the verification routine start: control still
   runs only once that passed, under every fuse rule. A recipe marked `hardware_test_first` (every brand but
@@ -1571,7 +1572,8 @@ def restricted(
 ) -> tuple[Slot | None, str | None]:
     """The slot control may run (an action the report does not allow becomes plain self-consumption; a grid charge
     is capped by `cap_kw`, a discharge to the grid by `export_cap_kw`; `restricted`'s second value says why it
-    changed). A grid charge planned under `MIN_RATE_KW` is raised to it where `cap_kw` allows it. `fixed_charge_kw`: the plant charges at its own rate (Tesla): the charge runs as planned or, when that
+    changed). A grid charge the cap leaves no least rate for is a hold where `allowed` has one (not on a plant whose
+    hold charges, `hold_charges`), plain self-consumption otherwise. A grid charge planned under `MIN_RATE_KW` is raised to it where `cap_kw` allows it. `fixed_charge_kw`: the plant charges at its own rate (Tesla): the charge runs as planned or, when that
     rate is over the cap, not at all (`grid_charge_cap_fixed`): it is never lowered. An infinite rate (the battery's
     size, so its number of units, is not read) is never run (`grid_charge_size_unknown`). `hold_charges`: a hold on
     this plant may itself charge from the grid at that rate (Tesla without the grid-charging switch,
@@ -1583,18 +1585,27 @@ def restricted(
         return slot, None
     if action not in allowed:
         return (ACTION_SELF_CONSUME, 0.0, end), f"not_verified:{action}"
+    # A grid charge that cannot run is held where a hold is allowed and does not itself charge (`hold_charges`):
+    # handed back, the plant would cover the house, and a car charging behind the meter, from the battery in the
+    # hour the plan charges it. The hold's own fuse rules still judge it (`executor.hold_headroom_ok`).
+    stopped_charge = (
+        (ACTION_HOLD, 0.0, end) if ACTION_HOLD in allowed and not hold_charges else (ACTION_SELF_CONSUME, 0.0, end)
+    )
     if fixed_charge_kw is not None and (action == ACTION_GRID_CHARGE or (action == ACTION_HOLD and hold_charges)):
         name = "grid_charge" if action == ACTION_GRID_CHARGE else "hold"
+        stopped = stopped_charge if action == ACTION_GRID_CHARGE else (ACTION_SELF_CONSUME, 0.0, end)
         if not math.isfinite(fixed_charge_kw):
-            return (ACTION_SELF_CONSUME, 0.0, end), f"{name}_size_unknown"
+            return stopped, f"{name}_size_unknown"
         if cap_kw is not None and fixed_charge_kw > cap_kw:
-            return (ACTION_SELF_CONSUME, 0.0, end), f"{name}_cap_fixed"
+            return stopped, f"{name}_cap_fixed"
         return slot, None
     for capped, cap, why in ((ACTION_GRID_CHARGE, cap_kw, "grid_charge_cap"),
                              (ACTION_EXPORT_DISCHARGE, export_cap_kw, "export_fuse_cap")):
-        if action == capped and cap is not None and abs(rate) > cap:
+        # A small charge under a cap under the least rate too, where it is held: the executor would refuse it.
+        held = capped == ACTION_GRID_CHARGE and stopped_charge[0] == ACTION_HOLD
+        if action == capped and cap is not None and (abs(rate) > cap or (held and cap < MIN_RATE_KW)):
             if cap < MIN_RATE_KW:
-                return (ACTION_SELF_CONSUME, 0.0, end), why
+                return (stopped_charge if capped == ACTION_GRID_CHARGE else (ACTION_SELF_CONSUME, 0.0, end)), why
             return (action, cap, end), why
     if action == ACTION_GRID_CHARGE and 0.0 < abs(rate) < MIN_RATE_KW and (cap_kw is None or cap_kw >= MIN_RATE_KW):
         # A charge planned under the least rate runs at the least rate where the cap has room for it: the executor

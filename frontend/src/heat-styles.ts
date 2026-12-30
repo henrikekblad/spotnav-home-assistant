@@ -65,6 +65,9 @@ export const HEAT_STYLES = `
     gap: 4px;
     margin-top: 8px;
   }
+  .${X.dialWrap}[data-read-only] {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .${X.dial} {
     display: block;
     width: 100%;

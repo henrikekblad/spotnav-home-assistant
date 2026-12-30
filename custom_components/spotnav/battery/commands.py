@@ -355,7 +355,8 @@ The entity keys, options and services below were checked against each integratio
   (44000/46001) is not readable here. Whether 41000/49203 and 41007/41008, 46607/46608 are kept in flash is not
   stated anywhere: settings, 96 writes a day. Live writes wait for a person's hardware test on the plant's firmware
   (`hardware_test_first`).
-* **EcoFlow PowerOcean** (`ECOFLOW_CONTROL`; **never run on a plant**), `ef_powerocean_tcpmodbus`, MaxGrmm/EF-PowerOcean-
+* **EcoFlow PowerOcean** (`ECOFLOW_CONTROL`; field-tested on one plant, on `ef_powerocean_tcpmodbus` 2.14.4 or later
+  only, `integration_versions.FLOORS`), `ef_powerocean_tcpmodbus`, MaxGrmm/EF-PowerOcean-
   TcpModbus `56331de` (2.10.1, read 2026-11-24; `plans/research_integrations/ecoflow_control_2026-11-23.md`), local
   Modbus TCP, which EcoFlow support or the installer must first enable on the inverter. Unique id `<config entry
   id>_<key>` (`entity.py`). Switch `modbus_control` (`switch.py`: the integration's own flag, kept over a restart,
@@ -1372,6 +1373,13 @@ class BrandControl:
     hacs_roles: tuple[str, ...] = ()
     #: The custom integration those roles come from (`owner/repository`), named in the status' need.
     hacs_repo: str = ""
+    #: Roles whose entity's range is the plant's own rating (`charge`, `discharge` to a role's name: its maximum, the
+    #: role's native unit, over `Role.scale`), for the hardware test and the verification where no rating is read
+    #: (`range_rating_kw`): EcoFlow's power numbers, whose ceiling the integration works out from the battery's
+    #: modules and the inverter's rating. Never for live control's own judging.
+    rating_roles: Mapping[str, str] = field(default_factory=dict)
+    #: The range's maximum (native unit) a rating role shows when the integration knows no rating: no rating then.
+    rating_unbounded: float | None = None
     #: Percentage points a floor set to the SoC now (`SOC_FLOOR`, `SOC_DEPTH`) is kept below it: a SoC read late (a
     #: cloud's, up to a minute old, while the battery discharges) must not put the floor above the real level, where
     #: the plant charges from the grid to reach it.
@@ -1556,6 +1564,18 @@ class BrandControl:
         charge from the grid, not a full battery. `None`: no such block."""
         expiry = self.expiry_by_action.get(ACTION_GRID_CHARGE)
         return expiry.window_s if expiry is not None and expiry.kind == "soc_bound" else None
+
+    def range_rating_kw(self, way: str, reads: Mapping[str, Any]) -> float | None:
+        """The plant's rating for `way` (`charge`, `discharge`) from its rating role's range (`rating_roles`, kW):
+        `None` without one, a maximum not read, not above 0, or the integration's own unbounded figure."""
+        name = self.rating_roles.get(way)
+        read = None if name is None else reads.get(name)
+        maximum = None if read is None else getattr(read, "maximum", None)
+        if not isinstance(maximum, (int, float)) or isinstance(maximum, bool) or not math.isfinite(maximum):
+            return None
+        if maximum <= 0 or (self.rating_unbounded is not None and maximum >= self.rating_unbounded):
+            return None
+        return float(maximum) / self.role(str(name)).scale
 
     def role(self, name: str) -> Role:
         for role in (*self.roles, *(role for role, _value, _why in self.watched)):
@@ -2934,6 +2954,12 @@ ECOFLOW_HOLDS: Final = (
 
 ECOFLOW_CONTROL: Final = BrandControl(
     brand="ecoflow",
+    # A tester's hardware tests passed every step on a PowerOcean (firmware 5.2.38.81) with ef_powerocean_tcpmodbus
+    # 2.14.4 (2026-12-29): the hold, the heartbeat dead-man (the hold kept about 60 s after Modbus Control off), a
+    # 0.6 kW grid charge (SN-T77T, SN-7EYP), the discharge to the house judged by the integration's power range and
+    # the hand-back (SN-QRKW, SN-FFQK, SN-PXEH). Marked field-tested by the owner: control opens without a tester
+    # sign-up or code, on ef_powerocean_tcpmodbus 2.14.4 or later only (`integration_versions.FLOORS`).
+    field_tested=True,
     adapter=ECOFLOW,
     roles=(_EF_SWITCH, _EF_CHARGE_POWER, _EF_DISCHARGE_POWER, _EF_MODE),
     states={
@@ -2963,8 +2989,9 @@ ECOFLOW_CONTROL: Final = BrandControl(
     peak_first={ACTION_HOLD: ECOFLOW_HOLDS[0].peak_first, ACTION_GRID_CHARGE: ("battery_mode",)},
     # The inverter's own heartbeat dead-man, renewed by the integration (not by SpotNav): it ends the command when Home
     # Assistant stops, never when SpotNav alone stalls, so it never lifts a cap (`gate.expiry_lifts`). Stated by the
-    # integration and measured by another integration's author on one HJ31 (30-65 s); not yet seen by SpotNav. The
-    # switch off is the silence its hardware test times it with.
+    # integration and measured by another integration's author on one HJ31 (30-65 s); seen by SpotNav's hardware test
+    # on a PowerOcean (firmware 5.2.38.81, 2026-12-29: the hold kept about 60 s). The switch off is the silence its
+    # hardware test times it with.
     expiry=Expiry(
         "device_deadman", "integration", ECOFLOW_HEARTBEAT_WINDOW_S, integration="ef_powerocean_tcpmodbus",
         note="heartbeat 40608, written by the integration every 20 s while Modbus Control is on",
@@ -2978,8 +3005,14 @@ ECOFLOW_CONTROL: Final = BrandControl(
     # The controls are the HACS integration `ef_powerocean_tcpmodbus`'s; `ecoflow_energy` (read only here) has its own.
     hacs_roles=("charge_power", "discharge_power", "battery_mode"),
     hacs_repo="MaxGrmm/EF-PowerOcean-TcpModbus",
+    # The integration bounds each power number by the battery's modules (datasheet) and the inverter's rating, and
+    # shows 30 kW (`CONTROL_POWER_FALLBACK_MAX`) where it knows neither: the hardware test's rating, as no rating is
+    # read on this plant.
+    rating_roles={"charge": "charge_power", "discharge": "discharge_power"},
+    rating_unbounded=30000.0,
     # The protocol (EcoFlow Open Modbus V1.0, a trial version) says nothing of how often the setpoint may be written.
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
+    # Field-tested (above), so this no longer gates a plant (`hardware_test_first()` reads `field_tested` first).
     hardware_test_first=True,
     # 2: mode 7 (`battery_heating`) under SpotNav's own command is its own (`own_states`), 2026-12-22.
     # 3: mode 7 read `unknown` (ef_powerocean_tcpmodbus 2.14.3) is its own while Control Status says `in_control`
@@ -2990,7 +3023,8 @@ ECOFLOW_CONTROL: Final = BrandControl(
     # had passed on rev 4).
     recipe_rev=4,
     note="Modbus Control through ef_powerocean_tcpmodbus: the EcoFlow app is locked while it is on and for about a"
-    " minute after. Untested on a plant: runs only after the site's hardware test passed on its firmware.",
+    " minute after. Field-tested on one plant (firmware 5.2.38.81, ef_powerocean_tcpmodbus 2.14.4): hold, dead-man,"
+    " grid charge, discharge to the house and hand-back.",
 )
 
 #: The modes `ef_powerocean_tcpmodbus`'s `set_battery_command` takes a power for (`CONTROL_FEATURES`: a mode with a

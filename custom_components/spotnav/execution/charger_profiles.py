@@ -476,6 +476,9 @@ _PROFILES: Final[tuple[PlatformProfile, ...]] = (
         vehicle_idle_values=("connected_finished",),
         disconnected_values=("disconnected",),
         current_sensor_keys=("current_phase1", "current_phase2", "current_phase3"),
+        # The Installation device above the charger shares the platform and carries the limit, never a charger's own
+        # status or switch: only a device with one of these is offered and detected as a charger.
+        device_keys=("charger_operation_mode", "charger_mode"),
         note="The limit is installation-wide: used only for a single-charger installation, "
         "and at most every 15 minutes.",
     ),

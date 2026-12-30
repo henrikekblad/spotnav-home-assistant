@@ -164,6 +164,8 @@ async def test_a_site_on_its_own_forecast_plans_shows_and_learns_nothing_from_it
     assert 24 < len(own) <= OWN_HOURS
     assert any(kwh > 0 for kwh in own.values()) and any(kwh == 0 for kwh in own.values())
     assert shadow.snapshot()["own_hours"] == len(own)
+    # The hour in progress is in it: a plan counts the sun left in it, as it does a provider's.
+    assert any(begin <= moment < begin + timedelta(hours=1) for begin in own), (moment, min(own))
 
     correction = controller.solar_correction
 

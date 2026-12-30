@@ -162,7 +162,7 @@ def own_current_sensors(
             )
         if len(profile.current_sensor_keys) != len(PHASES):
             continue
-        sensors = [matcher.first("sensor", (key,)) for key in profile.current_sensor_keys]
+        sensors = [matcher.first_reading(key) for key in profile.current_sensor_keys]
         if any(sensor is None for sensor in sensors):
             continue
         chosen = [sensor for sensor in sensors if sensor is not None]

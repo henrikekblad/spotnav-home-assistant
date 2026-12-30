@@ -1278,13 +1278,16 @@
   [
    "end",
    {
-    "allowed": [],
+    "allowed": [
+     "grid_charge",
+     "hold"
+    ],
     "carried": [],
-    "due": "control_code",
+    "due": null,
     "export_phase": null,
     "hardware": {
      "completed": true,
-     "missing": [],
+     "missing": null,
      "modes": {
       "charge": "obeyed",
       "discharge_house": "not_judgeable:rating_unknown",
@@ -1298,11 +1301,10 @@
     ],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 1.0.0 r4",
+     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r4",
      "enabled:opt_in",
      "enter:hold",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
@@ -1310,32 +1312,26 @@
      "write:battery_mode",
      "confirmed:battery_mode",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "handed_back:plan_self_consume",
      "enter:hold",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
      "silenced:modbus_control",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "change:discharge_house",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "hand_back:plan_self_consume",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "handed_back:plan_self_consume",
      "enter:grid_charge",
      "write:modbus_control",
      "ha_down_energy:device_deadman",
-     "would_do:hold",
      "confirmed:modbus_control",
      "write:charge_power",
      "confirmed:charge_power",
@@ -1345,23 +1341,18 @@
      "write:battery_mode",
      "confirmed:battery_mode",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "handed_back:plan_self_consume",
      "enter:discharge_house",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "hand_back:plan_self_consume",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "handed_back:plan_self_consume",
      "hardware_test_done"
     ],
-    "needs": [
-     "control_code"
-    ],
+    "needs": [],
     "phase": "idle",
     "refusal": null,
     "report": {
@@ -1372,7 +1363,7 @@
      "normal": "restored"
     },
     "reports": 1,
-    "state": "shadow_only",
+    "state": "on",
     "via": {}
    }
   ],
@@ -1422,7 +1413,7 @@
     "export_phase": null,
     "hardware": {
      "completed": true,
-     "missing": [],
+     "missing": null,
      "modes": {
       "charge": "obeyed",
       "discharge_house": "not_judgeable:rating_unknown",
@@ -1436,11 +1427,10 @@
     ],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 1.0.0 r4",
+     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r4",
      "enabled:opt_in",
      "enter:hold",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
@@ -1448,32 +1438,26 @@
      "write:battery_mode",
      "confirmed:battery_mode",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "handed_back:plan_self_consume",
      "enter:hold",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
      "silenced:modbus_control",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "change:discharge_house",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "hand_back:plan_self_consume",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "handed_back:plan_self_consume",
      "enter:grid_charge",
      "write:modbus_control",
      "ha_down_energy:device_deadman",
-     "would_do:hold",
      "confirmed:modbus_control",
      "write:charge_power",
      "confirmed:charge_power",
@@ -1483,16 +1467,13 @@
      "write:battery_mode",
      "confirmed:battery_mode",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "handed_back:plan_self_consume",
      "enter:discharge_house",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "hand_back:plan_self_consume",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "handed_back:plan_self_consume",
      "hardware_test_done"
@@ -2131,16 +2112,11 @@
    {
     "allowed": [],
     "carried": [],
-    "due": "hardware_test_first",
+    "due": null,
     "export_phase": null,
     "hardware": {
      "completed": true,
-     "missing": [
-      {
-       "mode": "charge",
-       "outcome": "aborted:fuse_headroom"
-      }
-     ],
+     "missing": null,
      "modes": {
       "charge": "aborted:fuse_headroom",
       "discharge_house": "not_judgeable:rating_unknown",
@@ -2152,11 +2128,10 @@
     "hardware_brands": [],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 1.0.0 r4",
+     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r4",
      "enabled:opt_in",
      "enter:hold",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
@@ -2164,48 +2139,39 @@
      "write:battery_mode",
      "confirmed:battery_mode",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "handed_back:plan_self_consume",
      "enter:hold",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
      "silenced:modbus_control",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "change:discharge_house",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "hand_back:plan_self_consume",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "handed_back:plan_self_consume",
      "not_started:fuse_headroom",
      "enter:discharge_house",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "hand_back:plan_self_consume",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "handed_back:plan_self_consume",
      "hardware_test_done"
     ],
-    "needs": [
-     "hardware_test_first"
-    ],
+    "needs": [],
     "phase": "idle",
     "refusal": null,
     "report": null,
     "reports": 0,
-    "state": "shadow_only",
+    "state": "waiting",
     "via": {}
    }
   ]
@@ -2379,6 +2345,12 @@
    "look"
   ],
   [
+   "save",
+   [
+    "reports"
+   ]
+  ],
+  [
    "--",
    "look"
   ],
@@ -2391,32 +2363,11 @@
    {
     "allowed": [],
     "carried": [],
-    "due": "hardware_test_first",
+    "due": null,
     "export_phase": null,
     "hardware": {
      "completed": false,
-     "missing": [
-      {
-       "mode": "hold",
-       "outcome": null
-      },
-      {
-       "mode": "expiry",
-       "outcome": null
-      },
-      {
-       "mode": "charge",
-       "outcome": null
-      },
-      {
-       "mode": "discharge_house",
-       "outcome": null
-      },
-      {
-       "mode": "normal",
-       "outcome": null
-      }
-     ],
+     "missing": null,
      "modes": {
       "charge": null,
       "discharge_house": null,
@@ -2428,11 +2379,10 @@
     "hardware_brands": [],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 1.0.0 r4",
+     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r4",
      "enabled:opt_in",
      "enter:hold",
      "write:modbus_control",
-     "would_do:hold",
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
@@ -2443,16 +2393,14 @@
      "write:modbus_control",
      "confirmed:modbus_control",
      "handed_back:hardware_test_deadline",
-     "would_do:hold"
+     "verify_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r4"
     ],
-    "needs": [
-     "hardware_test_first"
-    ],
+    "needs": [],
     "phase": "idle",
-    "refusal": null,
-    "report": null,
-    "reports": 0,
-    "state": "shadow_only",
+    "refusal": "verifying",
+    "report": {},
+    "reports": 1,
+    "state": "verifying",
     "via": {}
    }
   ]
@@ -4508,12 +4456,17 @@
   [
    "end",
    {
-    "allowed": [],
+    "allowed": [
+     "discharge_house",
+     "export_discharge",
+     "grid_charge",
+     "hold"
+    ],
     "carried": [
      "charge",
      "discharge_house"
     ],
-    "due": "control_code",
+    "due": null,
     "export_phase": null,
     "hardware": null,
     "hardware_brands": [
@@ -4521,9 +4474,7 @@
     ],
     "hardware_failed": 0,
     "log": [],
-    "needs": [
-     "control_code"
-    ],
+    "needs": [],
     "phase": "idle",
     "refusal": null,
     "report": {
@@ -4531,7 +4482,7 @@
      "normal": "restored"
     },
     "reports": 2,
-    "state": "shadow_only",
+    "state": "on",
     "via": {
      "hold": "plan",
      "normal": "plan"
@@ -6371,9 +6322,14 @@
   [
    "end",
    {
-    "allowed": [],
+    "allowed": [
+     "discharge_house",
+     "export_discharge",
+     "grid_charge",
+     "hold"
+    ],
     "carried": [],
-    "due": "control_code",
+    "due": null,
     "export_phase": null,
     "hardware": null,
     "hardware_brands": [
@@ -6385,12 +6341,9 @@
      "confirmed:battery_mode",
      "write:modbus_control",
      "confirmed:modbus_control",
-     "handed_back:unload",
-     "would_do:hold"
+     "handed_back:unload"
     ],
-    "needs": [
-     "control_code"
-    ],
+    "needs": [],
     "phase": "idle",
     "refusal": "starting",
     "report": {
@@ -6400,7 +6353,7 @@
      "normal": "restored"
     },
     "reports": 1,
-    "state": "shadow_only",
+    "state": "on",
     "via": {}
    }
   ]

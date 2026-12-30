@@ -753,7 +753,9 @@ class ChargerNotifier:
             except ValueError:
                 start = None
             window = None if start is None else f"{plan.start}|{plan.end}|{start.isoformat()}"
-        problem = charge_control_problem(self._hass, controller.charge_control)
+        problem = charge_control_problem(
+            self._hass, controller.charge_control, at_rest=controller.adapter.control_at_rest()
+        )
         return ExpectationFacts(
             now=now,
             expected=expected,

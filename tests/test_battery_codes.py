@@ -189,15 +189,15 @@ def test_control_refuses_a_report_that_is_not_a_passed_test_or_a_brand_without_c
 
 
 def test_control_takes_a_partial_test_whose_gate_recorded_the_pass(tmp_path: Path) -> None:
-    """EcoFlow, 2026-12-25: no rated power, so the discharge is never judged and the result is `partial`, yet the gate
-    needs no discharge and recorded the pass. That takes a code; a partial test the gate did not pass, an incomplete
-    or a failed one does not."""
+    """A brand without a rated power (EcoFlow before it was field-tested, 2026-12-25): the discharge is never judged
+    and the result is `partial`, yet the gate needs no discharge and recorded the pass. That takes a code; a partial
+    test the gate did not pass, an incomplete or a failed one does not."""
     tool = _tool()
-    meta, report = tool.read_local(_report(tmp_path, brand="ecoflow"))
+    meta, report = tool.read_local(_report(tmp_path, brand="marstek"))
     report["battery"]["test"] |= {"result": "partial", "gate_passed": True, "missing": []}
     facts = tool.tester_facts(meta, report)
     assert tool.refusal(facts) is None
-    assert codes.verify(tool.issue(codes, _key(), facts, date(2026, 12, 25)), _public(_key())).brand == "ecoflow"
+    assert codes.verify(tool.issue(codes, _key(), facts, date(2026, 12, 25)), _public(_key())).brand == "marstek"
     for change in (
         {"gate_passed": False}, {"gate_passed": None}, {"missing": None},
         {"missing": [{"step": "hold", "reason": "battery_not_discharging"}]},
