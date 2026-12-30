@@ -16,6 +16,7 @@ from typing import Final
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
+from ..device_facts import device_above, device_fact
 from .ocpp_identity import OcppConnectorTarget
 
 #: `(vendor, model prefix)`, both compared case-folded with spaces, dashes and underscores left out: models that
@@ -58,9 +59,9 @@ def charge_point_make(
         device = None if device_id is None else devices.async_get(device_id)
         if device is None or (vendor is not None and model is not None):
             break
-        vendor = vendor or getattr(device, "manufacturer", None) or None
-        model = model or getattr(device, "model", None) or None
-        device_id = getattr(device, "via_device_id", None)
+        vendor = vendor or device_fact(devices, device, "manufacturer") or None
+        model = model or device_fact(devices, device, "model") or None
+        device_id = device_above(device)
     for key, known in (("vendor", vendor), ("model", model)):
         if known is not None:
             continue

@@ -40,6 +40,7 @@ from homeassistant.util import dt as dt_util
 
 from .. import time_zones
 from ..core.electric import TN_VOLTS_BETWEEN_PHASES
+from ..device_facts import device_above, device_fact, main_device
 from ..const import (
     BATTERY_OUTSIDE_CONTROL_ISSUE,
     CONF_BATTERY_AGGREGATE_POWER_ENTITY,
@@ -238,13 +239,14 @@ def external_planner(hass: HomeAssistant) -> str | None:
 def _device_sw_version(devices: dr.DeviceRegistry, device: dr.DeviceEntry | None) -> str | None:
     """The software version of the battery's device, else of the device it sits under (a battery pack's device under
     its inverter): the firmware where the brand has no firmware entity (`facts.device_firmware`)."""
+    device = main_device(devices, device)
     if device is None:
         return None
-    own = device_firmware(device.sw_version)
-    if own is not None or device.via_device_id is None:
+    own = device_firmware(device_fact(devices, device, "sw_version"))
+    above = device_above(device)
+    if own is not None or above is None:
         return own
-    parent = devices.async_get(device.via_device_id)
-    return None if parent is None else device_firmware(parent.sw_version)
+    return device_firmware(device_fact(devices, devices.async_get(above), "sw_version"))
 
 
 #: `hass.data` key: the last mirrored battery's adapter match, by battery entity id, with what it was made from.
@@ -333,7 +335,7 @@ def read_battery_facts(
     return battery_facts(
         _entity_fact(battery_entry, hass),
         entities,
-        manufacturer=None if device is None else device.manufacturer,
+        manufacturer=device_fact(devices, device, "manufacturer"),
         power_kw=power_kw,
         external_planner=external_planner(hass),
         found_states=found,
@@ -501,9 +503,10 @@ def read_export_facts(
     else:
         entries = er.async_entries_for_config_entry(registry, anchor.config_entry_id)
         entities = [_entity_fact(entry, hass) for entry in entries if entry.platform == anchor.platform]
-    device = None if anchor.device_id is None else dr.async_get(hass).async_get(anchor.device_id)
+    devices = dr.async_get(hass)
+    device = None if anchor.device_id is None else devices.async_get(anchor.device_id)
     facts = battery_facts(
-        anchor_fact, entities, manufacturer=None if device is None else device.manufacturer,
+        anchor_fact, entities, manufacturer=device_fact(devices, device, "manufacturer"),
         external_planner=external_planner(hass),
     )
     control = export_control_for(facts.control_brand)

@@ -8,6 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import slugify
 
+from ..device_facts import device_fact
 from .settings import MOBILE_APP_PREFIX, NOTIFY_DOMAIN
 
 #: The Companion app's integration, whose config entries name the phones.
@@ -79,8 +80,9 @@ def companion_devices(hass: HomeAssistant) -> tuple[CompanionDevice, ...]:
         model = entry.data.get("model")
         for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
             names.extend(name for name in (device.name, device.name_by_user) if isinstance(name, str) and name)
-            if isinstance(device.model, str) and device.model:
-                model = device.model
+            device_model = device_fact(registry, device, "model")
+            if isinstance(device_model, str) and device_model:
+                model = device_model
         found[service] = CompanionDevice(
             service=service,
             names=tuple(dict.fromkeys(names)),

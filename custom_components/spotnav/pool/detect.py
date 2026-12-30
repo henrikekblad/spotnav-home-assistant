@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from ..pool.config import SHAPE_CLIMATE, SHAPE_SWITCH_NUMBER
+from ..device_facts import device_fact
 
 #: A suggestion under this is asked once in the settings.
 ASK_BELOW: Final = 0.9
@@ -318,8 +319,8 @@ def read_seen(hass: Any) -> list[Seen]:
                 area=area_name(entry.area_id or (None if device is None else device.area_id)),
                 translation_key=entry.translation_key,
                 unique_id=str(entry.unique_id or ""),
-                manufacturer=None if device is None else device.manufacturer,
-                model=None if device is None else device.model,
+                manufacturer=device_fact(devices, device, "manufacturer"),
+                model=device_fact(devices, device, "model"),
                 hvac_modes=tuple(str(mode) for mode in modes) if isinstance(modes, (list, tuple)) else (),
                 fan_modes=bool(attributes.get("fan_modes")),
                 min_c=_celsius(attributes.get("min_temp"), fahrenheit),
