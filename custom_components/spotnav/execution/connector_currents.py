@@ -190,7 +190,8 @@ def async_move_to_own_connector(hass: HomeAssistant, entry: ConfigEntry) -> bool
 #   each, enabled, is on the charge control's own device; otherwise it is no longer read at all (the charger's entry
 #   and its site's source for it), so it never counts as a measured current, and where the charger's own device has
 #   sensors the person could choose, a Repairs issue says so (`dropped_current_issue_wanted`);
-# * a detected charger stored without a status sensor gets the one status sensor of its own device, where there is
+# * a detected charger stored without a status sensor, of an integration whose other devices are no chargers (Zaptec,
+#   Sigenergy: `_status_missing`), gets the one status sensor of its own device, where there is
 #   exactly one and it is enabled; where that one is disabled, a Repairs issue asks for it to be enabled
 #   (`status_to_enable`). Several are left alone: which one is the charger's is not certain.
 #
@@ -311,8 +312,18 @@ def _status_candidates(hass: HomeAssistant, data: dict[str, Any]) -> list[er.Reg
 
 
 def _status_missing(data: dict[str, Any]) -> bool:
+    """Whether a detected charger of an integration whose other devices are no chargers (`PlatformProfile.device_keys`:
+    a Zaptec installation, a Sigenergy plant), where detection could read the wrong device, was stored without a status
+    sensor. Another charger stored without one keeps what it was set up with (a zappi added before its plug status was
+    read is handed the sun only once it is added again)."""
     state = data.get(CONF_CHARGING_STATE)
-    return data.get(CONF_MODE) == MODE_DETECTED and not (isinstance(state, dict) and state.get("entity_id"))
+    profile = _profile_of(data)
+    return (
+        data.get(CONF_MODE) == MODE_DETECTED
+        and profile is not None
+        and bool(profile.device_keys)
+        and not (isinstance(state, dict) and state.get("entity_id"))
+    )
 
 
 def status_fill(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any] | None:
