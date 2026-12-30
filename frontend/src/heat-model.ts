@@ -531,6 +531,10 @@ const ANSWER = O({
       reason: N("string"),
       automation: N(O({ entity_id: "string", name: "string" })),
       check: N("string"),
+      check_last: N("string"),
+      check_wait: N("string"),
+      check_next: N("string"),
+      next_lower: N("string"),
       lowered: "boolean",
       since: N("string"),
       until: N("string"),
@@ -782,6 +786,14 @@ export interface HeatControl {
   reason: string | null;
   automation: { entity_id: string; name: string } | null;
   check: string | null;
+  /** The last try's outcome (`passed`, `failed:<why>`, `not_judgeable:<why>`), the failure's own once failed. */
+  check_last: string | null;
+  /** While verifying with no try running: what the check waits for (`safety`, `not_heating`, `retry`, `write_cap`;
+   * `null`: a moment when the pump heats), and the earliest next try. */
+  check_wait: string | null;
+  check_next: string | null;
+  /** While controlling with nothing held: the next lowering the rules expect; `null` when the plan has none ahead. */
+  next_lower: string | null;
   lowered: boolean;
   since: string | null;
   until: string | null;

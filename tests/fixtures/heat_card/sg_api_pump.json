@@ -588,6 +588,9 @@
   "control": {
     "automation": null,
     "check": null,
+    "check_last": null,
+    "check_next": null,
+    "check_wait": null,
     "enable_entities": {
       "entities": [
         {
@@ -603,6 +606,7 @@
     },
     "enabled": false,
     "lowered": false,
+    "next_lower": null,
     "offset_home": null,
     "path": "sg_ready_api",
     "paused_until": null,

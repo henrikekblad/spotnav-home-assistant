@@ -36,7 +36,8 @@
              effect: {lower_share, rebound, blocks}} | null,
      review: yesterday's review (`heat/review.py`) | null,
      control: {enabled, state: "off" | "verifying" | "running" | "waiting", reason, automation: {entity_id, name} | null,
-               check: "passed" | "failed" | null, lowered, since, until, paused_until, raised, raise_until,
+               check: "passed" | "failed" | null, check_last, check_wait, check_next, next_lower,
+               lowered, since, until, paused_until, raised, raise_until,
                path: the control path steered | null, untested: bool,
                enable_entities: {integration, entities: [{entity_id, name}]} | null,
                offset_home: {entity_id, value, home} | null} | null,
@@ -129,6 +130,10 @@ price is still there: it is planned normal unless a fixed rule (night, away) cov
 
 `control` is SpotNav's own steering of the pump (`heat/control.py`, `HeatControl.status`): `reason` is the check's
 phase while verifying, the rules' reason while running (`heat/relay_control.py`), what it waits for while waiting.
+`check_last` is the last try's outcome (`not_judgeable:<why>`, or the failure's own `failed:<why>`), `check_wait` what
+the check waits for while no try runs (`safety`, `not_heating`, `retry`, `write_cap`; `null`: a moment when the pump
+heats) and `check_next` the earliest next try; `next_lower` the next lowering the rules expect while control runs on
+the normal curve, `null` when the plan has none ahead.
 `path` is the settings' control path once it has what it needs to steer (`heat/paths.py`), `untested` that the path
 has not run on a real heat pump yet (the card says so), `enable_entities` the path's entities that are disabled in
 their integration: the card lists them when "Styr värmen" is turned on and the write's `enable_control_entities`

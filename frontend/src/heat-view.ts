@@ -21,6 +21,7 @@ import {
   type HeatBandHour,
   type HeatBlockingCut,
   type HeatChoice,
+  type HeatControl,
   type HeatHotWaterBlocking,
   type HeatZone,
 } from "./heat-model";
@@ -1707,7 +1708,10 @@ export function controlLine(language: Language, answer: HeatAnswer): string | nu
   // The relay's words name the relay; the paths through the pump's own settings have their own.
   const own = isRelayPath(answer.config.control_path) ? "heat.control" : "heat.control.path";
   if (control.state === "verifying") {
-    return translate(language, `${own}.${control.reason === "wait" ? "verifyingWait" : "verifying"}` as TranslationKey);
+    if (control.reason !== "wait") {
+      return translate(language, `${own}.verifying` as TranslationKey);
+    }
+    return [translate(language, `${own}.verifyingWait` as TranslationKey), ...checkWords(language, answer, control)].join(" ");
   }
   if (control.state === "running") {
     if (control.raised) {
@@ -1724,7 +1728,14 @@ export function controlLine(language: Language, answer: HeatAnswer): string | nu
         : translate(language, lowered, { until: whenLabel(language, answer, Date.parse(control.until)) });
     }
     const reason = control.reason ?? "";
-    return translate(language, (CONTROL_SAFETY.includes(reason) ? `heat.control.${reason}` : "heat.control.normal") as TranslationKey);
+    if (CONTROL_SAFETY.includes(reason)) {
+      return translate(language, `heat.control.${reason}` as TranslationKey);
+    }
+    // The normal curve: when the next lowering comes, or that the plan has none ahead.
+    const ahead = control.next_lower === null
+      ? translate(language, "heat.control.nothingAhead")
+      : translate(language, "heat.control.nextLower", { until: whenLabel(language, answer, Date.parse(control.next_lower)) });
+    return `${translate(language, "heat.control.normal")} ${ahead}`;
   }
   const reason = control.reason ?? "";
   if (!CONTROL_WAITS.includes(reason)) {
@@ -1732,7 +1743,37 @@ export function controlLine(language: Language, answer: HeatAnswer): string | nu
   }
   // A pause lasts to the next day: the line says "tomorrow".
   const scope = PATH_WAITS.includes(reason) ? own : "heat.control";
-  return translate(language, `${scope}.wait.${reason}` as TranslationKey, { name: control.automation?.name ?? "" });
+  const line = translate(language, `${scope}.wait.${reason}` as TranslationKey, { name: control.automation?.name ?? "" });
+  // A failed check says what it saw.
+  const failed = reason === "check_failed" ? CHECK_FAILED_WHY.find((why) => control.check_last === `failed:${why}`) : undefined;
+  return failed === undefined ? line : `${line} ${translate(language, `heat.control.checkFailed.${failed}` as TranslationKey)}`;
+}
+
+/** The outcomes of a try the card words (`relay_control.Check`); any other reason is a try that ended early. */
+const CHECK_LAST = ["no_effect", "no_return", "power_once", "at_floor", "hot_water"];
+const CHECK_FAILED_WHY = ["no_effect", "no_return"];
+const CHECK_WAITS = ["safety", "retry", "write_cap"];
+
+/** While the check waits: how the last try ended and what it waits for now ("Senaste försöket: ingen tydlig
+ * sänkning syntes. Nästa försök efter 14:00."). */
+function checkWords(language: Language, answer: HeatAnswer, control: HeatControl): string[] {
+  const out: string[] = [];
+  const last = control.check_last;
+  if (last !== null && last.startsWith("not_judgeable:")) {
+    const why = last.slice("not_judgeable:".length);
+    out.push(translate(language, `heat.control.checkLast.${CHECK_LAST.includes(why) ? why : "ended"}` as TranslationKey));
+  }
+  const wait = control.check_wait;
+  if (wait !== null && CHECK_WAITS.includes(wait)) {
+    if (wait === "retry") {
+      if (control.check_next !== null) {
+        out.push(translate(language, "heat.control.checkWait.retry", { until: whenLabel(language, answer, Date.parse(control.check_next)) }));
+      }
+    } else {
+      out.push(translate(language, `heat.control.checkWait.${wait}` as TranslationKey));
+    }
+  }
+  return out;
 }
 
 /** A kW figure as a settings row says it, or "not given". */

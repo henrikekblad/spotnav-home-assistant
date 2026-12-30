@@ -556,9 +556,13 @@
   "control": {
     "automation": null,
     "check": null,
+    "check_last": null,
+    "check_next": null,
+    "check_wait": null,
     "enable_entities": null,
     "enabled": false,
     "lowered": false,
+    "next_lower": null,
     "offset_home": null,
     "path": "relay",
     "paused_until": null,
