@@ -22,7 +22,7 @@ Pure, on the recorder's 5-minute means (kW). Relative to what the meter itself s
   than too low only where a steadier level stands out; the check that uses it (`relay_control.Check`) still needs
   `POWER_PASSES` tries and the return.
 
-* **The pump's own hot-water mode** (`DhwMode`, from the heat settings' `hot_water_sensor`, `heat/hot_water_sensor.py`):
+* **The pump's own hot-water mode** (`DhwMode`, from the heat settings' `hot_water_sensors`, `heat/hot_water_sensor.py`):
   where it has read, it replaces the plateaus. Each time it read on is a run, its energy the meter's over that time
   (a 5-minute period counted by the share of it the mode was on); a plateau run that lies mostly where the mode read
   is dropped (the mode said what it was), one that lies mostly where it did not read stands.
