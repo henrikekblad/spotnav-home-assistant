@@ -25,6 +25,7 @@ from datetime import datetime, timedelta
 from typing import Any, Final
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 
 from .config import HeatConfig
 from .meter_split import DhwMode
@@ -125,7 +126,7 @@ async def async_mode_history(hass: HomeAssistant, config: HeatConfig, start: dat
             )
 
         rows = await get_instance(hass).async_add_executor_job(read)
-    except Exception:  # noqa: BLE001 - without its history the plateaus stand alone
+    except (HomeAssistantError, KeyError, OSError, RuntimeError, ValueError):  # without its history the plateaus stand alone
         _LOGGER.debug("SpotNav heat: the hot-water sensor's history could not be read", exc_info=True)
         return None
     states: list[tuple[datetime, str | None]] = []
