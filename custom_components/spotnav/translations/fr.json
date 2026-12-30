@@ -1055,6 +1055,22 @@
     "battery_outside_control": {
       "title": "SpotNav a laissé la batterie domestique de {site}",
       "description": "Autre chose que SpotNav a modifié les modes ou les limites de la batterie domestique de **{site}** : SpotNav se contente donc de l'observer et n'écrit rien. SpotNav reprend la batterie de lui-même 48 heures après le dernier signe de l'autre système. C'était vous, par exemple pendant un test ? Appuyez alors sur **C'était moi – effacer** dans la partie batterie domestique de la carte, et SpotNav la pilote à nouveau aussitôt. Ce message disparaît de lui-même dès que SpotNav pilote de nouveau la batterie."
+    },
+    "charger_current_not_reading": {
+      "title": "SpotNav ne lit plus un réglage comme le courant de {charger}",
+      "description": "SpotNav lisait {sensors} comme le courant que tire **{charger}**, mais c'est un réglage ou pas la propre mesure de la borne (comme le courant disponible d'une installation Zaptec, qui reste à la valeur du fusible), pas une mesure. Un réglage lu comme la consommation de la borne indique une consommation qui n'existe pas, si bien que la répartition de charge pouvait démarrer la borne sans marge sous le fusible principal. SpotNav ne le lit plus : tant qu'aucun courant mesuré n'est choisi, le site compte la borne comme non mesurée et vérifie la marge avant chaque démarrage. Choisissez les propres capteurs de courant de la borne dans les réglages du site sur la carte SpotNav (Configurer → Câblage de {charger} → Source du courant mesuré) ; activez-les d'abord dans Home Assistant s'ils sont désactivés. Ce message disparaît dès qu'un courant mesuré est choisi."
+    },
+    "charger_status_missing": {
+      "title": "{charger} n'a pas de capteur d'état",
+      "description": "**{charger}** a été ajoutée sans capteur d'état, et le propre capteur d'état de la borne, {sensor}, est désactivé dans Home Assistant. Sans lui, SpotNav ne distingue pas une charge terminée d'une borne injoignable. Activez {sensor} (Paramètres → Appareils et services → Entités), puis redémarrez Home Assistant : SpotNav le lit alors de lui-même. Ce message disparaît dès que le capteur est activé."
+    },
+    "charger_wrong_device": {
+      "title": "{charger} est configurée sur un appareil qui n'est pas une borne",
+      "description": "La commande de charge de **{charger}** se trouve sur un appareil de l'intégration qui n'est pas la borne elle-même (comme une installation Zaptec, qui porte les limites de l'installation et aucune mesure de la borne). Ajoutez la borne à nouveau sur son propre appareil : Paramètres → Appareils et services → SpotNav → Ajouter une entrée, choisissez la borne, puis supprimez cette entrée. SpotNav ne change jamais l'appareil à votre place."
+    },
+    "charger_own_entity": {
+      "title": "{charger} utilise les propres entités de SpotNav",
+      "description": "**{charger}** utilise {entities}, que SpotNav fournit lui-même, comme l'une des propres entités de la borne. Ce que SpotNav écrit ou compte lui-même n'atteint jamais la borne et n'en est pas une mesure. Choisissez les propres entités de la borne sur la carte SpotNav (l'engrenage → Entités de la borne). Ce message disparaît dès qu'aucune entité propre à SpotNav n'est utilisée."
     }
   },
   "exceptions": {

@@ -86,7 +86,7 @@ from .const import (
     PRICE_PLATFORMS,
     SITE_PLATFORMS,
 )
-from .execution.connector_currents import async_move_to_own_connector
+from .execution.connector_currents import async_move_to_own_connector, async_repair_charger_entities
 from .energy_register import (
     async_store_detected_register,
     async_watch_for_register,
@@ -508,6 +508,9 @@ async def _async_setup_charger_entry(hass: HomeAssistant, entry: ChargerConfigEn
     async_store_detected_register(hass, entry)
     # A charger on a charge point with several connectors reads its own connector's currents (`connector_currents.py`).
     async_move_to_own_connector(hass, entry)
+    # A stored measured current that is a setting is never read as one, and a missing status sensor is filled in where
+    # the charger's own device has exactly one (`connector_currents.py`).
+    async_repair_charger_entities(hass, entry)
     # With no register at all, a detected charger whose integration has none counts the energy from its own power.
     charger_power = charger_power_counted(hass, dict(entry.data))
     own_power = charger_own_power(hass, dict(entry.data))

@@ -1055,6 +1055,22 @@
     "battery_outside_control": {
       "title": "SpotNav heeft de thuisbatterij bij {site} losgelaten",
       "description": "Iets anders dan SpotNav heeft de standen of grenzen van de thuisbatterij bij **{site}** gewijzigd, dus SpotNav kijkt alleen mee en schrijft niets. SpotNav neemt de batterij vanzelf weer over 48 uur na het laatste teken van het andere systeem. Was jij het, bijvoorbeeld tijdens een test? Tik dan in het thuisbatterijdeel van de kaart op **Dat was ik – wissen**, en SpotNav stuurt hem meteen weer aan. Deze melding verdwijnt vanzelf zodra SpotNav de batterij weer aanstuurt."
+    },
+    "charger_current_not_reading": {
+      "title": "SpotNav leest geen instelling meer als de stroom van {charger}",
+      "description": "SpotNav las {sensors} als de stroom die **{charger}** afneemt, maar dat is een instelling of niet de eigen meting van de laadpaal (zoals de beschikbare stroom van een Zaptec-installatie, die op de waarde van de zekering blijft), geen meting. Een instelling die als afname van de laadpaal wordt gelezen, toont een afname die er niet is, zodat de lastbalancering de laadpaal kon starten zonder ruimte onder de hoofdzekering. SpotNav leest haar niet meer: tot er een gemeten stroom is gekozen, telt de locatie de laadpaal als ongemeten en controleert de ruimte vóór elke start. Kies de eigen stroomsensoren van de laadpaal in de locatie-instellingen in de SpotNav-kaart (Configureren → Aansluiting van {charger} → Bron van gemeten stroom); schakel ze eerst in Home Assistant in als ze uitgeschakeld zijn. Deze melding verdwijnt zodra er een gemeten stroom is gekozen."
+    },
+    "charger_status_missing": {
+      "title": "{charger} heeft geen statussensor",
+      "description": "**{charger}** is zonder statussensor ingesteld, en de eigen statussensor van de laadpaal, {sensor}, is uitgeschakeld in Home Assistant. Zonder die sensor kan SpotNav een afgeronde lading niet onderscheiden van een laadpaal die onbereikbaar is. Schakel {sensor} in (Instellingen → Apparaten & diensten → Entiteiten) en start daarna Home Assistant opnieuw: SpotNav leest hem dan vanzelf. Deze melding verdwijnt zodra de sensor is ingeschakeld."
+    },
+    "charger_wrong_device": {
+      "title": "{charger} is ingesteld op een apparaat dat geen laadpaal is",
+      "description": "De laadbesturing van **{charger}** zit op een apparaat van de integratie dat niet de laadpaal zelf is (zoals een Zaptec-installatie, die de grenzen van de installatie draagt en geen metingen van de laadpaal). Voeg de laadpaal opnieuw toe op het eigen apparaat van de laadpaal: Instellingen → Apparaten & diensten → SpotNav → Item toevoegen, kies de laadpaal en verwijder daarna dit item. SpotNav wisselt nooit zelf van apparaat."
+    },
+    "charger_own_entity": {
+      "title": "{charger} gebruikt de eigen entiteiten van SpotNav",
+      "description": "**{charger}** gebruikt {entities}, die SpotNav zelf levert, als een van de eigen entiteiten van de laadpaal. Wat SpotNav zelf schrijft of telt, bereikt de laadpaal nooit en is geen meting ervan. Kies de eigen entiteiten van de laadpaal in de SpotNav-kaart (tandwiel → Laadpaalentiteiten). Deze melding verdwijnt zodra geen eigen entiteit van SpotNav meer wordt gebruikt."
     }
   },
   "exceptions": {

@@ -54,6 +54,13 @@ from .const import (
     SPLIT_PHASE_SITE_ISSUE,
     UNMEASURED_PHASE_SITE_ISSUE,
 )
+from .execution.connector_currents import (
+    CONF_DROPPED_CURRENT_ENTITIES,
+    dropped_current_issue_wanted,
+    own_entities,
+    status_to_enable,
+    wrong_device,
+)
 from .site.assigned_current_follow import (
     follow_issue_id,
     follow_issue_wanted,
@@ -61,7 +68,7 @@ from .site.assigned_current_follow import (
     session_number_for,
     sets_assigned_current,
 )
-from .vehicles.duplicate_chargers import duplicate_pairs
+from .vehicles.duplicate_chargers import charger_entries_except, duplicate_pairs
 from .vehicles.choices import (
     DISMISS_VEHICLE_CHOICE,
     entity_option,
@@ -97,6 +104,15 @@ _ISSUE_TRANSLATION_KEYS = {
 
 #: Issues about how entries are set up (translation keys under `issues`, issue-id prefixes).
 DUPLICATE_CHARGER_ISSUE = "duplicate_charger"
+
+#: A charger's stored entities that need the person (`execution/connector_currents.py`; translation keys under `issues`,
+#: issue-id prefixes before the charger's entry id): a measured current SpotNav stopped reading because it was a setting
+#: or not the charger's own, a status sensor of its own that is disabled, a charge control on a device that is no charger,
+#: and one of SpotNav's own entities used as the charger's.
+CHARGER_CURRENT_NOT_READING_ISSUE: Final = "charger_current_not_reading"
+CHARGER_STATUS_MISSING_ISSUE: Final = "charger_status_missing"
+CHARGER_WRONG_DEVICE_ISSUE: Final = "charger_wrong_device"
+CHARGER_OWN_ENTITY_ISSUE: Final = "charger_own_entity"
 
 #: A charger whose charging decisions keep failing (translation key under `issues`, issue-id prefix): raised when
 #: `CORE_FAILURE_REPEATS` failures fall within `CORE_FAILURE_WINDOW`, deleted after that long without one.
@@ -142,7 +158,8 @@ def _setup_issue_fields(
     hass: HomeAssistant, exclude_entry_ids: Iterable[str] = ()
 ) -> dict[str, dict[str, Any]]:
     """The issues about how entries are set up, by issue id: two charger entries that are one physical
-    charger (named on both, nothing removed for the person). Not fixable: the person decides which entry stays.
+    charger (named on both, nothing removed for the person). Not fixable: the person decides which entry stays. And a
+    charger's stored entities that need the person (`execution/connector_currents.py`), each gone once they are fixed.
     A site without a charger is no issue: a home with only a battery or heating needs none (the card's Get started
     offers adding one, answerable "Not needed"); an issue raised by an older version goes at the next sync.
     """
@@ -155,6 +172,25 @@ def _setup_issue_fields(
             "is_fixable": False,
             "severity": ir.IssueSeverity.WARNING,
         }
+    for entry in charger_entries_except(hass, excluded):
+        data = dict(entry.data)
+        found: list[tuple[str, dict[str, str]]] = []
+        if dropped_current_issue_wanted(hass, entry):
+            dropped = data.get(CONF_DROPPED_CURRENT_ENTITIES) or []
+            found.append((CHARGER_CURRENT_NOT_READING_ISSUE, {"sensors": ", ".join(str(e) for e in dropped)}))
+        if (status := status_to_enable(hass, data)) is not None:
+            found.append((CHARGER_STATUS_MISSING_ISSUE, {"sensor": status}))
+        if wrong_device(hass, data):
+            found.append((CHARGER_WRONG_DEVICE_ISSUE, {}))
+        if own := own_entities(hass, data):
+            found.append((CHARGER_OWN_ENTITY_ISSUE, {"entities": ", ".join(own)}))
+        for key, placeholders in found:
+            issues[f"{key}_{entry.entry_id}"] = {
+                "translation_key": key,
+                "translation_placeholders": {"charger": entry.title, **placeholders},
+                "is_fixable": False,
+                "severity": ir.IssueSeverity.WARNING,
+            }
     return issues
 
 

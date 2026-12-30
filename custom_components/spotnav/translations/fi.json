@@ -1055,6 +1055,22 @@
     "battery_outside_control": {
       "title": "SpotNav on päästänyt kotiakun ohjauksesta kohteessa {site}",
       "description": "Jokin muu kuin SpotNav on muuttanut kotiakun tiloja tai rajoja kohteessa **{site}**, joten SpotNav vain seuraa sitä eikä kirjoita mitään. SpotNav ottaa akun itse takaisin 48 tuntia toisen järjestelmän viimeisen merkin jälkeen. Olitko se sinä, esimerkiksi testin aikana? Paina silloin kortin kotiakkuosiossa **Se olin minä – tyhjennä**, niin SpotNav ohjaa akkua heti taas. Ilmoitus poistuu itsestään, kun SpotNav ohjaa akkua taas."
+    },
+    "charger_current_not_reading": {
+      "title": "SpotNav ei enää lue asetusta laturin {charger} virraksi",
+      "description": "SpotNav luki {sensors} laturin **{charger}** ottamaksi virraksi, mutta se on asetus tai ei laturin oma lukema (kuten Zaptec-asennuksen käytettävissä oleva virta, joka pysyy sulakkeen arvossa), ei mittaus. Laturin kulutukseksi luettu asetus näyttää kulutusta, jota ei ole, joten kuormanhallinta saattoi käynnistää laturin ilman tilaa pääsulakkeen alla. SpotNav ei enää lue sitä: kunnes mitattu virta valitaan, kohde pitää laturia mittaamattomana ja tarkistaa tilan ennen jokaista käynnistystä. Valitse laturin omat virta-anturit kohteen asetuksissa SpotNav-kortilla (Määritä → Kytkentä: {charger} → Mitatun virran lähde); ota ne ensin käyttöön Home Assistantissa, jos ne ovat pois käytöstä. Viesti poistuu, kun mitattu virta on valittu."
+    },
+    "charger_status_missing": {
+      "title": "Laturilla {charger} ei ole tila-anturia",
+      "description": "**{charger}** lisättiin ilman tila-anturia, ja laturin oma tila-anturi {sensor} on poistettu käytöstä Home Assistantissa. Ilman sitä SpotNav ei erota päättynyttä latausta laturista, johon ei saada yhteyttä. Ota {sensor} käyttöön (Asetukset → Laitteet ja palvelut → Entiteetit) ja käynnistä sitten Home Assistant uudelleen: SpotNav lukee sen silloin itse. Viesti poistuu, kun anturi on otettu käyttöön."
+    },
+    "charger_wrong_device": {
+      "title": "{charger} on lisätty laitteelle, joka ei ole laturi",
+      "description": "Laturin **{charger}** latauksen ohjaus on integraation laitteella, joka ei ole itse laturi (kuten Zaptec-asennus, jolla on asennuksen rajat eikä laturin lukemia). Lisää laturi uudelleen laturin omalle laitteelle: Asetukset → Laitteet ja palvelut → SpotNav → Lisää merkintä, valitse laturi ja poista sitten tämä merkintä. SpotNav ei koskaan vaihda laitetta puolestasi."
+    },
+    "charger_own_entity": {
+      "title": "{charger} käyttää SpotNavin omia entiteettejä",
+      "description": "**{charger}** käyttää entiteettejä {entities}, jotka SpotNav itse tarjoaa, yhtenä laturin omista entiteeteistä. Se, minkä SpotNav itse kirjoittaa tai laskee, ei koskaan saavu laturille eikä ole sen lukema. Valitse laturin omat entiteetit SpotNav-kortilla (ratas → Latauslaitteen entiteetit). Viesti poistuu, kun mitään SpotNavin omaa entiteettiä ei käytetä."
     }
   },
   "exceptions": {
