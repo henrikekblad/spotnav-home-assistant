@@ -188,6 +188,15 @@ describe("the banner and the issue dialog", () => {
     shown.view.destroy();
   });
 
+  it("says a start the car did not take, with what the person can do", () => {
+    const notice = modelWith({ status: { tone: "notice", lines: [statusLine("start_not_taken")] } });
+    expect(notice.issues.map((issue) => [issue.code, issue.severity, issue.textKey])).toEqual([
+      ["start_not_taken", "notice", "issue.startNotTaken"],
+    ]);
+    expect(translate("en", "issue.startNotTaken")).toContain("charge timer");
+    expect(translate("sv", "issue.startNotTaken")).toContain("laddtimer");
+  });
+
   it("shows a notice as a neutral banner, never as the red one, when the headline does not say it", () => {
     const notice = modelWith({
       status: { tone: "notice", lines: [statusLine("held_by_charger")] },
