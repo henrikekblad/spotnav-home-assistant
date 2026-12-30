@@ -64,7 +64,7 @@ async def _async_call(hass: HomeAssistant, op: Op, executor: Executor) -> str | 
             domain, service, data = service_call(
                 op.method, op.entity_id, op.value, device_id=op.device_id,  # type: ignore[arg-type]
                 services=role.services, watchdog_s=executor.watchdog_s, device_field=role.device_field,
-                duration=role.lease, power_field=role.power_field, duration_field=role.duration_field,
+                duration=role.lease, power_field=role.power_field, duration_field=role.duration_field, call=role.call,
             )
         await _async_service(hass, domain, service, data)
     except Exception as err:  # noqa: BLE001 - any error (a Modbus library's too) is a write not taken

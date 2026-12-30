@@ -975,12 +975,19 @@ class Role:
     #: action, it is sent again at once (a renewal) so the value reaches the device, and the write is no longer
     #: awaited before it (`Claims._kept_call_failed`). `None`: a failed call is a write not taken.
     sent_by: str | None = None
+    #: For a service role whose call its recipe builds (`service_call`): `(value, entity_id, device_id)` to the call
+    #: `(domain, service, data)`, raising `ValueError` for a value it has no call for (EcoFlow's
+    #: `ecoflow_role_call`: its timed commands through the integration's action, Automatic on the select). `None`:
+    #: the call `services` and the fields above make.
+    call: Callable[[Native, str | None, str | None], tuple[str, str, dict[str, Any]]] | None = None
 
     def __post_init__(self) -> None:
         if (self.readback == "answer") != (self.answer is not None):
             raise ValueError(f"{self.name}: read back by the device's answer exactly where the role has one")
         if self.sent_by == self.name:
             raise ValueError(f"{self.name}: sent by another role, never by itself")
+        if self.call is not None and self.method != "service":
+            raise ValueError(f"{self.name}: a call built by the recipe is a service role's")
 
 
 @dataclass(frozen=True, slots=True)
@@ -1021,6 +1028,18 @@ class HoldVariant:
     idle: bool = False
     #: The charge limit follows a sun surplus (`HoldSurplus`); the hold then stores the sun and is no longer idle.
     surplus: HoldSurplus | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RecipeVariant:
+    """Another way of writing a brand's actions (`BrandControl.recipe_variants`), for the integration releases its
+    rule passes: `when(loaded version)` is true only for a release whose writes were read (a version it cannot read,
+    `None` among them, is false: the brand's own recipe). Data only."""
+
+    name: str
+    when: Callable[[str | None], bool]
+    control: BrandControl
+    note: str = ""
 
 
 #: A power per phase in the order of the site's meter: L1, L2, L3 (kW).
@@ -1490,6 +1509,14 @@ class BrandControl:
     #: (`verify.MODE_SALE`, a short small sale), and only that step's pass opens the sale (`gate.allowed_actions`'s
     #: `export_needs_sale`), never `discharge_house`'s. `False`: the sale opens on `discharge_house` as before.
     sale_step: bool = False
+    #: The recipe variant this control is (`RecipeVariant.name`); empty: the brand's own recipe.
+    recipe: str = ""
+    #: On the brand's own recipe (`CONTROLS`): other ways of writing the same actions, each for the integration
+    #: releases its rule passes (`recipe_for`; EcoFlow's timed command through the integration's action). The
+    #: executor is given the variant for the loaded release when it is built and changes it only while it holds
+    #: nothing (`Executor.use_recipe`), as a hold variant; a stored state keeps the one it was written with. Empty:
+    #: one recipe.
+    recipe_variants: tuple[RecipeVariant, ...] = ()
     #: On a phased control (`with_phases(True)`), the control it was made from, which `with_phases(False)` gives back:
     #: the recipe it was called on with all its fields, not the registry's by brand. `None` on an unphased control.
     unphased: BrandControl | None = field(default=None, compare=False, repr=False)
@@ -1501,6 +1528,18 @@ class BrandControl:
             raise ValueError(f"{self.brand}: the charge power bound names a role of the control's own")
         if self.import_limit is not None and self.import_limit_trust is None:
             raise ValueError(f"{self.brand}: an import limit needs to say where it was shown to act")
+        for item in self.recipe_variants:
+            other = item.control
+            if (
+                self.recipe or not item.name or other.recipe != item.name or other.brand != self.brand
+                or other.recipe_variants or other.kind != self.kind or other.recipe_rev != self.recipe_rev
+                or self.phase_control is not None or other.phase_control is not None
+                or other.variant_names() != self.variant_names()
+                or {role.name for role in self.roles} != {role.name for role in other.roles}
+            ):
+                # The same roles and hold variants (a stored snapshot is handed back by either), the same revision (the
+                # report key), and no targets per phase (`with_phases` gives back the brand's own recipe).
+                raise ValueError(f"{self.brand}: a recipe variant is the brand's own recipe written another way")
         names = {role.name for role in self.roles}
         if any(role not in names for role, _value in self.expiry.silence):
             raise ValueError(f"{self.brand}: a silence writes the control's own roles")
@@ -1615,6 +1654,28 @@ class BrandControl:
             self, states={**self.states, ACTION_HOLD: variant.build},
             peak_first={**self.peak_first, ACTION_HOLD: variant.peak_first}, variant=variant.name,
         )
+
+    def _own_recipe(self) -> BrandControl:
+        """The brand's own recipe (`CONTROLS`), of which this control is the recipe or a variant."""
+        if not self.recipe:
+            return self
+        return next(control for control in (*CONTROLS, *EXPORT_CONTROLS) if control.brand == self.brand
+                    and control.kind == self.kind)
+
+    def with_recipe(self, name: str | None) -> BrandControl:
+        """This control as the recipe variant `name` (`recipe_variants`), with the same hold variant; the brand's own
+        recipe for an empty name and for one it does not know (fail closed: what ran before variants existed); itself
+        when it already is that one. The executor changes it only while it holds nothing (`Executor.use_recipe`)."""
+        own = self._own_recipe()
+        wanted = next((item.control for item in own.recipe_variants if name and item.name == name), own)
+        if wanted.recipe == self.recipe:
+            return self
+        return wanted.with_hold(self.variant)
+
+    def recipe_for(self, version: str | None) -> str:
+        """The recipe variant for the battery integration's loaded release `version`: the first whose rule passes
+        (`RecipeVariant.when`, `False` for a release it cannot read), else the brand's own (empty)."""
+        return next((item.name for item in self._own_recipe().recipe_variants if item.when(version) is True), "")
 
     def with_phases(self, on: bool) -> BrandControl:
         """This control running the brand's targets per phase (`PhaseControl`), or not; itself for a brand without
@@ -4399,6 +4460,7 @@ def service_call(
     services: Mapping[str, str] | None = None, watchdog_s: int = WATCHDOG_S, device_field: str = "device_id",
     duration: bool = False, power_field: str = "power",
     duration_field: str = "duration",
+    call: Callable[[Native, str | None, str | None], tuple[str, str, dict[str, Any]]] | None = None,
 ) -> tuple[str, str, dict[str, Any]]:
     """The Home Assistant service call `(domain, service, data)` that writes `value` to a role.
 
@@ -4407,7 +4469,9 @@ def service_call(
     Ferroamp's requests) turns `charge:<W>` / `discharge:<W>` / a kind without a power (`stop`, `auto`) into its
     integration's service, for the battery's device in the role's `device_field`, with the power where the value has
     one and, where the role is a lease (`Role.lease`, passed as `duration`), the window as the duration in
-    minutes."""
+    minutes. A service role whose call its recipe builds (`Role.call`, passed as `call`) gets that call."""
+    if method == "service" and call is not None:
+        return call(value, entity_id, device_id)
     if method == "number":
         return "number", "set_value", {"entity_id": entity_id, "value": value}
     if method == "select":
