@@ -23,7 +23,7 @@
      indoor_day: the day's measured indoor curve up to now (`heat/indoor_day.py`, 15-minute steps, `setpoint` null:
                  the band's `target_c` is the setpoint) | null,
      notes: [{code, params}],
-     choices: {indoor, outdoor, zones, relay, offset, setpoint, hot_water, meter, water_heater, tank_sensor,
+     choices: {indoor, outdoor, zones, relay, offset, setpoint, hot_water, hot_water_sensor, meter, water_heater, tank_sensor,
                pool: {heat_pump: [{entity_id, name, value, score, ask, shape, switch_id, number_id, cloud}],
                       circulation: [{entity_id, name, value, score, ask}],
                       water_sensor: [{entity_id, name, value, score, ask}],
@@ -246,6 +246,9 @@ class MeterInputs:
     #: The heat zones' own energy today (`site/heat_zones.py`, kWh per 5-minute period start, together); `None`
     #: without a zone counted.
     zone_periods: Mapping[datetime, float] | None = None
+    #: The settings' hot-water mode sensor now (`hot_water_sensor.mode_now`), `None` without a fresh reading: where
+    #: it reads, it says whether the meter's running pump makes hot water.
+    hot_water_mode: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -507,6 +510,10 @@ def heat_view(inputs: HeatViewInputs) -> dict[str, Any]:
         pump_source = "pump"
     elif meter is not None:
         pump_state = state_now(meter.kw_now, meter.levels, meter.last_period_kw)
+        if pump_state is not None and meter.hot_water_mode is not None:
+            # The pump's own hot-water mode says what the running pump makes.
+            running_now = pump_state != "idle" or meter.hot_water_mode
+            pump_state = "idle" if not running_now else ("hot_water" if meter.hot_water_mode else "heating")
         pump_source = None if pump_state is None else "meter"
 
     today = None

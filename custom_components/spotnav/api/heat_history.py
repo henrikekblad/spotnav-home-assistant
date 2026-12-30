@@ -32,6 +32,8 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback, HomeAssistant
 
 from ..heat.detect import read_heat_pumps
+from ..heat.hot_water_sensor import async_mode_history
+from ..heat.meter_split import DhwMode
 from ..heat.relay_effect import Effect
 from ..heat.history import (
     HEAT_HISTORY_API_VERSION,
@@ -250,6 +252,7 @@ async def history_answer(hass: HomeAssistant, site: Any, raw_period: Any, raw_da
     pump = pumps[0] if pumps else None
     heat_hours: dict[datetime, float] = {}
     five: dict[datetime, float] = {}
+    dhw_mode: DhwMode | None = None
     if meter.found:
         try:
             heat_hours = await async_heat_hours(hass, meter, read_from, read_to)
@@ -259,6 +262,7 @@ async def history_answer(hass: HomeAssistant, site: Any, raw_period: Any, raw_da
                 five_to = min(end, now)
                 if five_to > five_from:
                     five = await async_heat_hours(hass, meter, five_from, five_to, "5minute")
+                    dhw_mode = await async_mode_history(hass, config, five_from, five_to)
         except Exception:  # noqa: BLE001 - without the meter's rows the rest is shown
             _LOGGER.debug("SpotNav heat history: the heat meter could not be read", exc_info=True)
     zone_hours: dict[datetime, float] = {}
@@ -340,6 +344,7 @@ async def history_answer(hass: HomeAssistant, site: Any, raw_period: Any, raw_da
             heat_hours=heat_hours,
             zone_hours=zone_hours,
             five=five,
+            dhw_mode=dhw_mode,
             prices=tuple((slot.start, slot.end, slot.buy) for slot in period_price_slots(hass, site.entry_id, period))
             if heat_hours
             else (),

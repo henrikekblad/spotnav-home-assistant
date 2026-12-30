@@ -78,8 +78,10 @@ SpotNav did not make), never raises:
    below the band, SG Ready's second contact on or unreadable, a hot-water boost on where the path blocks the
    compressor (`paths.blocks_hot_water`: a block may stop hot water too, and a boost someone started is never cut off),
    on such a path the pump making hot water (no block starts during its run; a held one ends where the run is seen
-   within `CAUGHT_WITHIN` of the closing, which caught it, and stays where it is seen later: the block lets it run)
-   and the tank under 40 °C where a tank sensor reads (`hot_water_low`, until 45 °C: `heat/dhw_level_a.py`).
+   within `CAUGHT_WITHIN` of the closing, which caught it, and stays where it is seen later: the block lets it run;
+   on a pump without an adapter the settings' hot-water mode sensor reading on says so too, `heat/hot_water_sensor.py`)
+   and the tank under 40 °C where a tank sensor reads (`hot_water_low`, until 45 °C: `heat/dhw_level_a.py`; the
+   adapter's hot-water temperature, else the settings' tank sensor).
 
    **The ceiling** (`site/shed_order.py`): where the site's shed order lowers the heat for the ceiling, its end
    (`ShedOrder.until`) stands in for the plan's run where the plan does not lower longer, and `decide` judges it by the
@@ -2026,6 +2028,7 @@ class HeatControl:
         """The check's readings now: the meter's power and what the pump does by it, the calculated supply."""
         from ..site.heat_meter import KIND_POWER, async_heat_hours  # noqa: PLC0415 - the site imports this module
         from .detect import read_heat_pumps  # noqa: PLC0415
+        from .hot_water_sensor import mode_now  # noqa: PLC0415
         from .runtime import fresh_state  # noqa: PLC0415
 
         meter = self.site.house_forecast.heat.meter
@@ -2063,6 +2066,9 @@ class HeatControl:
         # A meter without its levels yet, or a supply that reads unavailable for a while, is no reason to say none.
         self.signal = power_meter or supply_known
         state_now_ = state_now(kw, self._levels, self._power_mean(now, kw)) if kw is not None else None
+        if state_now_ is not None and mode_now(self.hass, self.shadow.config(), now) is True:
+            # The pump's own hot-water mode reads on: a hot-water run, whatever its power (no moment to judge).
+            state_now_ = STATE_HOT_WATER
         return Sample(kw if state_now_ is not None else None, state_now_, supply)
 
     def _power_mean(self, now: datetime, kw: float) -> float | None:

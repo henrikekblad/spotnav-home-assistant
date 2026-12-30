@@ -118,7 +118,7 @@ from ..site.history_period import (
     shifted,
 )
 from .config import BAND_C, HeatConfig
-from .meter_split import HotWaterRun, split_day
+from .meter_split import DhwMode, HotWaterRun, split_day
 from .relay_effect import AFTER, Effect
 from .indoor_day import HISTORY_STEP_MIN, indoor_day
 from .shadow_rule import ACTION_LOWER, ACTION_PREHEAT, band, day_hours
@@ -220,6 +220,9 @@ class HeatHistoryInputs:
     zone_hours: Mapping[datetime, float] = field(default_factory=dict)
     #: The meter's 5-minute energy (kWh per period start) the recorder still holds, the period's and the week before.
     five: Mapping[datetime, float] = field(default_factory=dict)
+    #: The pump's hot-water mode over `five` (the settings' `hot_water_sensor`), `None` without one: where it read,
+    #: its runs stand in for the plateaus (`meter_split.runs_with`).
+    dhw_mode: DhwMode | None = None
     #: Buy price with every fee per slot `(start, end, minor per kWh)`.
     prices: Sequence[tuple[datetime, datetime, float]] = ()
     money: tuple[str, str | None, str | None] | None = None
@@ -326,15 +329,18 @@ def _complete_days(heat_hours: Mapping[datetime, float], tz: str, today: date) -
     return out
 
 
-def splits(five: Mapping[datetime, float], days: Sequence[date], tz: str) -> dict[date, tuple[float, list[HotWaterRun]]]:
-    """Each day's hot water (kWh) and runs from its 5-minute rows, where the day has its rows and a baseline."""
+def splits(
+    five: Mapping[datetime, float], days: Sequence[date], tz: str, mode: DhwMode | None = None
+) -> dict[date, tuple[float, list[HotWaterRun]]]:
+    """Each day's hot water (kWh) and runs from its 5-minute rows, where the day has its rows and a baseline (or the
+    pump's hot-water `mode` read)."""
     out: dict[date, tuple[float, list[HotWaterRun]]] = {}
     for day in days:
         start, end = midnight_utc(day, tz), midnight_utc(day + timedelta(days=1), tz)
         window = {moment: kwh / FIVE_MIN_HOURS for moment, kwh in five.items() if _in(moment, start, end)}
         if not window:
             continue
-        split = split_day(window, start, end)
+        split = split_day(window, start, end, mode)
         if split.hot_water_kwh is None:
             continue
         out[day] = (split.hot_water_kwh, list(split.runs))
@@ -576,7 +582,7 @@ def heat_history(inputs: HeatHistoryInputs) -> dict[str, Any]:
     priced = hour_prices(inputs.prices)
     in_period = {moment: kwh for moment, kwh in inputs.heat_hours.items() if _in(moment, start, end)}
     days = [day for day in period.days() if day <= today]
-    split = splits(inputs.five, days, tz)
+    split = splits(inputs.five, days, tz, inputs.dhw_mode)
     outdoor_by_day = day_outdoor(inputs.outdoor, tz)
     kwh_by_day = day_kwh(inputs.heat_hours, tz)
     complete = _complete_days(inputs.heat_hours, tz, today)
@@ -761,7 +767,7 @@ def heat_history(inputs: HeatHistoryInputs) -> dict[str, Any]:
     runs: list[dict[str, Any]] = []
     if period.kind == PERIOD_DAY and period.first in split:
         reference_days = [period.first - timedelta(days=offset) for offset in range(7)]
-        reference = [run for day, (_kwh, day_runs) in splits(inputs.five, reference_days, tz).items() for run in day_runs]
+        reference = [run for day, (_kwh, day_runs) in splits(inputs.five, reference_days, tz, inputs.dhw_mode).items() for run in day_runs]
         runs = run_causes(split[period.first][1], reference)
 
     money = inputs.money

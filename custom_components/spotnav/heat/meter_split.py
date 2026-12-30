@@ -22,6 +22,11 @@ Pure, on the recorder's 5-minute means (kW). Relative to what the meter itself s
   than too low only where a steadier level stands out; the check that uses it (`relay_control.Check`) still needs
   `POWER_PASSES` tries and the return.
 
+* **The pump's own hot-water mode** (`DhwMode`, from the heat settings' `hot_water_sensor`, `heat/hot_water_sensor.py`):
+  where it has read, it replaces the plateaus. Each time it read on is a run, its energy the meter's over that time
+  (a 5-minute period counted by the share of it the mode was on); a plateau run that lies mostly where the mode read
+  is dropped (the mode said what it was), one that lies mostly where it did not read stands.
+
 What this cannot tell: on a cold day when heating draws as much as a hot-water run, no run stands out and all is
 counted as heat (the split then says so through `baseline_kw`, which the view shows).
 """
@@ -64,6 +69,27 @@ class HotWaterRun:
 
     def as_dict(self) -> dict[str, Any]:
         return {"start": self.start.isoformat(), "end": self.end.isoformat(), "kwh": round(self.kwh, 3)}
+
+
+@dataclass(frozen=True, slots=True)
+class DhwMode:
+    """The pump's hot-water mode over a window: the spans it read on, and the spans it read at all (on or off), each
+    merged and in time order."""
+
+    on: tuple[tuple[datetime, datetime], ...] = ()
+    known: tuple[tuple[datetime, datetime], ...] = ()
+
+    def known_within(self, start: datetime, end: datetime) -> timedelta:
+        return _within(self.known, start, end)
+
+
+def _within(spans: tuple[tuple[datetime, datetime], ...], start: datetime, end: datetime) -> timedelta:
+    total = timedelta(0)
+    for begin, finish in spans:
+        first, last = max(begin, start), min(finish, end)
+        if last > first:
+            total += last - first
+    return total
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +169,33 @@ def hot_water_runs(periods: Mapping[datetime, float], found: Levels) -> list[Hot
     return runs
 
 
+def mode_runs(periods: Mapping[datetime, float], mode: DhwMode) -> list[HotWaterRun]:
+    """The runs the hot-water mode read on, each with the meter's energy over it (see the module)."""
+    runs: list[HotWaterRun] = []
+    hours = PERIOD.total_seconds() / 3600.0
+    for begin, finish in mode.on:
+        kwh = 0.0
+        seen = False
+        for start, kw in periods.items():
+            share = _within(((begin, finish),), start, start + PERIOD) / PERIOD
+            if share > 0:
+                seen = True
+                kwh += kw * hours * share
+        if seen:
+            runs.append(HotWaterRun(begin, finish, kwh))
+    return runs
+
+
+def runs_with(periods: Mapping[datetime, float], found: Levels | None, mode: DhwMode | None) -> list[HotWaterRun]:
+    """The hot-water runs: the plateaus' (`hot_water_runs`) without a mode, else the mode's and the plateaus' that lie
+    mostly where the mode did not read (see the module)."""
+    plateaus = [] if found is None else hot_water_runs(periods, found)
+    if mode is None:
+        return plateaus
+    kept = [run for run in plateaus if mode.known_within(run.start, run.end) * 2 < run.end - run.start]
+    return sorted([*mode_runs(periods, mode), *kept], key=lambda run: run.start)
+
+
 @dataclass(frozen=True, slots=True)
 class DaySplit:
     """A day's heat pump energy so far: heat, hot water and the runs (kWh); `hot_water_kwh` is `None` when the
@@ -164,16 +217,17 @@ class DaySplit:
         }
 
 
-def split_day(window: Mapping[datetime, float], day_start: datetime, day_end: datetime) -> DaySplit:
-    """The day's periods (`day_start`..`day_end`) split, the levels learned on the whole `window` (the last day)."""
+def split_day(window: Mapping[datetime, float], day_start: datetime, day_end: datetime, mode: DhwMode | None = None) -> DaySplit:
+    """The day's periods (`day_start`..`day_end`) split, the levels learned on the whole `window` (the last day); with
+    the pump's hot-water `mode`, its runs where it read (see the module)."""
     day = {start: kw for start, kw in window.items() if day_start <= start < day_end}
     total = sum(day.values()) * PERIOD.total_seconds() / 3600.0
     found = levels(window)
-    if found is None:
+    if found is None and (mode is None or not mode.known):
         return DaySplit(total, total, None, (), None)
-    runs = tuple(run for run in hot_water_runs(window, found) if day_start <= run.start < day_end)
+    runs = tuple(run for run in runs_with(window, found, mode) if day_start <= run.start < day_end)
     hot = sum(run.kwh for run in runs)
-    return DaySplit(total, max(0.0, total - hot), hot, runs, found.baseline_kw)
+    return DaySplit(total, max(0.0, total - hot), hot, runs, None if found is None else found.baseline_kw)
 
 
 def state_now(kw: float | None, found: Levels | None, last_period_kw: float | None = None) -> str | None:

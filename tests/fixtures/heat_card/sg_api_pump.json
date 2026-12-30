@@ -513,6 +513,7 @@
   },
   "choices": {
     "hot_water": [],
+    "hot_water_sensor": [],
     "indoor": [],
     "meter": null,
     "offset": [
@@ -568,6 +569,7 @@
       "targets": []
     },
     "hot_water_entity": null,
+    "hot_water_sensor": null,
     "indoor_offsets": [],
     "indoor_sensors": [],
     "mode": "home",

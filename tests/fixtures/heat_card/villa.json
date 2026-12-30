@@ -519,6 +519,13 @@
         "value": "off"
       }
     ],
+    "hot_water_sensor": [
+      {
+        "entity_id": "binary_sensor.vp_varmvatten",
+        "name": "Värmepump varmvatten",
+        "value": "off"
+      }
+    ],
     "indoor": [
       {
         "entity_id": "sensor.inomhus_kok_temperatur",
@@ -718,6 +725,7 @@
       "targets": []
     },
     "hot_water_entity": null,
+    "hot_water_sensor": null,
     "indoor_offsets": [
       {
         "entity_id": "sensor.ovanvaning_temperatur",

@@ -536,6 +536,7 @@
       "targets": []
     },
     "hot_water_entity": null,
+    "hot_water_sensor": null,
     "indoor_offsets": [],
     "indoor_sensors": [],
     "mode": "away",

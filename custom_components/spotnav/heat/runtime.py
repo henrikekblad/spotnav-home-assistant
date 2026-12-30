@@ -68,7 +68,7 @@ from .dhw_level_a import Cut
 from .dhw_level_a import cuts as level_a_cuts
 from .dhw_review import MODE_LIVE
 from .history import hour_prices
-from .meter_split import hot_water_runs, levels
+from .meter_split import levels, runs_with
 from .paths import lower_contact
 from .relay_effect import (
     AFTER,
@@ -694,10 +694,14 @@ class HeatShadow:
         if not due:
             return
         first = min(interval[0] for _index, interval in due) - BEFORE - timedelta(hours=24)
+        from .hot_water_sensor import async_mode_history  # noqa: PLC0415
+
         five = await async_heat_hours(self.hass, meter, first, now, "5minute")
         periods = {start: kwh * 12.0 for start, kwh in five.items()}
         found = levels(periods)
-        runs = [] if found is None else [(run.start, run.end) for run in hot_water_runs(periods, found)]
+        # The pump's hot-water mode where it read stands in for the plateaus.
+        mode = await async_mode_history(self.hass, self.config(), first, now)
+        runs = [(run.start, run.end) for run in runs_with(periods, found, mode)]
         rows = getattr(self.site.house_forecast.history, "rows", {}) or {}
         outdoor = {start: values[1] for start, values in rows.items() if values[1] is not None}
         changed = False

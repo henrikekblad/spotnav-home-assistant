@@ -19,7 +19,8 @@ shadow logs each change of what it would do now (in the diagnostics). Refusals a
 
     {type: "spotnav/update_heat", api_version: 1, site_id | charger_id,
      changes: {target_c?, mode?, away_until?, away_delta_c?, night?, indoor_sensors?, indoor_offsets?, outdoor_sensor?,
-               control_path?, control_entity?, control_entity_b?, hot_water_entity?, zones?, control_enabled?,
+               control_path?, control_entity?, control_entity_b?, hot_water_entity?, hot_water_sensor?, zones?,
+               control_enabled?,
                water_heater?, heat_meter_entity?},
      expected: {the same keys: the values the caller last saw},
      enable_control_entities?: true}
@@ -94,6 +95,7 @@ from ..heat import optin as heat_optin
 from ..heat.control import raise_entity
 from ..heat.detect import other_controllers, read_heat_pumps, sg_ready_api_fits
 from ..heat.facts import HeatPumpFacts
+from ..heat.hot_water_sensor import async_mode_history, mode_now
 from ..heat.meter_split import levels, split_day
 from ..heat.indoor_day import LIVE_STEP_MIN, indoor_day, means_by_start
 from ..heat.rooms import WINDOW, Indoor, SensorReading, indoor
@@ -199,7 +201,7 @@ def entity_check(hass: HomeAssistant) -> Any:
         known = hass.states.get(entity_id) is not None or er.async_get(hass).async_get(entity_id) is not None
         if not known:
             return None
-        if role in ("indoor", "outdoor", "tank", "pool_water") and entity_id.startswith("sensor."):
+        if role in ("indoor", "outdoor", "tank", "pool_water", "hot_water_sensor") and entity_id.startswith("sensor."):
             return bool(is_temperature(hass, entity_id))
         if role == PATH_SG_READY_API:
             # The SG Ready API writes 0..2 to its mode: only the pump's own SG Ready number, never any number.
@@ -713,7 +715,9 @@ def _meter_kw_now(hass: HomeAssistant, entity_id: str | None, kind: str | None) 
     return value / 1000.0 if unit == "W" else value * 1000.0 if unit == "MW" else value
 
 
-async def read_meter(hass: HomeAssistant, site_id: str, controller: Any, now: datetime, day_start: datetime) -> MeterInputs | None:
+async def read_meter(
+    hass: HomeAssistant, site_id: str, controller: Any, now: datetime, day_start: datetime, config: HeatConfig | None = None
+) -> MeterInputs | None:
     heat = controller.house_forecast.heat
     meter = heat.meter
     if meter.status == STATUS_NONE:
@@ -735,7 +739,17 @@ async def read_meter(hass: HomeAssistant, site_id: str, controller: Any, now: da
     found = levels(window_kw)
     last = window_kw[max(window_kw)] if window_kw else None
     day_end = day_start + timedelta(days=1, hours=1)
-    split = split_day(window_kw, day_start, day_end) if periods else None
+    mode = None
+    if periods and config is not None and config.hot_water_sensor is not None:
+        # The pump's hot-water mode where it read stands in for the plateaus (`meter_split.runs_with`).
+        mode_from = min(periods)
+        mode = await _cached(
+            hass,
+            (site_id, "hot_water_mode"),
+            (config.hot_water_sensor, five_slot(now)),
+            lambda: async_mode_history(hass, config, mode_from, now),
+        )
+    split = split_day(window_kw, day_start, day_end, mode) if periods else None
     zone_periods: dict[datetime, float] | None = None
     zones = await heat.async_current_zones()
     if meter.found and zones.sources:
@@ -764,6 +778,7 @@ async def read_meter(hass: HomeAssistant, site_id: str, controller: Any, now: da
         split=split,
         periods={start: kwh for start, kwh in periods.items() if start >= day_start},
         zone_periods=zone_periods,
+        hot_water_mode=None if config is None else mode_now(hass, config, now),
     )
 
 
@@ -857,7 +872,11 @@ def heat_choices(hass: HomeAssistant, config: HeatConfig, pump: HeatPumpFacts | 
 
     leisure = leisure_climates(hass, config)
     groups: dict[str, list[str]] = {
-        name: [] for name in ("indoor", "outdoor", "zones", "relay", "offset", "setpoint", "hot_water", "meter", "water_heater", "tank_sensor")
+        name: []
+        for name in (
+            "indoor", "outdoor", "zones", "relay", "offset", "setpoint", "hot_water", "hot_water_sensor", "meter", "water_heater",
+            "tank_sensor",
+        )
     }
     for state in hass.states.async_all():
         entity_id = state.entity_id
@@ -870,6 +889,10 @@ def heat_choices(hass: HomeAssistant, config: HeatConfig, pump: HeatPumpFacts | 
                 groups["indoor"].append(entity_id)
             groups["outdoor"].append(entity_id)
             groups["tank_sensor"].append(entity_id)
+            groups["hot_water_sensor"].append(entity_id)
+        elif domain == "binary_sensor":
+            # The pump's hot-water mode (no device class says it): any binary sensor, the chosen one first.
+            groups["hot_water_sensor"].append(entity_id)
         elif domain == "weather":
             groups["outdoor"].append(entity_id)
         elif domain == "climate" and "heat" in (state.attributes.get("hvac_modes") or ()):
@@ -906,6 +929,7 @@ def heat_choices(hass: HomeAssistant, config: HeatConfig, pump: HeatPumpFacts | 
         "offset": [config.control_entity] if config.control_path == "offset" and config.control_entity else [],
         "setpoint": [config.control_entity] if config.control_path == "setpoint" and config.control_entity else [],
         "hot_water": [config.hot_water_entity] if config.hot_water_entity else [],
+        "hot_water_sensor": [config.hot_water_sensor] if config.hot_water_sensor else [],
         "meter": [meter.entity_id] if meter is not None and meter.entity_id else [],
         "water_heater": [config.water_heater.entity_id] if config.water_heater is not None else [],
         "tank_sensor": [config.water_heater.tank_sensor] if config.water_heater is not None and config.water_heater.tank_sensor else [],
@@ -1034,7 +1058,7 @@ async def heat_answer(hass: HomeAssistant, site: ConfigEntry, *, writable: bool)
         except Exception:  # noqa: BLE001 - the pool, the spa and the sauna are extra: the card shows the rest
             _LOGGER.debug("SpotNav heat: the pool, the spa or the sauna could not be read", exc_info=True)
     rooms = await read_indoor(hass, site.entry_id, config, zones, now)
-    meter = await read_meter(hass, site.entry_id, controller, now, day_start)
+    meter = await read_meter(hass, site.entry_id, controller, now, day_start, config)
     following = local.date() + timedelta(days=1)
     day_end = datetime(following.year, following.month, following.day, tzinfo=zone_info).astimezone(timezone.utc)
     curve = await read_indoor_day(hass, site.entry_id, config, now, day_start, day_end)
