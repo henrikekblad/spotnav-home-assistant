@@ -3088,6 +3088,11 @@ ECOFLOW_ENTITY_CONTROL: Final = BrandControl(
         "device_deadman", "integration", ECOFLOW_HEARTBEAT_WINDOW_S, integration="ef_powerocean_tcpmodbus",
         note="heartbeat 40608, written by the integration every 20 s while Modbus Control is on",
         silence=(("modbus_control", False),),
+        # Measured by a tester's hardware tests (SN-QRKW, SN-FFQK, SN-PXEH, 2026-12-29): with Modbus Control off the
+        # hold stood about 60 s and the battery then covered the house. A report key names the integration's version
+        # and the recipe's revision, so another release or revision is unmeasured again until the routine times it.
+        evidence="measured",
+        measured_on=frozenset({"5.2.38.81 | ef_powerocean_tcpmodbus 2.14.4 r5"}),
     ),
     # A three-phase PowerOcean balances its phases itself, but how it spreads a grid charge is not stated anywhere:
     # the HA-down cap takes the whole charge on one phase until a plant has shown the split.

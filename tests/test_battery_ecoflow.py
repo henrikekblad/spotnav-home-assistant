@@ -479,8 +479,10 @@ def test_the_expiring_command_call_follows_the_actions_schema() -> None:
 def test_the_dead_man_is_the_integrations_and_never_lifts_a_cap() -> None:
     expiry = ECOFLOW_CONTROL.expiry
     assert (expiry.kind, expiry.renewer, expiry.window_s, expiry.evidence) == (
-        "device_deadman", "integration", 60.0, "stated"
+        "device_deadman", "integration", 60.0, "measured"
     )
+    # Measured on one firmware (hardware tests 2026-12-29), and still never a cap's lift on its own.
+    assert expiry.measured_on == frozenset({"5.2.38.81 | ef_powerocean_tcpmodbus 2.14.4 r5"})
     assert expiry.silence == (("modbus_control", False),) and ECOFLOW_CONTROL.watchdog_roles == ()
     assert not gate.expiry_lifts(expiry, measured=True, slow=False, fixed_charge=False)
     assert not gate.expiry_testable(expiry, slow=False, fixed_charge=False)
@@ -1739,8 +1741,13 @@ def test_the_ha_down_cap_lifts_only_once_both_timers_were_measured() -> None:
     assert expiry.kind == "device_lease" and expiry.renewer == "spotnav" and expiry.window_s == 60.0
     assert expiry.renew_s == 20 and expiry.renewed_roles == ("battery_mode",)
     assert expiry.backstop == commands.ECOFLOW_ENTITY_CONTROL.expiry and expiry.lapse_not_obeyed
-    # As shipped neither is measured: the cap stays (owner decision 2026-12-30).
-    assert expiry.evidence == "stated" and expiry.backstop.evidence == "stated"
+    # As shipped the heartbeat is measured on one firmware (owner decision 2026-12-30) and the lease is not: the cap
+    # stays until the routine has timed the lease on the plant.
+    assert expiry.evidence == "stated" and expiry.backstop.evidence == "measured"
+    assert expiry.backstop.measured_on == frozenset({"5.2.38.81 | ef_powerocean_tcpmodbus 2.14.4 r5"})
+    key = "5.2.38.81 | ef_powerocean_tcpmodbus 2.14.4 r5"
+    assert gate.expiry_measured(expiry.backstop, key) and not gate.expiry_measured(expiry.backstop, key.replace("2.14.4", "2.15.0"))
+    assert not gate.expiry_measured(expiry, key)
 
     def lifts(measured: bool, backstop: bool) -> bool:
         return gate.expiry_lifts(expiry, measured=measured, slow=False, fixed_charge=False, backstop_measured=backstop)
