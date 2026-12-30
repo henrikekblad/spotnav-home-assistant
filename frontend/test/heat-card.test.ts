@@ -379,6 +379,7 @@ describe("the settings section", () => {
       ["path", "StyrningRelä (sänkning)"],
       ["control", "StyrutgångLarm utgång 1"],
       ["hotWater", "Extra varmvattenIngen"],
+      ["hotWaterSensor", "VarmvattengivareIngen"],
       ["zones", "Zoner4"],
       ["zone:climate.golvvarme_toalett_nere", "Golvvärme toalett nedervåningBevakas"],
       ["zone:climate.golvvarme_toalett_uppe", "Golvvärme toalett ovanvåningBevakas"],
@@ -1094,6 +1095,27 @@ describe("the zones and the water heater SpotNav controls", () => {
     editor.body.querySelector<HTMLInputElement>("input[value='off']")!.click();
     (editor.body as HTMLFormElement).requestSubmit();
     await vi.waitFor(() => expect(write).toHaveBeenCalledWith({ water_heater: { entity_id: "switch.varmvattenberedare", control: false } }));
+  });
+
+  it("offers the hot water sensor only for a pump without an adapter, and writes it", async () => {
+    const value = answer("controlled.json");
+    const rows = (shown: HeatAnswer) =>
+      [...heatSettingsSection(document, "en", shown, () => undefined).querySelectorAll<HTMLElement>("[data-row]")].map((row) => row.dataset["row"]);
+    expect(rows(value)).toContain("hotWaterSensor");
+    const adapter = answer("network_pump.json");
+    const withPump = { ...value, pump: adapter.pump };
+    expect(rows(withPump)).not.toContain("hotWaterSensor");
+    // One chosen already stays, so it can be cleared.
+    expect(rows({ ...withPump, config: { ...withPump.config, hot_water_sensor: "binary_sensor.vp_varmvatten" } })).toContain("hotWaterSensor");
+    const write = vi.fn(async () => null);
+    const editor = heatEditor({ doc: document, language: "en", idPrefix: "t", answer: value, write } as never, "hotWaterSensor", handlers as never)!;
+    expect(editor.title).toBe("Hot water sensor");
+    const radios = [...editor.body.querySelectorAll<HTMLInputElement>("input[type='radio']")];
+    expect(radios.map((input) => input.value)).toEqual(["", "binary_sensor.vp_varmvatten"]);
+    radios[1]!.checked = true;
+    radios[1]!.dispatchEvent(new Event("change", { bubbles: true }));
+    (editor.body as HTMLFormElement).requestSubmit();
+    await vi.waitFor(() => expect(write).toHaveBeenCalledWith({ hot_water_sensor: "binary_sensor.vp_varmvatten" }));
   });
 
   it("never offers one switch as both the hot water boost and the water heater", () => {

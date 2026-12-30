@@ -1772,6 +1772,8 @@
   "heat.settings.controlBHelp": "Kontakt B (SG Ready ingång 2): sluten ber värmepumpen höja värmen i billiga timmar, inom sina egna gränser. SpotNav sluter aldrig båda samtidigt. En elektriker kopplar två reläer till pumpens SG Ready-plintar: ett till ingång 1 (A), ett till ingång 2 (B). Utan B sänker SpotNav bara.",
   "heat.settings.hotWater": "Extra varmvatten",
   "heat.settings.hotWaterHelp": "Värmepumpens egen ingång för en extra varmvattenkörning (till exempel NIBE:s \"tillfällig lyx\"): SpotNav slår på den i två sekunder och pumpen gör en körning. Aldrig strömbrytaren till en varmvattenberedare: välj den under Varmvattenberedare. Ingen legionellainställning: värmepumpen sköter det.",
+  "heat.settings.hotWaterSensor": "Varmvattengivare",
+  "heat.settings.hotWaterSensorHelp": "Valfri, för en värmepump som SpotNav inte har någon adapter för. Välj pumpens varmvattenläge (en på/av-givare som är på medan pumpen gör varmvatten) eller tankens temperatur. Läget säger SpotNav när pumpen gör varmvatten och hur mycket energi det tar, i stället för att gissa det från mätaren, och ingen sänkning börjar medan det är på. Tankens temperatur håller sänkningarna borta medan tanken är under 40 °C, tills den visar 45 °C. En givare som inte rapporterar lämnas utanför, som om ingen vore vald.",
   "heat.settings.zones": "Zoner",
   "heat.settings.zonesHelp": "Termostaterna som SpotNav bevakar. Var och en har en egen brytare som låter SpotNav ställa den utifrån din egen inställning.",
   "heat.settings.zonesNone": "Inga zoner",

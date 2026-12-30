@@ -1932,6 +1932,7 @@ export type HeatSettingKey =
   | "control"
   | "controlB"
   | "hotWater"
+  | "hotWaterSensor"
   | "zones"
   | `zone:${string}`
   | `sensor:${string}`
@@ -2052,6 +2053,11 @@ export function heatSettingsSection(doc: Document, language: Language, answer: H
     row("controlB", translate(language, "heat.settings.controlApiSwitch"), nameOf(names, config.control_entity_b, none));
   }
   row("hotWater", translate(language, "heat.settings.hotWater"), nameOf(names, config.hot_water_entity, none));
+  // The pump's own hot-water mode or tank sensor: only where SpotNav has no adapter for the pump (whose readings say
+  // it), or where one is chosen already, so it can be cleared.
+  if (answer.pump === null || config.hot_water_sensor !== null) {
+    row("hotWaterSensor", translate(language, "heat.settings.hotWaterSensor"), nameOf(names, config.hot_water_sensor, none));
+  }
   row(
     "zones",
     translate(language, "heat.settings.zones"),

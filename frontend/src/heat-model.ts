@@ -64,6 +64,7 @@ const CONFIG = O({
   control_entity: N("string"),
   control_entity_b: N("string"),
   hot_water_entity: N("string"),
+  hot_water_sensor: N("string"),
   zones: A(O({ entity_id: "string", offset_c: "number", control: "boolean" })),
   indoor_offsets: A(O({ entity_id: "string", offset_c: "number" })),
   control_enabled: "boolean",
@@ -489,6 +490,7 @@ const ANSWER = O({
       offset: A(CHOICE),
       setpoint: A(CHOICE),
       hot_water: A(CHOICE),
+      hot_water_sensor: A(CHOICE),
       meter: N(A(CHOICE)),
       water_heater: A(CHOICE),
       tank_sensor: A(CHOICE),
@@ -583,6 +585,9 @@ export interface HeatConfig {
   control_entity: string | null;
   control_entity_b: string | null;
   hot_water_entity: string | null;
+  /** The pump's own hot-water sensor where SpotNav has no adapter for it: a binary sensor is its hot-water mode, a
+   * temperature sensor its tank (`heat/hot_water_sensor.py`). */
+  hot_water_sensor: string | null;
   /** `control`: the person's opt-in that lets SpotNav set the thermostat (relative to its own setpoint). */
   zones: { entity_id: string; offset_c: number; control: boolean }[];
   /** Each indoor sensor's room aim against the house target (°C); a sensor without one is 0. */
@@ -948,6 +953,7 @@ export interface HeatAnswer {
     offset: HeatChoice[];
     setpoint: HeatChoice[];
     hot_water: HeatChoice[];
+    hot_water_sensor: HeatChoice[];
     meter: HeatChoice[] | null;
     water_heater: HeatChoice[];
     tank_sensor: HeatChoice[];

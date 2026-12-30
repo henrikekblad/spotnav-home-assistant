@@ -1772,6 +1772,8 @@
   "heat.settings.controlBHelp": "Contacto B (entrada SG Ready 2): cerrado pide a la bomba de calor que caliente más en las horas baratas, dentro de sus propios límites. SpotNav nunca cierra los dos a la vez. Un electricista conecta dos relés a los bornes SG Ready de la bomba: uno a la entrada 1 (A) y otro a la entrada 2 (B). Sin B, SpotNav solo baja.",
   "heat.settings.hotWater": "Refuerzo de agua caliente",
   "heat.settings.hotWaterHelp": "La entrada propia de la bomba de calor para un ciclo extra de agua caliente (por ejemplo, el \"lujo temporal\" de NIBE): SpotNav la activa dos segundos y la bomba hace un ciclo. Nunca el interruptor de alimentación de un termo eléctrico: ese se elige en Termo eléctrico. Sin ajuste de legionela: la bomba de calor se encarga.",
+  "heat.settings.hotWaterSensor": "Sensor de agua caliente",
+  "heat.settings.hotWaterSensorHelp": "Opcional, para una bomba de calor para la que SpotNav no tiene adaptador. Elige el modo de agua caliente de la bomba (un sensor de encendido/apagado que está encendido mientras la bomba calienta agua) o la temperatura del depósito. El modo le dice a SpotNav cuándo la bomba calienta agua y cuánta energía gasta, en lugar de adivinarlo por el contador, y mientras está encendido no empieza ninguna bajada. La temperatura del depósito evita las bajadas mientras el depósito está por debajo de 40 °C, hasta que marque 45 °C. Un sensor que no informa se deja fuera, como si no hubiera ninguno elegido.",
   "heat.settings.zones": "Zonas",
   "heat.settings.zonesHelp": "Los termostatos que SpotNav vigila. El interruptor propio de cada uno deja que SpotNav lo ajuste a partir de tu propia consigna.",
   "heat.settings.zonesNone": "Sin zonas",

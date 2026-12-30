@@ -1772,6 +1772,8 @@
   "heat.settings.controlBHelp": "Contact B (SG Ready-ingang 2): gesloten vraagt de warmtepomp om in goedkope uren meer te verwarmen, binnen haar eigen grenzen. SpotNav sluit nooit beide tegelijk. Een elektricien sluit twee relais aan op de SG Ready-klemmen van de pomp: één op ingang 1 (A), één op ingang 2 (B). Zonder B verlaagt SpotNav alleen.",
   "heat.settings.hotWater": "Extra warm water",
   "heat.settings.hotWaterHelp": "De eigen ingang van de warmtepomp voor één extra warmwaterbeurt (bijvoorbeeld NIBE's \"tijdelijke luxe\"): SpotNav zet hem twee seconden aan en de pomp maakt één beurt. Nooit de stroomschakelaar van een boiler: die kies je onder Boiler. Geen legionella-instelling: de warmtepomp regelt dat.",
+  "heat.settings.hotWaterSensor": "Warmwatersensor",
+  "heat.settings.hotWaterSensorHelp": "Optioneel, voor een warmtepomp waarvoor SpotNav geen adapter heeft. Kies de warmwaterstand van de pomp (een aan/uit-sensor die aan is zolang de pomp warm water maakt) of de temperatuur van het vat. De stand vertelt SpotNav wanneer de pomp warm water maakt en hoeveel energie dat kost, in plaats van het uit de meter te raden, en zolang hij aan is begint er geen verlaging. De vattemperatuur houdt verlagingen weg zolang het vat onder 40 °C is, tot het 45 °C toont. Een sensor die niet meldt, blijft buiten beschouwing, alsof er geen gekozen is.",
   "heat.settings.zones": "Zones",
   "heat.settings.zonesHelp": "De thermostaten die SpotNav bewaakt. Met de eigen schakelaar van elk ervan stelt SpotNav hem in vanuit je eigen instelling.",
   "heat.settings.zonesNone": "Geen zones",

@@ -1772,6 +1772,8 @@
   "heat.settings.controlBHelp": "Kontakt B (SG-Ready-Eingang 2): geschlossen bittet die Wärmepumpe, in günstigen Stunden innerhalb ihrer eigenen Grenzen mehr zu heizen. SpotNav schließt nie beide zugleich. Eine Elektrofachkraft schließt zwei Relais an die SG-Ready-Klemmen der Pumpe an: eines an Eingang 1 (A), eines an Eingang 2 (B). Ohne B senkt SpotNav nur ab.",
   "heat.settings.hotWater": "Warmwasser-Boost",
   "heat.settings.hotWaterHelp": "Der eigene Eingang der Wärmepumpe für eine zusätzliche Warmwasserladung (zum Beispiel NIBEs „vorübergehender Luxus“): SpotNav schaltet ihn zwei Sekunden ein, und die Pumpe macht eine Ladung. Nie der Stromschalter eines Warmwasserspeichers: den wählst du unter Warmwasserspeicher. Keine Legionellen-Einstellung: Die Wärmepumpe kümmert sich darum.",
+  "heat.settings.hotWaterSensor": "Warmwasser-Sensor",
+  "heat.settings.hotWaterSensorHelp": "Optional, für eine Wärmepumpe, für die SpotNav keinen Adapter hat. Wähle den Warmwasserbetrieb der Pumpe (ein Ein/Aus-Sensor, der an ist, solange die Pumpe Warmwasser bereitet) oder die Temperatur des Speichers. Der Betrieb sagt SpotNav, wann die Pumpe Warmwasser bereitet und wie viel Energie das braucht, statt es aus dem Zähler zu schätzen, und solange er an ist, beginnt keine Absenkung. Die Speichertemperatur hält Absenkungen fern, solange der Speicher unter 40 °C liegt, bis er 45 °C zeigt. Ein Sensor, der nicht meldet, bleibt außen vor, als wäre keiner gewählt.",
   "heat.settings.zones": "Zonen",
   "heat.settings.zonesHelp": "Die Thermostate, die SpotNav beobachtet. Mit dem eigenen Schalter jedes einzelnen stellt SpotNav ihn ausgehend von deiner eigenen Einstellung ein.",
   "heat.settings.zonesNone": "Keine Zonen",

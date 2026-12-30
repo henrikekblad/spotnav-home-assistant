@@ -1772,6 +1772,8 @@
   "heat.settings.controlBHelp": "Contact B (entrée SG Ready 2) : fermé, il demande à la pompe à chaleur de chauffer davantage aux heures bon marché, dans ses propres limites. SpotNav ne ferme jamais les deux à la fois. Un électricien raccorde deux relais aux bornes SG Ready de la pompe : l'un à l'entrée 1 (A), l'autre à l'entrée 2 (B). Sans B, SpotNav ne fait que baisser.",
   "heat.settings.hotWater": "Appoint d'eau chaude",
   "heat.settings.hotWaterHelp": "L'entrée propre à la pompe à chaleur pour une production d'eau chaude supplémentaire (le « luxe temporaire » de NIBE, par exemple) : SpotNav l'active deux secondes et la pompe fait une production. Jamais l'interrupteur d'alimentation d'un chauffe-eau : choisissez-le sous Chauffe-eau. Pas de réglage légionelle : la pompe à chaleur s'en charge.",
+  "heat.settings.hotWaterSensor": "Capteur d'eau chaude",
+  "heat.settings.hotWaterSensorHelp": "Facultatif, pour une pompe à chaleur pour laquelle SpotNav n'a pas d'adaptateur. Choisissez le mode eau chaude de la pompe (un capteur marche/arrêt actif pendant que la pompe produit de l'eau chaude) ou la température du ballon. Le mode indique à SpotNav quand la pompe produit de l'eau chaude et l'énergie que cela prend, au lieu de le deviner d'après le compteur, et aucun abaissement ne commence tant qu'il est actif. La température du ballon écarte les abaissements tant que le ballon est sous 40 °C, jusqu'à ce qu'il affiche 45 °C. Un capteur qui ne remonte rien est ignoré, comme si aucun n'était choisi.",
   "heat.settings.zones": "Zones",
   "heat.settings.zonesHelp": "Les thermostats que SpotNav surveille. L'interrupteur propre à chacun laisse SpotNav le régler à partir de votre propre consigne.",
   "heat.settings.zonesNone": "Aucune zone",
