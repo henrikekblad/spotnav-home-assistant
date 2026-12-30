@@ -677,6 +677,9 @@ false
 "_start_cause": null,
 "_start_held_back": false,
 "_start_in_flight": false,
+"_start_not_taken.__type": "StartNotTakenWatch",
+"_start_not_taken._refused_at": null,
+"_start_not_taken._sent_at": null,
 "_start_reserve": null,
 "_start_retry_cancel": null,
 "_start_retry_count": 0,
@@ -1043,6 +1046,7 @@ null
 ]
 ],
 "_session_saved.owner": "plan",
+"_start_not_taken._sent_at": "2026-11-20T09:00:31+00:00",
 "adapter._after_reads": [
 "<fn>"
 ]
@@ -1103,6 +1107,7 @@ null
 "kept": "entry_a#0",
 "after": "notify entry_a",
 "diff": {
+"_start_not_taken._sent_at": "2026-11-20T09:02:01+00:00",
 "adapter._after_reads": [
 "<fn>"
 ]
@@ -1148,6 +1153,7 @@ null
 "kept": "entry_a#0",
 "after": "notify entry_a",
 "diff": {
+"_start_not_taken._sent_at": "2026-11-20T09:05:31+00:00",
 "adapter._after_reads": [
 "<fn>"
 ]
@@ -1191,6 +1197,7 @@ null
 "kept": "entry_a#0",
 "after": "notify entry_a",
 "diff": {
+"_start_not_taken._sent_at": "2026-11-20T09:10:31+00:00",
 "adapter._after_reads": [
 "<fn>"
 ]

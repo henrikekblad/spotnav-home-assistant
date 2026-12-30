@@ -939,6 +939,12 @@ CASES: list[tuple[str, StatusFacts, str, list[dict[str, Any]]]] = [
         ],
     ),
     (
+        "a start the car did not take is a notice, beside the plan's line",
+        base(start_not_taken=True, waiting_for_tomorrow=True),
+        "notice",
+        [{"code": "waiting_for_tomorrow", "params": {}}, {"code": "start_not_taken", "params": {}}],
+    ),
+    (
         "a charge an Easee circuit limit caps below what SpotNav set says so, only while it charges",
         base(circuit_limit_a=10.0, charging=True),
         "notice",
