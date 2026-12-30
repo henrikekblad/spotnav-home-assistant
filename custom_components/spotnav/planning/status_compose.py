@@ -116,7 +116,11 @@ Precedence (first match wins the headline; "add" rows append a fact line)
    held_by_charger (the charger's own scheduler or load balancer holds the charge), car_start_made (the car took no
    current the charger offered and SpotNav started the charge in the car, `execution/car_start.py`; tone normal),
    car_refuses{soc_percent, target, since} (the car still takes none, or its start could not be made: the person starts
-   the charge in the car's app; until the car draws or is unplugged; only for a car with a charge switch SpotNav knows), charger_circuit_limited{limit_a}
+   the charge in the car's app; until the car draws or is unplugged; only for a car with a charge switch SpotNav knows),
+   start_not_taken (a start went out and the car has not charged since, or a start could not be sent to a charger
+   whose status says the charge is finished, `execution/start_not_taken.py`: the person checks the car's own charge
+   timer, or unplugs and plugs in again; not beside car_start_made, car_refuses, held_by_charger or charger_disabled),
+   charger_circuit_limited{limit_a}
    (while it charges, a limit outside SpotNav's reach caps it below the current SpotNav set: Easee's circuit dynamic
    limit, read only), charger_disabled
    (its own enable switch is off, so it cannot start), charger_own_mode (one per own mode of the charger
@@ -398,6 +402,11 @@ STATUS_CODES: Final[dict[str, tuple[str, tuple[str, ...]]]] = {
     # car's app. Said until the car draws or is unplugged; told once per plug-in as `plan_stopped` (`car_refuses`).
     # `since`: when it was told, kept across a restart (an app tells it once by it); null when not known.
     "car_refuses": (TONE_NOTICE, ("soc_percent", "target", "since")),
+    # A start SpotNav sent was not taken: the charger has not charged since (`NOT_TAKEN_AFTER_S`), or the start could
+    # not be sent while the charger's status said the charge was finished (a Zaptec takes its switch away then). The
+    # person checks the car's own charge timer, or unplugs and plugs in again (`execution/start_not_taken.py`). Said
+    # until the car charges, is unplugged, or a stop or another start goes out.
+    "start_not_taken": (TONE_NOTICE, ()),
     # The charger draws under a limit outside SpotNav's reach, below the current SpotNav set: Easee's circuit
     # dynamic limit (`limit_a`), shared by the circuit's chargers and set by Easee's Equalizer, its app or an
     # automation. SpotNav reads it and never writes it.
@@ -725,6 +734,8 @@ class StatusFacts:
     car_start_soc_percent: float | None = None
     car_start_target: float | None = None
     car_start_since: datetime | None = None
+    #: A start that was not taken (`ChargingController.start_not_taken_since`).
+    start_not_taken: bool = False
     #: Whether the charger says when a car is plugged in, so an unplug ends a person's manual pause.
     reports_plug_in: bool = True
     #: Under a person's Stop nothing can see the unplug (`ChargingController.stop_unplug_unseen`).
@@ -1309,6 +1320,14 @@ def _notices(facts: StatusFacts) -> list[dict[str, Any]]:
                 since=None if facts.car_start_since is None else aware_iso(facts.car_start_since),
             )
         )
+    if (
+        facts.start_not_taken
+        and not facts.charging
+        and facts.car_start_state is None
+        and not facts.held_by_charger
+        and not facts.charger_disabled
+    ):
+        lines.append(_line("start_not_taken"))
     if facts.circuit_limit_a is not None and facts.charging:
         lines.append(_line("charger_circuit_limited", limit_a=round(facts.circuit_limit_a, 1)))
     if facts.charger_disabled and not facts.charging:

@@ -238,6 +238,8 @@ class Stop(ChargerHost):
                     EXECUTION_STOP_NOT_EXECUTED, "the stop command was not executed"
                 ) from failure
             self._cancel_stop_retry()
+            # No start is waited on any more (`execution/start_not_taken.py`).
+            self._start_not_taken.note_stop()
             # A rest is answered by the mode it selected, not by a control that reads off: nothing settles.
             self._stop_settle_since = None if rest else self._stop_sent_at
             self._stop_rested = rest

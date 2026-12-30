@@ -12,6 +12,7 @@ from homeassistant.util import dt as dt_util
 
 from ...const import CURRENT_CONTROL_CHANGE_CONFIGURATION, CURRENT_CONTROL_POWER, DEFAULT_MIN_CURRENT_A
 from ...util import amps_at_floor
+from ..charger_connection import FINISHED as CONNECTION_FINISHED
 from ..chargers.sigenergy import EVDC_START_MARGIN_A
 from ..chargers.base import (
     ASSIGN_RATE_LIMITED,
@@ -668,6 +669,15 @@ class Start(ChargerHost):
                 self._start_write_pending = False
                 self._command_unfed = was_unfed
                 raise
+            if not rest and not own_solar:
+                # Watched for whether the car takes it: a start the charger could not be sent counts only where its
+                # status says the charge is finished (a Zaptec takes its switch away then).
+                self._start_not_taken.note_start(
+                    sent_at,
+                    executed=bool(executed),
+                    finished_at_rest=self.adapter.control_at_rest()
+                    and self.adapter.connection()[0] == CONNECTION_FINISHED,
+                )
             if not executed:
                 # The command never went out: nothing is awaiting an answer, and nothing may say so.
                 if reserved:

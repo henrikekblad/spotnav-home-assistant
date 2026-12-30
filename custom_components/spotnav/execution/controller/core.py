@@ -34,6 +34,7 @@ from ..charge_progress import ChargeProgressObserver
 from ..phase_switching import PhaseSwitchState
 from ..plan_car_ended import PlanChargeWatch
 from ..car_start import CarRefusalWatch, CarStartMemory
+from ..start_not_taken import StartNotTakenWatch
 from ..switched_current import SwitchedCurrent
 from ..target_stop import EstimateCheck, SocReading
 from ..window_hold import WindowHold
@@ -164,6 +165,8 @@ class ChargingController(
         # and its target outside the plan's charge (`set_car_start_target`).
         self._car_refusal = CarRefusalWatch()
         self._car_start = CarStartMemory()
+        # A start the car did not take, for the card (`execution/start_not_taken.py`).
+        self._start_not_taken = StartNotTakenWatch()
         self._car_start_target: Callable[[], tuple[str | None, float | None]] | None = None
         # A notice told before this start of Home Assistant is looked for once, while the car is still connected
         # (`_restore_car_refuses`); never after an unplug seen here.
