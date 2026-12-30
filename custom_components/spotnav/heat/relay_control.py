@@ -51,6 +51,16 @@ return or passed only once: the compressor cycles by itself): tried again at a l
 `MAX_TRIES_DAY` a day, at least `RETRY_AFTER` apart, doubled for each try in a row without a verdict up to
 `MAX_RETRY_AFTER`. A try's closing and opening count toward the day's writes (`MAX_WRITES_DAY`): none starts without
 room for both. A moment that stops suiting during the baseline is no try (nothing was written).
+
+**At the compressor's floor** (power alone, `meter_split.compressor_floor`): an inverter compressor asked for less
+heat turns down to its least speed rather than stop, and where the baseline lies close to that floor the power can
+never fall to `POWER_DROP_SHARE` of it while the compressor runs. There (the floor above `POWER_DROP_SHARE` of the
+baseline, or less than `POWER_DROP_MIN_KW` under it) power that falls to the floor (within `FLOOR_BAND` above it)
+and stays there for the last `FLOOR_HELD` of `EFFECT_GRACE`, on every
+look, with the relay read closed, is the effect too; the return must then come above the floor's band as well as
+to `POWER_BACK_SHARE` of the baseline. It still needs `POWER_PASSES` such tries. Where the baseline itself lies
+within `FLOOR_GAP_KW` above the floor's band, even that cannot be seen: no try starts and nothing is written
+(`not_judgeable:at_floor`, the moment looked at again after `RETRY_AFTER`, no try counted).
 """
 
 from __future__ import annotations
@@ -106,6 +116,17 @@ MAX_RETRY_AFTER: Final = timedelta(hours=24)
 #: Power-only tries (at least `RETRY_AFTER` apart, so not on one compressor cycle) that must each show the effect and
 #: its return before the check passes; one is enough where measured closings already show an effect.
 POWER_PASSES: Final = 2
+#: At the compressor's floor (see the module): a reading within this share above the floor is at it (the meter's own
+#: noise and the floor's drift with the supply temperature).
+FLOOR_BAND: Final = 0.1
+#: How long at the end of `EFFECT_GRACE` the power must have stayed at the floor: half the grace, so a pump that turns
+#: down by itself for a few minutes is not taken for the relay's effect.
+FLOOR_HELD: Final = timedelta(minutes=10)
+#: The baseline must lie at least this far above the floor's band for a fall to it to be seen at all; closer, no try
+#: is spent (80 W: about twice what the band's edge moves with the floor's own drift).
+FLOOR_GAP_KW: Final = 0.08
+#: The reason a try is not started at the floor.
+AT_FLOOR: Final = "at_floor"
 
 PHASE_WAIT: Final = "wait"
 PHASE_BASELINE: Final = "baseline"
@@ -517,6 +538,11 @@ class Check:
     #: Tries in a row that ended without a verdict (the back-off between tries).
     unjudged: int = 0
     last: str | None = None
+    #: The try's compressor floor (kW) where it is judged at the floor, and since when the power has stayed there.
+    floor_kw: float | None = None
+    floor_since: datetime | None = None
+    #: No try before this: the last moment's baseline lay at the compressor's floor (`not_judgeable:at_floor`).
+    rest_until: datetime | None = None
 
     # ---- kept
 
@@ -530,6 +556,7 @@ class Check:
             "power_passes": self.power_passes,
             "unjudged": self.unjudged,
             "last": self.last,
+            "rest_until": None if self.rest_until is None else self.rest_until.isoformat(),
         }
 
     @classmethod
@@ -549,6 +576,11 @@ class Check:
         unjudged = raw.get("unjudged")
         check.unjudged = unjudged if isinstance(unjudged, int) and not isinstance(unjudged, bool) else 0
         check.last = raw.get("last") if isinstance(raw.get("last"), str) else None
+        rest = raw.get("rest_until")
+        try:
+            check.rest_until = datetime.fromisoformat(rest) if isinstance(rest, str) else None
+        except ValueError:
+            check.rest_until = None
         return check
 
     # ---- the steps
@@ -558,16 +590,27 @@ class Check:
         return min(MAX_RETRY_AFTER, RETRY_AFTER * 2 ** min(self.unjudged, 8))
 
     def may_try(self, now: datetime) -> bool:
-        recent = [moment for moment in self.tries if now - moment < timedelta(days=1)]
+        return self.next_try(now) is None
+
+    def next_try(self, now: datetime) -> datetime | None:
+        """When the next try may start at the earliest, `None` when one may start now."""
+        out: datetime | None = None
+        recent = sorted(moment for moment in self.tries if now - moment < timedelta(days=1))
         if len(recent) >= MAX_TRIES_DAY:
-            return False
-        return not self.tries or now - max(self.tries) >= self.retry_after()
+            out = recent[len(recent) - MAX_TRIES_DAY] + timedelta(days=1)
+        if self.tries and now - max(self.tries) < self.retry_after():
+            spaced = max(self.tries) + self.retry_after()
+            out = spaced if out is None else max(out, spaced)
+        if self.rest_until is not None and now < self.rest_until:
+            out = self.rest_until if out is None else max(out, self.rest_until)
+        return out
 
     def running(self) -> bool:
         return self.phase in (PHASE_CLOSED, PHASE_OPENED)
 
     def _end(self, outcome: str) -> CheckStep:
         self.phase, self.phase_at, self.seen, self.samples = PHASE_WAIT, None, 0, []
+        self.floor_kw, self.floor_since = None, None
         self.last = outcome
         self.unjudged = self.unjudged + 1 if verdict(outcome) == NOT_JUDGEABLE else 0
         return CheckStep(False, outcome)
@@ -590,10 +633,12 @@ class Check:
         *,
         measured: bool = False,
         may_start: bool = True,
+        floor_kw: float | None = None,
     ) -> CheckStep:
         """One look (see the module). `relay_closed` is the relay as read now; `blocked` a reason not to run now;
         `measured` whether closings already measured on the meter show an effect (one power-only pass is enough);
-        `may_start` whether the day's writes leave room for a try's closing and opening."""
+        `may_start` whether the day's writes leave room for a try's closing and opening; `floor_kw` the compressor's
+        floor on the meter where one is known (`meter_split.compressor_floor`)."""
         if blocked is not None:
             ended = self.abort(blocked)
             return ended if ended is not None else CheckStep(False)
@@ -613,6 +658,15 @@ class Check:
             supplies = [supply for _kw, supply in self.samples if supply is not None]
             self.baseline_kw = sum(kws) / len(kws) if kws else None
             self.baseline_supply = sum(supplies) / len(supplies) if supplies else None
+            self.floor_kw, self.floor_since = self._floor_for(floor_kw), None
+            if self.floor_kw is not None and self.baseline_kw is not None and self.baseline_kw < self._floor_top() + FLOOR_GAP_KW:
+                # The baseline lies at the floor: neither a fall to `POWER_DROP_SHARE` nor one to the floor can show.
+                # No try, nothing written; the moment is looked at again later.
+                self.phase, self.phase_at, self.samples = PHASE_WAIT, None, []
+                self.floor_kw = None
+                self.rest_until = now + RETRY_AFTER
+                self.last = f"{NOT_JUDGEABLE}:{AT_FLOOR}"
+                return CheckStep(False, self.last)
             self.phase, self.phase_at, self.seen, self.samples = PHASE_CLOSED, now, 0, []
             self.tries.append(now)
             self.tries = [moment for moment in self.tries if now - moment < timedelta(days=2)]
@@ -625,8 +679,17 @@ class Check:
             if self.seen >= SEEN:
                 self.phase, self.phase_at, self.seen, self.samples = PHASE_OPENED, now, 0, []
                 return CheckStep(False)
+            if self.floor_kw is not None:
+                at_floor = relay_closed is True and self._at_floor(sample)
+                self.floor_since = (self.floor_since or now) if at_floor else None
             if now - self.phase_at < EFFECT_GRACE:
                 return CheckStep(True)
+            if self.floor_since is not None and now - self.floor_since >= FLOOR_HELD:
+                # Down at the compressor's floor and held there to the grace's end: the effect a pump at its floor
+                # can show (see the module); the return is still to be seen.
+                self.phase, self.phase_at, self.seen, self.samples = PHASE_OPENED, now, 0, []
+                self.floor_since = None
+                return CheckStep(False)
             if self.baseline_supply is not None and any(supply is not None for _kw, supply in self.samples):
                 return self._end(f"{FAILED}:no_effect")
             if self.baseline_kw is not None and any(kw is not None for kw, _supply in self.samples):
@@ -660,8 +723,28 @@ class Check:
         if self.baseline_supply is not None and sample.supply_c is not None:
             return sample.supply_c >= self.baseline_supply - SUPPLY_BACK_C
         if self.baseline_kw is not None and sample.kw is not None:
+            if self.floor_kw is not None and sample.kw <= self._floor_top():
+                # Judged at the floor: still at it is no return.
+                return False
             return sample.kw >= self.baseline_kw * POWER_BACK_SHARE
         return False
+
+    def _floor_for(self, floor_kw: float | None) -> float | None:
+        """The floor this try is judged at: only on the power alone, and only where the baseline lies so close to the
+        floor that the fall to `POWER_DROP_SHARE` cannot happen while the compressor runs."""
+        if floor_kw is None or floor_kw <= 0 or self.baseline_supply is not None or self.baseline_kw is None:
+            return None
+        if floor_kw > self.baseline_kw * POWER_DROP_SHARE or self.baseline_kw - floor_kw < POWER_DROP_MIN_KW:
+            return floor_kw
+        return None
+
+    def _floor_top(self) -> float:
+        assert self.floor_kw is not None
+        return self.floor_kw * (1.0 + FLOOR_BAND)
+
+    def _at_floor(self, sample: Sample) -> bool:
+        # The baseline lies at least `FLOOR_GAP_KW` above the band (no try otherwise): a reading in it is a fall.
+        return self.floor_kw is not None and sample.kw is not None and sample.kw <= self._floor_top()
 
 
 def verdict(outcome: str | None) -> str | None:

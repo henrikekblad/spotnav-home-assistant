@@ -76,3 +76,24 @@ def test_the_state_now() -> None:
     assert state_now(1.1, found, 1.1) == "heating"
     assert state_now(0.15, found, 0.15) == "idle"
     assert state_now(None, found) is None and state_now(1.0, None) is None
+
+
+def test_the_compressors_floor_on_a_modulating_pump() -> None:
+    # A CTC GSi in mild weather: heating at 0.6–0.7 kW, down at its least speed (0.46 kW) for long spells, idle
+    # 0.08 kW between, one hot-water run at 1.6 kW.
+    day: dict[datetime, float] = {}
+    for index in range(288):
+        phase = index % 24
+        day[DAY + index * FIVE] = 0.65 + 0.03 * (index % 3 - 1) if phase < 12 else 0.46 if phase < 20 else 0.08
+    for offset in range(6):
+        day[DAY + timedelta(hours=6) + offset * FIVE] = 1.6
+    found = levels(day)
+    assert found is not None and found.floor_kw is not None and abs(found.floor_kw - 0.46) < 0.01
+
+
+def test_an_on_off_pump_has_no_floor_apart_from_its_level() -> None:
+    found = levels(villa_day())
+    assert found is not None and found.floor_kw is None
+    # Steady at one level all day: that level is no floor it turns down to.
+    flat = {DAY + i * FIVE: 0.5 for i in range(288)}
+    assert levels(flat).floor_kw is None  # type: ignore[union-attr]

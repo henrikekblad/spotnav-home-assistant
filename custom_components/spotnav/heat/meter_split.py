@@ -12,6 +12,16 @@ Pure, on the recorder's 5-minute means (kW). Relative to what the meter itself s
   longer than `MAX_RUN` (a longer high draw is the pump heating hard on a cold day). A lone period (a compressor
   start) is no run. The run's whole energy is hot water: the pump makes hot water instead of heat, not beside it.
 
+* **The compressor's floor** (`floor_kw`): an inverter compressor does not stop when it is asked for less heat, it
+  turns down to its least speed (a CTC GSi at 20 rps draws about 460 W against 600–700 W heating in mild weather).
+  The floor is the lowest level the meter holds steady: `FLOOR_PERIODS` periods in a row each within `FLOOR_SPREAD`
+  of their median, at least `FLOOR_IDLE_SHARE` of the heating baseline (the idle draw and a circulation pump sit
+  below) and under the hot-water level, seen on `FLOOR_SEEN` periods of the window in all. It is known only where it
+  lies at most `FLOOR_MAX_SHARE` of the heating baseline: a pump that runs at one level (on/off) has no floor apart
+  from its running level, and is judged as before. A floor that is not seen (a cold day's window) is too high rather
+  than too low only where a steadier level stands out; the check that uses it (`relay_control.Check`) still needs
+  `POWER_PASSES` tries and the return.
+
 What this cannot tell: on a cold day when heating draws as much as a hot-water run, no run stands out and all is
 counted as heat (the split then says so through `baseline_kw`, which the view shows).
 """
@@ -31,6 +41,15 @@ MIN_RUN_PERIODS: Final = 2
 MAX_RUN: Final = timedelta(minutes=120)
 #: Fewer periods than this in the window: no baseline (too little seen).
 MIN_PERIODS: Final = 24
+#: The compressor's floor (see the module): a level held 15 minutes, each period within 10 % of the run's median.
+FLOOR_PERIODS: Final = 3
+FLOOR_SPREAD: Final = 0.1
+#: Under this share of the heating baseline a steady level is the idle draw (standby, a circulation pump).
+FLOOR_IDLE_SHARE: Final = 0.25
+#: Periods of the window within `FLOOR_SPREAD` of the floor, at least: one steady quarter is no floor (30 minutes).
+FLOOR_SEEN: Final = 6
+#: A floor above this share of the heating baseline is the pump's one running level, not a floor it turns down to.
+FLOOR_MAX_SHARE: Final = 0.85
 
 STATE_IDLE: Final = "idle"
 STATE_HEATING: Final = "heating"
@@ -49,10 +68,12 @@ class HotWaterRun:
 
 @dataclass(frozen=True, slots=True)
 class Levels:
-    """What the window shows: the running level and the heating baseline (kW); `None` without enough periods."""
+    """What the window shows: the running level, the heating baseline and the compressor's floor (kW, `None` where
+    none is known); `None` without enough periods."""
 
     running_kw: float
     baseline_kw: float
+    floor_kw: float | None = None
 
     @property
     def hot_water_kw(self) -> float:
@@ -69,7 +90,34 @@ def levels(periods: Mapping[datetime, float]) -> Levels | None:
     if not on:
         return None
     baseline = statistics.median(on)
-    return Levels(running, baseline) if baseline > 0 else None
+    if baseline <= 0:
+        return None
+    return Levels(running, baseline, compressor_floor(periods, baseline))
+
+
+def compressor_floor(periods: Mapping[datetime, float], baseline_kw: float) -> float | None:
+    """The lowest level the meter holds steady while the compressor runs (see the module), `None` where none is
+    known."""
+    hot_water_kw = baseline_kw * HOT_WATER_FACTOR
+    least = baseline_kw * FLOOR_IDLE_SHARE
+    ordered = sorted(periods)
+    values = [kw for kw in periods.values() if kw > 0]
+    found: float | None = None
+    for index in range(len(ordered) - FLOOR_PERIODS + 1):
+        window = ordered[index : index + FLOOR_PERIODS]
+        if window[-1] - window[0] != PERIOD * (FLOOR_PERIODS - 1):
+            continue
+        kws = [periods[start] for start in window]
+        level = statistics.median(kws)
+        if not least <= level < hot_water_kw or any(abs(kw - level) > level * FLOOR_SPREAD for kw in kws):
+            continue
+        if found is not None and level >= found:
+            continue
+        if sum(1 for kw in values if abs(kw - level) <= level * FLOOR_SPREAD) >= FLOOR_SEEN:
+            found = level
+    if found is None or found > baseline_kw * FLOOR_MAX_SHARE:
+        return None
+    return found
 
 
 def hot_water_runs(periods: Mapping[datetime, float], found: Levels) -> list[HotWaterRun]:
