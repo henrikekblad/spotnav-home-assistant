@@ -220,7 +220,7 @@ class HeatHistoryInputs:
     zone_hours: Mapping[datetime, float] = field(default_factory=dict)
     #: The meter's 5-minute energy (kWh per period start) the recorder still holds, the period's and the week before.
     five: Mapping[datetime, float] = field(default_factory=dict)
-    #: The pump's hot-water mode over `five` (the settings' `hot_water_sensor`), `None` without one: where it read,
+    #: The pump's hot-water mode over `five` (the settings' mode sensor, `hot_water_sensors`), `None` without one: where it read,
     #: its runs stand in for the plateaus (`meter_split.runs_with`).
     dhw_mode: DhwMode | None = None
     #: Buy price with every fee per slot `(start, end, minor per kWh)`.

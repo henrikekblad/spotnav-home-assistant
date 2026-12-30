@@ -538,6 +538,7 @@
     },
     "hot_water_entity": null,
     "hot_water_sensor": null,
+    "hot_water_sensors": [],
     "indoor_offsets": [],
     "indoor_sensors": [
       "sensor.kok",

@@ -1,9 +1,10 @@
-"""The heat settings' optional hot-water sensor (`hot_water_sensor`) on a heat pump without an adapter: what it reads
-now and what it read over a window. Read only; nothing here writes.
+"""The heat settings' optional hot-water sensors (`hot_water_sensors`) on a heat pump without an adapter: what they
+read now and what the mode read over a window. Read only; nothing here writes.
 
 A pump steered through a relay, SG Ready or a number of its own that SpotNav has no adapter for says nothing of its
-hot water but through its meter's plateaus (`meter_split`), which a cold day or a long run can mislead. One entity
-of the pump's own tells it better, and which kind it is says what it means:
+hot water but through its meter's plateaus (`meter_split`), which a cold day or a long run can mislead. The pump's
+own entities tell it better: up to two, one of each kind, and the kind says what each means (both may be chosen,
+each does its own part):
 
 * **A `binary_sensor`** (the pump's hot-water mode): while it reads on, the pump makes hot water. It stands in for
   the meter's plateaus wherever it has read (`meter_split.DhwMode`: the runs and their energy, the history, the hot
@@ -60,8 +61,8 @@ def _fresh(state: Any, now: datetime, within: timedelta) -> bool:
 
 def mode_now(hass: HomeAssistant, config: HeatConfig, now: datetime) -> bool | None:
     """Whether the pump's hot-water mode reads on now; `None` without a mode sensor or without a fresh reading."""
-    entity_id = config.hot_water_sensor
-    if kind_of(entity_id) != KIND_MODE or entity_id is None:
+    entity_id = config.mode_sensor
+    if entity_id is None:
         return None
     state = hass.states.get(entity_id)
     if state is None or state.state not in (ON, OFF) or not _fresh(state, now, MODE_FRESH):
@@ -71,8 +72,8 @@ def mode_now(hass: HomeAssistant, config: HeatConfig, now: datetime) -> bool | N
 
 def tank_now(hass: HomeAssistant, config: HeatConfig, now: datetime) -> float | None:
     """The tank's temperature now (°C); `None` without a tank sensor or without a fresh reading."""
-    entity_id = config.hot_water_sensor
-    if kind_of(entity_id) != KIND_TANK or entity_id is None:
+    entity_id = config.tank_sensor
+    if entity_id is None:
         return None
     from ..site.house_forecast import to_celsius  # noqa: PLC0415 - the site imports the heat package
 
@@ -112,8 +113,8 @@ def _merged(spans: list[tuple[datetime, datetime]]) -> list[tuple[datetime, date
 async def async_mode_history(hass: HomeAssistant, config: HeatConfig, start: datetime, end: datetime) -> DhwMode | None:
     """The mode sensor's on and known time over `[start, end)` from the recorder; `None` without a mode sensor, a
     recorder or a readable history (the plateaus then stand alone)."""
-    entity_id = config.hot_water_sensor
-    if kind_of(entity_id) != KIND_MODE or entity_id is None or end <= start:
+    entity_id = config.mode_sensor
+    if entity_id is None or end <= start:
         return None
     if "recorder" not in hass.config.components:
         return None

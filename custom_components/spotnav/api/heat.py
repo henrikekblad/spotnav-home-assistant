@@ -19,7 +19,7 @@ shadow logs each change of what it would do now (in the diagnostics). Refusals a
 
     {type: "spotnav/update_heat", api_version: 1, site_id | charger_id,
      changes: {target_c?, mode?, away_until?, away_delta_c?, night?, indoor_sensors?, indoor_offsets?, outdoor_sensor?,
-               control_path?, control_entity?, control_entity_b?, hot_water_entity?, hot_water_sensor?, zones?,
+               control_path?, control_entity?, control_entity_b?, hot_water_entity?, hot_water_sensors?, zones?,
                control_enabled?,
                water_heater?, heat_meter_entity?},
      expected: {the same keys: the values the caller last saw},
@@ -740,13 +740,13 @@ async def read_meter(
     last = window_kw[max(window_kw)] if window_kw else None
     day_end = day_start + timedelta(days=1, hours=1)
     mode = None
-    if periods and config is not None and config.hot_water_sensor is not None:
+    if periods and config is not None and config.mode_sensor is not None:
         # The pump's hot-water mode where it read stands in for the plateaus (`meter_split.runs_with`).
         mode_from = min(periods)
         mode = await _cached(
             hass,
             (site_id, "hot_water_mode"),
-            (config.hot_water_sensor, five_slot(now)),
+            (config.mode_sensor, five_slot(now)),
             lambda: async_mode_history(hass, config, mode_from, now),
         )
     split = split_day(window_kw, day_start, day_end, mode) if periods else None
@@ -929,7 +929,7 @@ def heat_choices(hass: HomeAssistant, config: HeatConfig, pump: HeatPumpFacts | 
         "offset": [config.control_entity] if config.control_path == "offset" and config.control_entity else [],
         "setpoint": [config.control_entity] if config.control_path == "setpoint" and config.control_entity else [],
         "hot_water": [config.hot_water_entity] if config.hot_water_entity else [],
-        "hot_water_sensor": [config.hot_water_sensor] if config.hot_water_sensor else [],
+        "hot_water_sensor": list(config.hot_water_sensors),
         "meter": [meter.entity_id] if meter is not None and meter.entity_id else [],
         "water_heater": [config.water_heater.entity_id] if config.water_heater is not None else [],
         "tank_sensor": [config.water_heater.tank_sensor] if config.water_heater is not None and config.water_heater.tank_sensor else [],

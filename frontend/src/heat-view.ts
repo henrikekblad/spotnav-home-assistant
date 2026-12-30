@@ -2055,8 +2055,9 @@ export function heatSettingsSection(doc: Document, language: Language, answer: H
   row("hotWater", translate(language, "heat.settings.hotWater"), nameOf(names, config.hot_water_entity, none));
   // The pump's own hot-water mode or tank sensor: only where SpotNav has no adapter for the pump (whose readings say
   // it), or where one is chosen already, so it can be cleared.
-  if (answer.pump === null || config.hot_water_sensor !== null) {
-    row("hotWaterSensor", translate(language, "heat.settings.hotWaterSensor"), nameOf(names, config.hot_water_sensor, none));
+  if (answer.pump === null || config.hot_water_sensors.length > 0) {
+    const chosen = config.hot_water_sensors.map((entityId) => nameOf(names, entityId, none));
+    row("hotWaterSensor", translate(language, "heat.settings.hotWaterSensor"), chosen.length === 0 ? none : chosen.join(", "));
   }
   row(
     "zones",

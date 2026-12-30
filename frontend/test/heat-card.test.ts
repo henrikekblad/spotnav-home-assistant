@@ -1097,7 +1097,7 @@ describe("the zones and the water heater SpotNav controls", () => {
     await vi.waitFor(() => expect(write).toHaveBeenCalledWith({ water_heater: { entity_id: "switch.varmvattenberedare", control: false } }));
   });
 
-  it("offers the hot water sensor only for a pump without an adapter, and writes it", async () => {
+  it("offers the hot water sensors only for a pump without an adapter, and writes up to one of each kind", async () => {
     const value = answer("controlled.json");
     const rows = (shown: HeatAnswer) =>
       [...heatSettingsSection(document, "en", shown, () => undefined).querySelectorAll<HTMLElement>("[data-row]")].map((row) => row.dataset["row"]);
@@ -1106,16 +1106,38 @@ describe("the zones and the water heater SpotNav controls", () => {
     const withPump = { ...value, pump: adapter.pump };
     expect(rows(withPump)).not.toContain("hotWaterSensor");
     // One chosen already stays, so it can be cleared.
-    expect(rows({ ...withPump, config: { ...withPump.config, hot_water_sensor: "binary_sensor.vp_varmvatten" } })).toContain("hotWaterSensor");
+    const mode = "binary_sensor.vp_varmvatten";
+    const tank = "sensor.vp_tank";
+    expect(rows({ ...withPump, config: { ...withPump.config, hot_water_sensor: mode, hot_water_sensors: [mode] } })).toContain("hotWaterSensor");
+    // Both chosen: both named on the row.
+    const choice = (entity_id: string, name: string) => ({ entity_id, name, value: null });
+    const both = {
+      ...value,
+      config: { ...value.config, hot_water_sensor: mode, hot_water_sensors: [mode, tank] },
+      choices: { ...value.choices!, hot_water_sensor: [choice(mode, "Pump hot water"), choice(tank, "Tank"), choice("sensor.tank_top", "Tank top")] },
+    };
+    const row = heatSettingsSection(document, "en", both, () => undefined).querySelector<HTMLElement>("[data-row='hotWaterSensor']")!;
+    expect(row.textContent).toContain("Pump hot water, Tank");
     const write = vi.fn(async () => null);
     const editor = heatEditor({ doc: document, language: "en", idPrefix: "t", answer: value, write } as never, "hotWaterSensor", handlers as never)!;
-    expect(editor.title).toBe("Hot water sensor");
-    const radios = [...editor.body.querySelectorAll<HTMLInputElement>("input[type='radio']")];
-    expect(radios.map((input) => input.value)).toEqual(["", "binary_sensor.vp_varmvatten"]);
-    radios[1]!.checked = true;
-    radios[1]!.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(editor.title).toBe("Hot water sensors");
+    const boxes = [...editor.body.querySelectorAll<HTMLInputElement>("input[type='checkbox']")];
+    expect(boxes.map((input) => input.dataset["valueOption"])).toEqual([mode]);
+    boxes[0]!.checked = true;
+    boxes[0]!.dispatchEvent(new Event("change", { bubbles: true }));
     (editor.body as HTMLFormElement).requestSubmit();
-    await vi.waitFor(() => expect(write).toHaveBeenCalledWith({ hot_water_sensor: "binary_sensor.vp_varmvatten" }));
+    await vi.waitFor(() => expect(write).toHaveBeenCalledWith({ hot_water_sensors: [mode] }));
+    // Two of one kind are refused in the card, before any write.
+    const twice = vi.fn(async () => null);
+    const second = heatEditor({ doc: document, language: "en", idPrefix: "u", answer: both, write: twice } as never, "hotWaterSensor", handlers as never)!;
+    document.body.append(second.body);
+    const checks = [...second.body.querySelectorAll<HTMLInputElement>("input[type='checkbox']")];
+    expect(checks.map((input) => input.checked)).toEqual([true, true, false]);
+    checks[2]!.checked = true;
+    checks[2]!.dispatchEvent(new Event("change", { bubbles: true }));
+    (second.body as HTMLFormElement).requestSubmit();
+    await vi.waitFor(() => expect(second.body.textContent).toContain("One sensor of each kind"));
+    expect(twice).not.toHaveBeenCalled();
   });
 
   it("never offers one switch as both the hot water boost and the water heater", () => {
