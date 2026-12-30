@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..commands import WATCHDOG_RENEW_S, Native, Role
 from ..plan_model import ACTION_GRID_CHARGE
@@ -18,6 +18,12 @@ from .state import ExecInputs, ExecState, RoleRead
 
 class Renewal:
     """The watchdog's renewals. A mixin of `Executor`, on its state and control."""
+
+    if TYPE_CHECKING:
+        # `Executor`'s other mixins (`expiry_probe.py`, `handback.py`), seen by the type checker only.
+        def _fallback_values(self) -> dict[str, str]: ...
+
+        def _begin_restore(self, now: datetime, reason: str) -> list[dict[str, Any]]: ...
 
     def _renew_on_change(
         self, state: ExecState, target: Mapping[str, Native], now: datetime
@@ -61,11 +67,14 @@ class Renewal:
         # watchdog of the charge per phase has nothing to keep alive under a hold).
         # A renewed role the action leaves at its value found holds no command (Solis's force select back at "None",
         # in the inverter's own Self-Use or under a hold's peak cover): nothing to keep alive, so not written again.
+        # Nor one at the device's documented fallback (`Expiry.fallback_values`: EcoFlow's Automatic in the discharge
+        # to the house), which is what it would end in.
+        fallback = self._fallback_values()
         renewed = tuple(
             name for name in self.control.watchdog_roles
             if name in state.target and name not in state.given_up and not (
                 name in state.restore_values and state.target[name] == state.restore_values[name]
-            )
+            ) and not (name in fallback and state.target[name] == fallback[name])
         )
         if (
             renewed and state.watchdog_at is not None and state.pending is None

@@ -254,6 +254,43 @@ def ecoflow_model_defaults_trusted(version: str | None) -> bool:
     return parsed[0] < ECOFLOW_MODEL_DEFAULTS_BEFORE
 
 
+#: The integration's action that sets a mode, its power and an expiry in one call (`services.py`
+#: `SERVICE_SET_BATTERY_COMMAND`): `async_set_command` sets the same mode and powers as the select and the numbers and
+#: runs the same `async_apply`, so the same registers, the same hold and the same heartbeat. Its fields
+#: (`SET_BATTERY_COMMAND_SCHEMA`): `device_id` (required up to 2.7.x, optional later), `mode` (a `ControlFeature`
+#: value), `power` (W, >= 0; required and not 0 for a mode with a power, refused for one without), `charge_limit_soc`
+#: (%, kept by the integration: never sent by SpotNav) and `expire_in` (s, 60-86400). With `expire_in` the mode goes
+#: back to Automatic unless the same call comes again in time (`control.py` `_expire_command`, checked at each poll,
+#: so up to one poll interval late; Modbus Control stays on), and the integration then fires `ECOFLOW_EXPIRED_EVENT`
+#: (data `device_id`, `entity_id` of the Battery Mode select, `mode` that expired; `coordinator.py`
+#: `_command_expired`). Automatic is never given an expiry; selecting a mode on the select, or Modbus Control off,
+#: drops the expiry. The Control Status sensor's attribute `ECOFLOW_EXPIRES_AT_ATTR` (`sensor.py`) says when the
+#: running command expires (`None`: it does not).
+ECOFLOW_COMMAND_SERVICE: Final = "set_battery_command"
+ECOFLOW_EXPIRE_FIELD: Final = "expire_in"
+ECOFLOW_EXPIRE_MIN_S: Final = 60
+ECOFLOW_EXPIRE_MAX_S: Final = 86_400
+ECOFLOW_EXPIRED_EVENT: Final = f"{ECOFLOW_DOMAIN}_command_expired"
+ECOFLOW_EXPIRES_AT_ATTR: Final = "expires_at"
+#: The releases whose action was read with the fields above: from 2.7.0 (the first with `expire_in`, tag v2.7.0
+#: `649efb6`) through 2.15.0-beta.3, up to, not including, 2.16. 2.7.0-beta.1 and -beta.2 named the field `timeout`
+#: (renamed in -beta.3), so a pre-release of 2.7.0 does not count; one of any later release in the range does. Any
+#: other release (an older one has no such action, a later one may change it) keeps the entity path (fail closed).
+ECOFLOW_EXPIRE_FROM: Final = "2.7.0"
+ECOFLOW_EXPIRE_BEFORE: Final = (2, 16)
+
+
+def ecoflow_expire_service(version: str | None) -> bool:
+    """Whether the loaded release `version` has `ECOFLOW_COMMAND_SERVICE` with `expire_in` as read: in
+    [`ECOFLOW_EXPIRE_FROM`, `ECOFLOW_EXPIRE_BEFORE`), a pre-release of a later release counting as it, one of 2.7.0
+    itself not (`2.7.0b2` still had `timeout`); `False` when it cannot be read or parsed (fail closed: the entity
+    path)."""
+    parsed = parse(version)
+    if parsed is None or below(version or "", ECOFLOW_EXPIRE_FROM) is not False:
+        return False
+    return parsed[0] < ECOFLOW_EXPIRE_BEFORE
+
+
 #: The config entry minor version (EF-PowerOcean-TcpModbus `config_flow.MINOR_VERSION`) from which the integration
 #: has copied its settings from `data` to `options` and reads options only: a value left in `data` is not run on.
 ECOFLOW_OPTIONS_ONLY_MINOR: Final = 2

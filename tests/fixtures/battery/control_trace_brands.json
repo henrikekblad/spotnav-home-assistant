@@ -26,6 +26,7 @@
     "state.phased",
     "state.rate_changed_at",
     "state.rate_kw",
+    "state.recipe",
     "state.renew",
     "state.restore_values",
     "state.retake",
@@ -71,20 +72,46 @@
     "ledger",
     "state.pending",
     "state.sent",
+    "state.setpoint_writes_today",
     "state.unshown",
-    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
   ],
   [
    "call",
-   "select",
-   "select_option",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "select.ecoflow_battery_mode",
-    "option": "hold_battery"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.pending",
+    "state.renewals_today",
+    "state.unshown",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
@@ -94,8 +121,7 @@
    "save",
    [
     "ledger",
-    "state.pending",
-    "state.unshown"
+    "state.in_flight"
    ]
   ],
   [
@@ -103,52 +129,204 @@
    "look"
   ],
   [
-   "--",
-   "look"
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
    "look"
   ],
   [
-   "--",
-   "look"
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
   ],
   [
    "--",
    "look"
   ],
   [
-   "--",
-   "look"
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
    "look"
   ],
   [
-   "--",
-   "look"
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
   ],
   [
    "--",
    "look"
   ],
   [
-   "--",
-   "look"
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
    "look"
   ],
   [
-   "--",
-   "look"
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
   ],
   [
    "--",
    "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
   ],
   [
    "--",
@@ -234,6 +412,27 @@
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
      "hand_back:stop",
      "write:battery_mode",
      "confirmed:battery_mode",
@@ -283,6 +482,7 @@
     "state.phased",
     "state.rate_changed_at",
     "state.rate_kw",
+    "state.recipe",
     "state.renew",
     "state.restore_values",
     "state.retake",
@@ -462,6 +662,7 @@
     "state.phased",
     "state.rate_changed_at",
     "state.rate_kw",
+    "state.recipe",
     "state.renew",
     "state.restore_values",
     "state.retake",
@@ -507,20 +708,46 @@
     "ledger",
     "state.pending",
     "state.sent",
+    "state.setpoint_writes_today",
     "state.unshown",
-    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
   ],
   [
    "call",
-   "select",
-   "select_option",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "select.ecoflow_battery_mode",
-    "option": "hold_battery"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.pending",
+    "state.renewals_today",
+    "state.unshown",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
@@ -530,8 +757,7 @@
    "save",
    [
     "ledger",
-    "state.pending",
-    "state.unshown"
+    "state.in_flight"
    ]
   ],
   [
@@ -539,8 +765,34 @@
    "look"
   ],
   [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
+  ],
+  [
    "--",
    "look"
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
   ],
   [
    "--",
@@ -703,36 +955,21 @@
     "ledger",
     "state.pending",
     "state.sent",
+    "state.setpoint_writes_today",
     "state.unshown",
-    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
   ],
   [
    "call",
-   "select",
-   "select_option",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "select.ecoflow_battery_mode",
-    "option": "hold_battery"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.unshown"
-   ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "--",
@@ -740,23 +977,23 @@
   ],
   [
    "call",
-   "switch",
-   "turn_off",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "switch.ecoflow_modbus_control"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
   ],
   [
    "save",
    [
     "ledger",
+    "state.in_flight",
     "state.pending",
-    "state.retake",
-    "state.sent",
-    "state.target",
+    "state.renewals_today",
     "state.unshown",
-    "state.writes_today",
-    "state.wrote"
+    "state.watchdog_at"
    ]
   ],
   [
@@ -767,41 +1004,8 @@
    "save",
    [
     "ledger",
-    "state.pending",
-    "state.unshown"
+    "state.in_flight"
    ]
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "--",
@@ -809,25 +1013,21 @@
   ],
   [
    "call",
-   "switch",
-   "turn_on",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "switch.ecoflow_modbus_control"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
   ],
   [
    "save",
    [
     "ledger",
-    "monitor",
-    "state.action",
-    "state.pending",
-    "state.rate_changed_at",
-    "state.target",
-    "state.unshown",
-    "state.watchdog_at",
-    "state.writes_today",
-    "state.wrote"
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
    ]
   ],
   [
@@ -838,10 +1038,42 @@
    "save",
    [
     "ledger",
-    "state.pending",
-    "state.retake",
-    "state.unshown"
+    "state.in_flight"
    ]
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "save",
+   [
+    "ledger"
+   ]
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "--",
+   "look"
   ],
   [
    "--",
@@ -863,6 +1095,7 @@
     "state.pending",
     "state.phase",
     "state.reason",
+    "state.sent",
     "state.target"
    ]
   ],
@@ -992,49 +1225,40 @@
   ],
   [
    "call",
-   "number",
-   "set_value",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "number.ecoflow_charge_battery_power",
-    "value": 1300.0
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "charge_battery",
+    "power": 1300
    }
   ],
   [
    "--",
    "look"
-  ],
-  [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.sent",
-    "state.unshown",
-    "state.writes_today",
-    "state.written",
-    "state.wrote"
-   ]
   ],
   [
    "call",
-   "select",
-   "select_option",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "select.ecoflow_battery_mode",
-    "option": "charge_battery"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "charge_battery",
+    "power": 1300
    }
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "save",
    [
     "ledger",
     "reaction",
+    "state.in_flight",
     "state.pending",
-    "state.unshown"
+    "state.renewals_today",
+    "state.unshown",
+    "state.watchdog_at"
    ]
   ],
   [
@@ -1042,8 +1266,46 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
+  ],
+  [
    "--",
    "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "charge_battery",
+    "power": 1300
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
   ],
   [
    "--",
@@ -1301,13 +1563,19 @@
     ],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r4",
+     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r5",
      "enabled:opt_in",
      "enter:hold",
      "write:modbus_control",
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
      "hand_back:plan_self_consume",
      "write:battery_mode",
      "confirmed:battery_mode",
@@ -1319,22 +1587,27 @@
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
-     "silenced:modbus_control",
-     "write:modbus_control",
-     "confirmed:modbus_control",
-     "change:discharge_house",
-     "write:modbus_control",
-     "confirmed:modbus_control",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "expired:battery_mode",
      "hand_back:plan_self_consume",
      "write:modbus_control",
      "confirmed:modbus_control",
      "handed_back:plan_self_consume",
      "enter:grid_charge",
      "write:modbus_control",
-     "ha_down_energy:device_deadman",
+     "ha_down_energy:device_lease",
      "confirmed:modbus_control",
-     "write:charge_power",
-     "confirmed:charge_power",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
      "write:battery_mode",
      "confirmed:battery_mode",
      "hand_back:plan_self_consume",
@@ -1427,13 +1700,19 @@
     ],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r4",
+     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r5",
      "enabled:opt_in",
      "enter:hold",
      "write:modbus_control",
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
      "hand_back:plan_self_consume",
      "write:battery_mode",
      "confirmed:battery_mode",
@@ -1445,22 +1724,27 @@
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
-     "silenced:modbus_control",
-     "write:modbus_control",
-     "confirmed:modbus_control",
-     "change:discharge_house",
-     "write:modbus_control",
-     "confirmed:modbus_control",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "expired:battery_mode",
      "hand_back:plan_self_consume",
      "write:modbus_control",
      "confirmed:modbus_control",
      "handed_back:plan_self_consume",
      "enter:grid_charge",
      "write:modbus_control",
-     "ha_down_energy:device_deadman",
+     "ha_down_energy:device_lease",
      "confirmed:modbus_control",
-     "write:charge_power",
-     "confirmed:charge_power",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
      "write:battery_mode",
      "confirmed:battery_mode",
      "hand_back:plan_self_consume",
@@ -1521,6 +1805,7 @@
     "state.phased",
     "state.rate_changed_at",
     "state.rate_kw",
+    "state.recipe",
     "state.renew",
     "state.restore_values",
     "state.retake",
@@ -1566,20 +1851,46 @@
     "ledger",
     "state.pending",
     "state.sent",
+    "state.setpoint_writes_today",
     "state.unshown",
-    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
   ],
   [
    "call",
-   "select",
-   "select_option",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "select.ecoflow_battery_mode",
-    "option": "hold_battery"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.pending",
+    "state.renewals_today",
+    "state.unshown",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
@@ -1589,8 +1900,7 @@
    "save",
    [
     "ledger",
-    "state.pending",
-    "state.unshown"
+    "state.in_flight"
    ]
   ],
   [
@@ -1598,8 +1908,34 @@
    "look"
   ],
   [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
+  ],
+  [
    "--",
    "look"
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
   ],
   [
    "--",
@@ -1762,36 +2098,21 @@
     "ledger",
     "state.pending",
     "state.sent",
+    "state.setpoint_writes_today",
     "state.unshown",
-    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
   ],
   [
    "call",
-   "select",
-   "select_option",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "select.ecoflow_battery_mode",
-    "option": "hold_battery"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "save",
-   [
-    "ledger",
-    "state.pending",
-    "state.unshown"
-   ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "--",
@@ -1799,23 +2120,23 @@
   ],
   [
    "call",
-   "switch",
-   "turn_off",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "switch.ecoflow_modbus_control"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
   ],
   [
    "save",
    [
     "ledger",
+    "state.in_flight",
     "state.pending",
-    "state.retake",
-    "state.sent",
-    "state.target",
+    "state.renewals_today",
     "state.unshown",
-    "state.writes_today",
-    "state.wrote"
+    "state.watchdog_at"
    ]
   ],
   [
@@ -1826,41 +2147,8 @@
    "save",
    [
     "ledger",
-    "state.pending",
-    "state.unshown"
+    "state.in_flight"
    ]
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "--",
@@ -1868,25 +2156,21 @@
   ],
   [
    "call",
-   "switch",
-   "turn_on",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "switch.ecoflow_modbus_control"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
   ],
   [
    "save",
    [
     "ledger",
-    "monitor",
-    "state.action",
-    "state.pending",
-    "state.rate_changed_at",
-    "state.target",
-    "state.unshown",
-    "state.watchdog_at",
-    "state.writes_today",
-    "state.wrote"
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
    ]
   ],
   [
@@ -1897,10 +2181,42 @@
    "save",
    [
     "ledger",
-    "state.pending",
-    "state.retake",
-    "state.unshown"
+    "state.in_flight"
    ]
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "save",
+   [
+    "ledger"
+   ]
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "--",
+   "look"
   ],
   [
    "--",
@@ -1922,6 +2238,7 @@
     "state.pending",
     "state.phase",
     "state.reason",
+    "state.sent",
     "state.target"
    ]
   ],
@@ -2128,11 +2445,17 @@
     "hardware_brands": [],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r4",
+     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r5",
      "enabled:opt_in",
      "enter:hold",
      "write:modbus_control",
      "confirmed:modbus_control",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
      "write:battery_mode",
      "confirmed:battery_mode",
      "hand_back:plan_self_consume",
@@ -2146,12 +2469,13 @@
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
-     "silenced:modbus_control",
-     "write:modbus_control",
-     "confirmed:modbus_control",
-     "change:discharge_house",
-     "write:modbus_control",
-     "confirmed:modbus_control",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "expired:battery_mode",
      "hand_back:plan_self_consume",
      "write:modbus_control",
      "confirmed:modbus_control",
@@ -2203,6 +2527,7 @@
     "state.phased",
     "state.rate_changed_at",
     "state.rate_kw",
+    "state.recipe",
     "state.renew",
     "state.restore_values",
     "state.retake",
@@ -2248,20 +2573,46 @@
     "ledger",
     "state.pending",
     "state.sent",
+    "state.setpoint_writes_today",
     "state.unshown",
-    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
   ],
   [
    "call",
-   "select",
-   "select_option",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "select.ecoflow_battery_mode",
-    "option": "hold_battery"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.pending",
+    "state.renewals_today",
+    "state.unshown",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
@@ -2271,13 +2622,8 @@
    "save",
    [
     "ledger",
-    "state.pending",
-    "state.unshown"
+    "state.in_flight"
    ]
-  ],
-  [
-   "--",
-   "look"
   ],
   [
    "--",
@@ -2379,11 +2725,14 @@
     "hardware_brands": [],
     "hardware_failed": 0,
     "log": [
-     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r4",
+     "hardware_test_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r5",
      "enabled:opt_in",
      "enter:hold",
      "write:modbus_control",
      "confirmed:modbus_control",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
      "write:battery_mode",
      "confirmed:battery_mode",
      "hardware_test_stopped",
@@ -2393,7 +2742,7 @@
      "write:modbus_control",
      "confirmed:modbus_control",
      "handed_back:hardware_test_deadline",
-     "verify_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r4"
+     "verify_started:V5.1.37.13 | ef_powerocean_tcpmodbus 2.14.4 r5"
     ],
     "needs": [],
     "phase": "idle",
@@ -2432,6 +2781,7 @@
     "state.phased",
     "state.rate_changed_at",
     "state.rate_kw",
+    "state.recipe",
     "state.renew",
     "state.restore_values",
     "state.retake",
@@ -2477,20 +2827,46 @@
     "ledger",
     "state.pending",
     "state.sent",
+    "state.setpoint_writes_today",
     "state.unshown",
-    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
   ],
   [
    "call",
-   "select",
-   "select_option",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "select.ecoflow_battery_mode",
-    "option": "hold_battery"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.pending",
+    "state.renewals_today",
+    "state.unshown",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
@@ -2500,8 +2876,7 @@
    "save",
    [
     "ledger",
-    "state.pending",
-    "state.unshown"
+    "state.in_flight"
    ]
   ],
   [
@@ -2509,12 +2884,34 @@
    "look"
   ],
   [
-   "--",
-   "look"
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
    "look"
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
   ],
   [
    "--",
@@ -2623,6 +3020,12 @@
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
      "hand_back:shadow_only",
      "write:battery_mode",
      "would_do:hold",
@@ -2674,6 +3077,7 @@
     "state.phased",
     "state.rate_changed_at",
     "state.rate_kw",
+    "state.recipe",
     "state.renew",
     "state.restore_values",
     "state.retake",
@@ -2719,20 +3123,46 @@
     "ledger",
     "state.pending",
     "state.sent",
+    "state.setpoint_writes_today",
     "state.unshown",
-    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
   ],
   [
    "call",
-   "select",
-   "select_option",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "select.ecoflow_battery_mode",
-    "option": "hold_battery"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.pending",
+    "state.renewals_today",
+    "state.unshown",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
@@ -2742,8 +3172,7 @@
    "save",
    [
     "ledger",
-    "state.pending",
-    "state.unshown"
+    "state.in_flight"
    ]
   ],
   [
@@ -2751,12 +3180,34 @@
    "look"
   ],
   [
-   "--",
-   "look"
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
    "look"
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
   ],
   [
    "--",
@@ -2830,6 +3281,12 @@
     "state.target",
     "state.written",
     "state.wrote"
+   ]
+  ],
+  [
+   "save",
+   [
+    "state.recipe"
    ]
   ],
   [
@@ -4387,6 +4844,12 @@
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
      "hand_back:no_plan_now",
      "write:battery_mode",
      "confirmed:battery_mode",
@@ -4523,6 +4986,7 @@
     "state.phased",
     "state.rate_changed_at",
     "state.rate_kw",
+    "state.recipe",
     "state.renew",
     "state.restore_values",
     "state.retake",
@@ -4568,20 +5032,46 @@
     "ledger",
     "state.pending",
     "state.sent",
+    "state.setpoint_writes_today",
     "state.unshown",
-    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
   ],
   [
    "call",
-   "select",
-   "select_option",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "select.ecoflow_battery_mode",
-    "option": "hold_battery"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.pending",
+    "state.renewals_today",
+    "state.unshown",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
@@ -4591,8 +5081,7 @@
    "save",
    [
     "ledger",
-    "state.pending",
-    "state.unshown"
+    "state.in_flight"
    ]
   ],
   [
@@ -4600,12 +5089,34 @@
    "look"
   ],
   [
-   "--",
-   "look"
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
    "look"
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
   ],
   [
    "call",
@@ -4707,6 +5218,7 @@
     "state.phased",
     "state.rate_changed_at",
     "state.rate_kw",
+    "state.recipe",
     "state.renew",
     "state.restore_values",
     "state.retake",
@@ -4752,20 +5264,46 @@
     "ledger",
     "state.pending",
     "state.sent",
+    "state.setpoint_writes_today",
     "state.unshown",
-    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
   ],
   [
    "call",
-   "select",
-   "select_option",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "select.ecoflow_battery_mode",
-    "option": "hold_battery"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.pending",
+    "state.renewals_today",
+    "state.unshown",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
@@ -4775,8 +5313,7 @@
    "save",
    [
     "ledger",
-    "state.pending",
-    "state.unshown"
+    "state.in_flight"
    ]
   ],
   [
@@ -4784,12 +5321,34 @@
    "look"
   ],
   [
-   "--",
-   "look"
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
    "look"
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
   ],
   [
    "--",
@@ -4800,9 +5359,23 @@
    "look"
   ],
   [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
    "save",
    [
-    "gate"
+    "gate",
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
    ]
   ],
   [
@@ -4810,8 +5383,34 @@
    "look"
   ],
   [
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
+  ],
+  [
    "--",
    "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
   ],
   [
    "end",
@@ -4840,7 +5439,18 @@
      "write:modbus_control",
      "confirmed:modbus_control",
      "write:battery_mode",
-     "confirmed:battery_mode"
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode"
     ],
     "needs": [],
     "phase": "active",
@@ -4873,6 +5483,7 @@
    [
     "ledger",
     "monitor",
+    "state.in_flight",
     "state.pending",
     "state.phase",
     "state.reason",
@@ -4927,7 +5538,8 @@
   [
    "save",
    [
-    "reports"
+    "reports",
+    "state.recipe"
    ]
   ],
   [
@@ -6008,13 +6620,26 @@
      "confirmed:modbus_control",
      "write:battery_mode",
      "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
+     "renew:battery_mode",
+     "write:battery_mode",
+     "confirmed:battery_mode",
      "hand_back:no_plan_now",
      "write:battery_mode",
      "confirmed:battery_mode",
      "write:modbus_control",
      "confirmed:modbus_control",
      "handed_back:no_plan_now",
-     "verify_started:V5.1.37.13 | ef_powerocean_tcpmodbus 9.9.9 r4",
+     "plan_proved:normal",
+     "verify_started:V5.1.37.13 | ef_powerocean_tcpmodbus 9.9.9 r5",
      "enter:hold",
      "write:modbus_control",
      "confirmed:modbus_control",
@@ -6096,6 +6721,7 @@
     "state.phased",
     "state.rate_changed_at",
     "state.rate_kw",
+    "state.recipe",
     "state.renew",
     "state.restore_values",
     "state.retake",
@@ -6141,20 +6767,46 @@
     "ledger",
     "state.pending",
     "state.sent",
+    "state.setpoint_writes_today",
     "state.unshown",
-    "state.writes_today",
     "state.written",
     "state.wrote"
    ]
   ],
   [
    "call",
-   "select",
-   "select_option",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
    {
-    "entity_id": "select.ecoflow_battery_mode",
-    "option": "hold_battery"
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
    }
+  ],
+  [
+   "--",
+   "look"
+  ],
+  [
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.pending",
+    "state.renewals_today",
+    "state.unshown",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
@@ -6164,8 +6816,7 @@
    "save",
    [
     "ledger",
-    "state.pending",
-    "state.unshown"
+    "state.in_flight"
    ]
   ],
   [
@@ -6173,12 +6824,34 @@
    "look"
   ],
   [
-   "--",
-   "look"
+   "call",
+   "ef_powerocean_tcpmodbus",
+   "set_battery_command",
+   {
+    "device_id": "PLANT",
+    "expire_in": 60,
+    "mode": "hold_battery"
+   }
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight",
+    "state.renewals_today",
+    "state.watchdog_at"
+   ]
   ],
   [
    "--",
    "look"
+  ],
+  [
+   "save",
+   [
+    "ledger",
+    "state.in_flight"
+   ]
   ],
   [
    "call",

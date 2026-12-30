@@ -79,7 +79,7 @@ class _RegistryPlant:
         owner = MockConfigEntry(domain=platform, entry_id="ENTRY", options=dict(self.entry_options))
         owner.add_to_hass(hass)
         self.owner = owner
-        device = dr.async_get(hass).async_get_or_create(
+        device = self.device = dr.async_get(hass).async_get_or_create(
             config_entry_id=owner.entry_id, identifiers={(platform, "plant")}, name="Plant",
             manufacturer=fixture["manufacturer"], sw_version=self.sw_version,
         )
@@ -116,9 +116,17 @@ class _RegistryPlant:
     def services(self) -> tuple[str, ...]:
         return ()
 
+    @property
+    def device_id(self) -> str:
+        """The plant's device in the registry (the one an integration's action names)."""
+        return str(self.device.id)
+
     def _handler(self, domain: str, service: str) -> Any:
         async def handle(call: ServiceCall) -> None:
-            self.calls.append((domain, service, dict(call.data)))
+            # The plant's device by a name of its own: the registry's id differs from run to run.
+            shown = {key: "PLANT" if key == "device_id" and value == self.device_id else value
+                     for key, value in call.data.items()}
+            self.calls.append((domain, service, shown))
             if self.raises:
                 raise HomeAssistantError("Modbus write failed")
             self.take(domain, service, dict(call.data))
@@ -222,7 +230,20 @@ class EcoflowPlant(_RegistryPlant):
         self.fake = PowerOcean(commands.ECOFLOW_CONTROL, dict(ECOFLOW_STATES), idle_kw=-sigen.HOUSE_KW)
         super().__init__(hass)
 
+    def services(self) -> tuple[str, ...]:
+        # The timed command (`commands.ECOFLOW_EXPIRE_CONTROL`, on the integration releases that have it).
+        return (f"{commands.ECOFLOW_DOMAIN}.{commands.ECOFLOW_COMMAND_SERVICE}",)
+
     def take(self, domain: str, service: str, data: dict[str, Any]) -> None:
+        if domain == commands.ECOFLOW_DOMAIN:
+            # `set_battery_command` (`control.py` `async_set_command`): the inverter's device, the mode, its power and
+            # the expiry; refused for a mode other than Automatic while Modbus Control does not hold the inverter.
+            assert service == commands.ECOFLOW_COMMAND_SERVICE and data.get("device_id") == self.device_id, data
+            if data["mode"] != "automatic" and not self.fake.awake():
+                raise HomeAssistantError("Modbus control is off")
+            power = data.get("power")
+            self.fake.command_call(data["mode"], None if power is None else float(power), data.get("expire_in"))
+            return
         entity_id = data["entity_id"]
         role = _ECOFLOW_ROLES[next(key for key, value in self.entity.items() if value == entity_id)]
         value: Any = service == "turn_on" if domain == "switch" else data.get("value", data.get("option"))
@@ -669,3 +690,77 @@ async def test_the_export_limit_runs_as_its_own_instance_beside_the_battery(worl
     world.end(again)
     await again.async_shutdown()
     world.check("export_instance")
+
+
+# ---- EcoFlow's timed command (`commands.ECOFLOW_EXPIRE_CONTROL`), not recorded ---------------------------------------
+
+
+def _ecoflow_calls(world: World) -> list[tuple[str, str]]:
+    return [(row[1], row[2]) for row in world.recorder.log if row[0] == "call"]
+
+
+@_for("ecoflow")
+async def test_ecoflow_writes_the_timed_command_only_on_a_release_that_has_it(world: World) -> None:
+    timed = (commands.ECOFLOW_DOMAIN, commands.ECOFLOW_COMMAND_SERVICE)
+    world.version = "2.16.0"  # a release whose action was not read: the brand's own recipe, as before
+    control = await world.running()
+    await world.looks(control, 8)
+    assert control.executor is not None and control.executor.control.recipe == ""
+    assert timed not in _ecoflow_calls(world) and ("select", "select_option") in _ecoflow_calls(world)
+    # Updated to a release with the action (its check passed on the new key): the executor changes recipe only once
+    # it holds nothing.
+    world.version = "2.14.4"
+    world.passed(control)
+    await world.looks(control, 2)
+    assert control.executor.control.recipe == "" and control.executor.state.phase == "active"
+    world.plan = None  # the plan leaves the battery: handed back
+    await world.looks(control, 4)
+    world.recorder.log.clear()
+    world.plan = ("hold", 0.0, None)
+    await world.looks(control, 20)  # past the re-arm after a hand-back (`executor.REARM_S`)
+    assert control.executor.control.recipe == "expire_in" and control.executor.state.phase == "active"
+    assert _ecoflow_calls(world).count(timed) >= 3 and ("number", "set_value") not in _ecoflow_calls(world)
+    await control.async_shutdown()
+
+
+@_for("ecoflow")
+async def test_ecoflow_the_integrations_expired_event_is_a_command_not_obeyed(world: World) -> None:
+    control = await world.running()
+    await world.looks(control, 6)
+    executor = control.executor
+    assert executor is not None and executor.control.recipe == "expire_in" and executor.state.phase == "active"
+    # Another inverter's lapse is not this one's.
+    world.hass.bus.async_fire(commands.ECOFLOW_EXPIRED_EVENT, {"device_id": "another", "mode": "hold_battery"})
+    await world.hass.async_block_till_done()
+    await world.looks(control, 2)
+    assert executor.state.phase == "active"
+    world.hass.bus.async_fire(
+        commands.ECOFLOW_EXPIRED_EVENT, {"device_id": world.plant.device_id, "mode": "hold_battery"},
+    )
+    await world.hass.async_block_till_done()
+    await world.looks(control, 4)
+    assert executor.state.blocked == "not_obeyed:hold:expired", executor.state
+    kinds = [row.get("kind") for row in control.log]
+    assert "command_expired" in kinds and "lease_lapsed" in kinds
+    await control.async_shutdown()
+
+
+@_for("ecoflow")
+async def test_ecoflow_an_expiry_shown_already_past_is_a_command_not_obeyed(world: World) -> None:
+    registry = er.async_get(world.hass)
+    status = registry.async_get_or_create(
+        "sensor", "ef_powerocean_tcpmodbus", f"{_ECOFLOW}control_status", device_id=world.plant.device_id,
+        config_entry=world.plant.owner, suggested_object_id="ecoflow_control_status",
+    )
+    ahead = (START + timedelta(hours=1)).isoformat()
+    world.hass.states.async_set(status.entity_id, "active", {"in_control": True, "expires_at": ahead})
+    control = await world.running()
+    await world.looks(control, 6)
+    executor = control.executor
+    assert executor is not None and executor.state.phase == "active"
+    world.hass.states.async_set(
+        status.entity_id, "active", {"in_control": True, "expires_at": dt_util.as_utc(world.now - TICK * 2)},
+    )
+    await world.looks(control, 3)
+    assert executor.state.blocked == "not_obeyed:hold:expired", executor.state
+    await control.async_shutdown()

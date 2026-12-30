@@ -136,6 +136,11 @@ class ExecInputs:
     #: For the export limit: what the site's battery charges and its chargers draw now (kW), where read: an import
     #: up to it under a curtail is theirs (`monitor`'s `import_rose`).
     excused_import_kw: float | None = None
+    #: The battery's integration says SpotNav's own timed command expired (`commands.Expiry.lapse_event` fired for
+    #: the plant since the last look, or `Expiry.lapse_at` reads a time already past): on a recipe whose lapse is a
+    #: command not obeyed (`Expiry.lapse_not_obeyed`) the running command is handed back and the control blocked,
+    #: outside the expiry test. The shell sets it.
+    lease_lapsed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,6 +259,9 @@ class ExecState:
     writes_today: int = 0
     #: The hold variant this executor runs (`BrandControl.variant`), stored so a restart hands back with it.
     variant: str | None = None
+    #: The recipe variant this executor runs (`BrandControl.recipe`), stored so a restart hands back with it; `None`:
+    #: the brand's own recipe (or a state from before variants: the control given, which is the brand's own).
+    recipe: str | None = None
     #: Since when an idle hold's battery has charged (`HOLD_CHARGE_S`); not stored.
     charging_since: datetime | None = None
     #: Since when a hold's battery has discharged (`HOLD_DISCHARGE_S`); not stored.
@@ -387,7 +395,8 @@ class ExecState:
             "phased": self.phased,
             "phase_kw": None if self.phase_kw is None else list(self.phase_kw),
             "setpoint_writes_today": self.setpoint_writes_today,
-        } | self._settle_dict() | self._renewal_dict() | self._late_dict() | self._misses_dict()
+        } | ({"recipe": self.recipe} if self.recipe else {}) | self._settle_dict() | self._renewal_dict() \
+            | self._late_dict() | self._misses_dict()
 
     def unread_own_dict(self) -> dict[str, Any]:
         """For the diagnostics only, never stored: the looks carried by the integration's word (`unread_own_looks`),
@@ -555,6 +564,7 @@ class ExecState:
             day=text("day"),
             writes_today=writes if isinstance(writes, int) and not isinstance(writes, bool) and writes >= 0 else 0,
             variant=text("variant"),
+            recipe=text("recipe"),
             unsure=names("unsure"),
             retake=data.get("retake") is True,
             phased=data.get("phased") is True,

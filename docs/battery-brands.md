@@ -840,6 +840,20 @@ the whole charge on one phase, since EcoFlow does not say how a three-phase unit
 default powers are kept by the integration; SpotNav leaves the last rate it used in Charge Battery and Discharge
 Battery, which matters only if you select those modes yourself.
 
+**The timed command.** On EF-PowerOcean-TcpModbus 2.7.0 up to 2.15.x, where the integration has the action
+`ef_powerocean_tcpmodbus.set_battery_command`, SpotNav writes hold, grid charge and discharge through that action
+with `expire_in` 60 seconds and renews it every 20 seconds while the action runs, instead of setting the power and
+Battery Mode itself; covering the house and the hand-back still set Battery Mode to Automatic. So the command also
+ends about a minute after SpotNav alone stalls, not only when Home Assistant stops. The choice is made when control
+starts and kept until it ends; on 2.16 or later, or a version SpotNav cannot read, it writes the entities as above.
+If the integration reports that a command expired, or its Control Status shows an expiry already past, while
+SpotNav still renews it, SpotNav counts it as a command not obeyed and hands the battery back without retrying; a
+command that ran out because SpotNav itself stopped renewing is handed back the same way, as a change it did not
+make. The cap on a
+grid charge for Home Assistant being down stays until both the command's timer and the inverter's heartbeat have
+been measured on your firmware; until then they count as stated, not measured. On this recipe the hardware test
+times the command's timer.
+
 **Two of the integration's settings** (EF-PowerOcean-TcpModbus → Configure) hold control, the hardware test and a
 test action back until they are right; the checklist names them. **Battery Hold** must be *Emulated*: *Native*
 switches the battery off in the inverter, which a plain PowerOcean ignored, and the inverter keeps it when Home

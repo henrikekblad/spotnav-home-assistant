@@ -50,6 +50,8 @@ class Life:
         def _tou_load(self, data: Any) -> None: ...
         async def _async_tou_hand_back(self, reason: str) -> None: ...
         async def _async_tou_task_end(self) -> None: ...
+        # The integration's lapse event (`expiry.py`).
+        def _stop_lapse_watch(self) -> None: ...
 
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
@@ -95,6 +97,7 @@ class Life:
         running hardware test is still handed back through this control first."""
         self._halted = True
         self._stop_fuse_watch()
+        self._stop_lapse_watch()
         if self._timer_cancel is not None:
             self._timer_cancel()
             self._timer_cancel = None
@@ -278,6 +281,7 @@ class Life:
         self._closed = True
         self.phase_wait.clear(self.hass)
         self._stop_fuse_watch()
+        self._stop_lapse_watch()
         if self._timer_cancel is not None:
             self._timer_cancel()
             self._timer_cancel = None

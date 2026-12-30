@@ -89,6 +89,7 @@ SKIPPED: frozenset[tuple[str, str]] = frozenset({
     ("Expiry", "measured_phases"),
     ("Expiry", "integration"),
     ("HoldVariant", "note"),
+    ("RecipeVariant", "note"),
     ("AutonomousImport", "why"),
     ("ImportLimitPhases", "field_tested"),
 })
@@ -107,6 +108,16 @@ OMITTED_AT_DEFAULT: frozenset[tuple[str, str]] = frozenset({
     ("BrandControl", "stop_leads"),
     ("Role", "sent_by"),
     ("BrandControl", "unread_own"),
+    # A service role's call built by its recipe, and the recipe variants by integration release (EcoFlow's timed
+    # command): in a recipe's form as soon as it has one.
+    ("Role", "call"),
+    ("BrandControl", "recipe"),
+    ("BrandControl", "recipe_variants"),
+    # An expiry's backstop when Home Assistant stops, and a lapse read as a command not obeyed.
+    ("Expiry", "backstop"),
+    ("Expiry", "lapse_not_obeyed"),
+    ("Expiry", "lapse_event"),
+    ("Expiry", "lapse_at"),
 })
 
 #: The scenarios left out of the fingerprint, by the start of their name (the last part of a part's key): those
@@ -200,10 +211,10 @@ def _hash(value: Any) -> str:
 
 def _rig_brand(rig: str) -> str:
     """The brand key of a golden rig: `export_<brand>` is the export control, `<brand>_phased` the brand's phased
-    control."""
+    control, `<brand>__<recipe>` one of the brand's recipe variants (`BrandControl.recipe_variants`)."""
     if rig.startswith("export_"):
         return f"export:{rig.removeprefix('export_')}"
-    return rig.removesuffix("_phased")
+    return rig.split("__", 1)[0].removesuffix("_phased")
 
 
 def _golden_writes(fixtures: Path) -> dict[str, dict[str, Any]]:

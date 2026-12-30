@@ -77,6 +77,12 @@ class Inputs:
 
         def _hold_charges(self) -> bool: ...
 
+        # The recipe variant of the loaded integration release (`per_phase.py`), and its timed command's lapse as
+        # the integration tells it (`expiry.py`).
+        def recipe_name(self, control: BrandControl | None) -> str: ...
+
+        def _lease_lapsed(self, now: datetime, control: BrandControl) -> bool: ...
+
     # `BatteryControl`'s own, which this mixin works on.
     hass: HomeAssistant
     #: The frozen battery-reading rule (`battery/power_freeze.py`).
@@ -85,12 +91,18 @@ class Inputs:
     # ---- reads
 
     def _executor(self) -> Executor | None:
+        """The battery's executor, built on first use, running the recipe variant of the integration's loaded
+        release (`recipe_name`): as it is built, and changed to it once it holds nothing (`Executor.use_recipe`), so
+        control, the routine and a person's hardware test all write by the same recipe."""
         if self.executor is None:
             self.facts = self._read_facts()
             control = control_for(self.facts.control_brand)
             if control is None:
                 return None
+            control = control.with_recipe(self.recipe_name(control))
             self.executor = Executor(control, watchdog_s=self._watchdog_s)
+        elif self.executor.control.recipe_variants or self.executor.control.recipe:
+            self.executor.use_recipe(self.recipe_name(self.executor.control))
         return self.executor
 
     def _battery_power(self) -> tuple[float | None, float | None]:
@@ -399,6 +411,7 @@ class Inputs:
             takeover=options.ai_takeover_ack,
             own_import_a=self._own_import_a(control_for(self.facts.control_brand), live=True),
             plants=package_plants(self.hass, config, control),
+            lease_lapsed=self._lease_lapsed(now, control),
         )
 
     def _hold_allowed(self, options: gate.Options) -> bool:
