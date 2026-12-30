@@ -149,6 +149,7 @@
   "issue.heldByCharger": "Laderens egen timeplan eller lastbalansering holder tilbake ladingen, så den har ikke startet.",
   "issue.carRefuses": "Bilen tar ikke imot strøm ved {soc} % selv om målet er {target} %. Start ladingen i bilens app.",
   "issue.carRefusesNoLevel": "Bilen tar ikke imot strøm selv om målet ikke er nådd. Start ladingen i bilens app.",
+  "issue.startNotTaken": "Bilen begynte ikke å lade da SpotNav startet ladingen. Sjekk bilens egen ladetimer eller ladeplan, eller koble ut kabelen og koble den inn igjen.",
   "issue.circuitLimited": "Easee-kursens egen dynamiske grense holder laderen på {limit}, under det SpotNav har satt. Den settes i Easee (appen, en Equalizer eller en automasjon); SpotNav endrer den ikke.",
   "issue.fuseExceededLbOff": "Nettet gikk over hovedsikringen din ({peak} på {phase}, sikring {fuse}) mens lastbalanseringen er slått av. Slå på lastbalanseringen, eller sjekk hovedsikringens størrelse i anleggets innstillinger.",
   "issue.chargerDisabled": "Laderens egen aktiveringsbryter er av, så den kan ikke starte. Slå den på i laderens innstillinger.",

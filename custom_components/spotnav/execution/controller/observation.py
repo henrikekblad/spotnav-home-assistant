@@ -73,6 +73,7 @@ class Observation(ChargerHost):
         self._observe_car_idle()
         self._top_off_tick()
         self._observe_own_stop()
+        self._start_not_taken.observe(charging=self.charging, connected=self.adapter.vehicle_connected())
         # The hold's memory before the report: the core decides the report at once.
         before = self._hold_state
         report = self._core_report_begin()
@@ -129,6 +130,7 @@ class Observation(ChargerHost):
         """A person stopped or paused the charger (the card, the app, a button) even where no stop was sent: what
         stops it now is theirs, never undone when the charger is handed back."""
         self._set_own_stop(False)
+        self._start_not_taken.note_stop()
 
     def _observe_own_stop(self) -> None:
         """A charge or an "on" control seen while no stop of ours is on its way: something started the charger, so

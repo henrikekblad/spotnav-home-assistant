@@ -8,6 +8,12 @@ then (`current_fiscal`). Yesterday is included so a session that runs past midni
 The market and its fees are the charger's price source's (`pricing/price_source.py`). A session in the source's
 area is priced with the source's fees; a session in an area the source does not cover (one the charger used
 before) with the charger's own stored row for that area, as always.
+
+A charger with no status sensor is seen charging by its charge control alone; while that control is unavailable
+(its integration loaded, the charger's side gone: a Zaptec switch, which Zaptec takes away when no command is valid)
+nothing says it (`ChargerAdapter.charging_observation` is `None`), and the session would stay open for hours
+(`recorder.UNREADABLE_CLOSE_S`). The charger's own measured current, or its power, read idle then is the charge seen
+stopped (`charging_observation`): the session ends as any stopped charge does.
 """
 
 from __future__ import annotations
@@ -22,7 +28,9 @@ from homeassistant.util import dt as dt_util
 
 from .. import time_zones
 from ..const import GUEST_VEHICLE_ID
+from ..execution.chargers.base import entities_offline
 from ..execution.controller import ChargingController
+from ..execution.power_energy import read_power_w
 from ..execution.solar_execution import solar_execution_state, SolarExecutionState
 from ..planning.auto_controller import fiscal_choice_for
 from ..planning.auto_settings import AutoSettings, STRATEGY_HYBRID, STRATEGY_SOLAR
@@ -112,6 +120,43 @@ def pause_facts(
     )
 
 
+#: At or below this the charger's measured current (A, its highest phase) or power (W) is no charge: the card's own
+#: idle marks (`api/charge_bar.py`).
+IDLE_CURRENT_A: Final = 0.5
+IDLE_POWER_W: Final = 100.0
+
+
+def _reads_idle(hass: HomeAssistant, controller: ChargingController) -> bool:
+    """Whether the charger's own measured current (every one of its sensors reading a number) or, without any, its
+    power reads idle now."""
+    adapter = controller.adapter
+    if adapter.current_entity_ids:
+        # One per phase, each must read; otherwise the highest that reads.
+        phases = adapter.measured_phase_currents_a()
+        if phases is not None:
+            return all(value is not None and value <= IDLE_CURRENT_A for value in phases)
+        highest = adapter.measured_current_a()
+        return highest is not None and highest <= IDLE_CURRENT_A
+    for entity_id in (controller.own_power_entity_id, controller.power_entity_id):
+        power = read_power_w(hass, entity_id)
+        if power is not None:
+            return power <= IDLE_POWER_W
+    return False
+
+
+def charging_observation(hass: HomeAssistant, controller: ChargingController) -> bool | None:
+    """Whether the charger is charging for the session record (`ChargerAdapter.charging_observation`), and, for a
+    charger with no status sensor whose charge control is unavailable while its integration is loaded, `False` when
+    its measured current or power reads idle (see the module)."""
+    adapter = controller.adapter
+    observed = adapter.charging_observation()
+    if observed is not None or adapter.status_entity_id:
+        return observed
+    if not entities_offline(hass, tuple(adapter.path.entity_ids())):
+        return None
+    return False if _reads_idle(hass, controller) else None
+
+
 def session_facts(hass: HomeAssistant, controller: ChargingController) -> SessionFacts:
     charger_id = controller.entry_id
     store = domain_data(hass).auto_store
@@ -145,7 +190,7 @@ def session_facts(hass: HomeAssistant, controller: ChargingController) -> Sessio
     data = charger_data(hass, charger_id)
     identifier = None if data is None else data.identifier
     return SessionFacts(
-        charging=adapter.charging_observation(),
+        charging=charging_observation(hass, controller),
         connected=adapter.vehicle_connected(),
         register_kwh=adapter.energy_register_kwh(),
         register_integrated=controller.energy_from_power,

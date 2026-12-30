@@ -260,6 +260,7 @@ export const STATUS_WORDING: Readonly<Record<StatusCode, TranslationKey>> = {
   held_by_charger: "issue.heldByCharger",
   car_start_made: "status.carStartMade",
   car_refuses: "issue.carRefuses",
+  start_not_taken: "issue.startNotTaken",
   charger_circuit_limited: "issue.circuitLimited",
   charger_disabled: "issue.chargerDisabled",
   charger_own_mode: "issue.ownMode",

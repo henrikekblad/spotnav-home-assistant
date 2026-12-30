@@ -133,6 +133,23 @@ class CarRefusal(ChargerHost):
             return None
         return {"at": memory.told_at, "soc_percent": memory.level_percent, "target": memory.target_percent}
 
+    @property
+    def start_not_taken_since(self) -> datetime | None:
+        """When a start the car did not take was asked (`execution/start_not_taken.py`), or `None`: also while another
+        reason the car takes nothing is said or holds (the car refusing the offered current, load balancing's pause, a
+        phase switch settling, the car ending the charge by itself, a discharge)."""
+        if (
+            self._car_start_memory().line is not None
+            or self.paused_by_balancing
+            or self.phase_switch_settling
+            or self.hands_off
+            or self._car_finished()
+        ):
+            return None
+        return self._start_not_taken.since(
+            dt_util.utcnow(), charging=self.charging, connected=self.adapter.vehicle_connected()
+        )
+
     def _car_start_subject(self) -> tuple[str | None, float | None]:
         """The car at this charger and its target: the plan's, for the plan's charge, else what the settings name
         (`set_car_start_target`)."""

@@ -149,6 +149,7 @@
   "issue.heldByCharger": "Laturin oma aikataulu tai kuormanhallinta pidättää latausta, joten se ei ole alkanut.",
   "issue.carRefuses": "Auto ei ota virtaa vastaan tasolla {soc} %, vaikka tavoite on {target} %. Käynnistä lataus auton sovelluksessa.",
   "issue.carRefusesNoLevel": "Auto ei ota virtaa vastaan, vaikka tavoitetta ei ole saavutettu. Käynnistä lataus auton sovelluksessa.",
+  "issue.startNotTaken": "Auto ei alkanut latautua, kun SpotNav käynnisti latauksen. Tarkista auton oma latausajastin tai latausaikataulu, tai irrota kaapeli ja kytke se uudelleen.",
   "issue.circuitLimited": "Easee-piirin oma dynaaminen raja pitää tämän laturin arvossa {limit}, alle SpotNavin asettaman. Se asetetaan Easeessa (sovellus, Equalizer tai automaatio); SpotNav ei muuta sitä.",
   "issue.fuseExceededLbOff": "Verkkovirta ylitti pääsulakkeesi ({peak} vaiheella {phase}, sulake {fuse}), kun kuormanhallinta on pois päältä. Ota kuormanhallinta käyttöön tai tarkista pääsulakkeen koko laitoksen asetuksista.",
   "issue.chargerDisabled": "Laturin oma käyttöönottokytkin on pois päältä, joten lataus ei voi alkaa. Kytke se päälle laturin asetuksista.",

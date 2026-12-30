@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from ..session_runner import CommandOutcome
     from ..session_runner import FeedToken
     from ..session_runner import SessionRunner
+    from ..start_not_taken import StartNotTakenWatch
     from ..switched_current import SwitchedCurrent
     from ..switched_current import SwitchedCurrentValue
     from ..target_stop import EstimateCheck
@@ -191,6 +192,7 @@ class ChargerHost(Protocol):
     _start_cause: tuple[str, datetime] | None
     _start_held_back: bool
     _start_in_flight: bool
+    _start_not_taken: StartNotTakenWatch
     _start_reserve: Callable[[float | None], None] | None
     _start_retry_cancel: Callable[[], None] | None
     _start_retry_count: int
@@ -813,6 +815,8 @@ class ChargerHost(Protocol):
     def start_held_unwritten(self) -> bool: ...
     @property
     def start_needs_a(self) -> float: ...
+    @property
+    def start_not_taken_since(self) -> datetime | None: ...
     @property
     def start_pending(self) -> bool: ...
     @property
