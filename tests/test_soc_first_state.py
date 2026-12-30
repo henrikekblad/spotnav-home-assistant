@@ -140,3 +140,63 @@ async def test_with_no_vehicle_to_wait_for_nothing_is_listened_to(hass: HomeAssi
 
     assert reader._arrival_cancel is None and reader._arrival_watched == ()  # noqa: SLF001
     reader.async_shutdown()
+
+
+async def test_a_stored_car_not_loaded_yet_is_waited_for_not_swapped_for_the_other_car(
+    hass: HomeAssistant, transport: Any
+) -> None:
+    """A restart where the other car's integration loads before the stored car's: the planner waits for the stored
+    car's level rather than planning from the other car's, and plans for the stored car once it reads. Before, the
+    other car was the only candidate and the plan was made from its level."""
+    from custom_components.spotnav.vehicles.vehicle_discovery import resolve_target_vehicle
+
+    from .world import vehicle_device
+
+    with freeze_time(NOW) as frozen:
+        serve_prices(transport)
+        charger, car, soc_entity = await charger_and_car(hass, soc_percent="80")
+        other = vehicle_device(hass, unique_id="the_other_car", name="Other")["device_id"]
+        # Home Assistant starts again: the stored car's integration has not loaded, the other car's has.
+        held = {
+            entry.entity_id: hass.states.get(entry.entity_id)
+            for entry in er.async_entries_for_device(er.async_get(hass), car)
+        }
+        for entity_id in held:
+            hass.states.async_remove(entity_id)
+        frozen.tick(timedelta(minutes=1))
+        assert await hass.config_entries.async_reload(charger.entry_id)
+        await hass.async_block_till_done()
+
+        assert resolve_target_vehicle(hass, car)[0] is None
+        preview = preview_for(hass, charger.entry_id)
+        first = await preview.async_recalculate()
+        assert (first.state, first.reason) == ("incomplete_settings", "target_soc_unknown")
+        assert first.vehicle_id != other
+
+        frozen.tick(timedelta(seconds=1))
+        for entity_id, state in held.items():
+            if entity_id != soc_entity and state is not None:
+                hass.states.async_set(entity_id, state.state, state.attributes)
+        hass.states.async_set(soc_entity, "40", _BATTERY)
+        await hass.async_block_till_done()
+
+        assert resolve_target_vehicle(hass, car)[0] == car
+        snapshot = preview.snapshot()
+        assert snapshot.reason != "target_soc_unknown", "the stored car's level that arrived was never planned on"
+        assert snapshot.proposal is not None and snapshot.vehicle_id == car
+
+
+async def test_a_stored_car_that_is_gone_still_resolves_to_the_only_car(hass: HomeAssistant) -> None:
+    """Only a car still registered is waited for: a removed one, or one whose entities read, gives way to the only
+    candidate as before."""
+    from custom_components.spotnav.vehicles.vehicle_discovery import resolve_target_vehicle
+
+    from .world import vehicle_device
+
+    car = vehicle_device(hass, unique_id="the_only_car", name="Car")["device_id"]
+    removed = vehicle_device(hass, unique_id="removed_car", name="Removed")["device_id"]
+    dr.async_get(hass).async_remove_device(removed)
+    await hass.async_block_till_done()
+
+    assert resolve_target_vehicle(hass, removed)[0] == car
+    assert resolve_target_vehicle(hass, "a-car-never-registered")[0] == car
