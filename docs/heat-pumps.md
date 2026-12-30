@@ -259,6 +259,23 @@ three times a day. Without a heat pump meter and without a calculated supply rea
 line under the switch asks you to choose the meter. A failed check stops control; turn the switch off and on to try
 again after checking the wiring.
 
+**On the meter alone, at the compressor's lowest speed.** An inverter compressor asked for less heat often turns down
+to its least speed instead of stopping (a CTC GSi 12 at 20 rps draws about 460 W against 600–700 W heating in mild
+weather), so its power can never fall to 70 %. SpotNav learns that floor from the meter's own 5-minute figures (the
+lowest level it holds steady for 15 minutes, well under the heating level; a pump that runs at one level has none)
+and keeps it two weeks. Where the floor lies above 70 % of the moment's power, a fall to the floor (within 10 % of
+it) that holds, with the relay closed, for the last 10 of the 20 minutes counts as the effect, and the return must
+come back above the floor. It still takes two such tries on different occasions, each with its return. Where the
+power already lies at the floor (less than 80 W above that band), not even this can be seen: SpotNav starts no try
+and writes nothing, and looks again an hour later.
+
+**Why nothing happens yet.** While the check waits, the line under the switch says how the last try ended (no clear
+drop, the power did not come back, one try passed and one more is needed, the compressor already at its lowest
+level, a hot-water run began, or ended early for another reason) and what it waits for (a moment when the pump
+heats, a safety rule, the next try's time, or the day's writes). A failed check says what it saw. While controlling
+on the normal curve, the line says when the next lowering comes, or that the plan has nothing to lower ahead. Every
+try that ends, early or not, is logged at INFO with its reason (`SpotNav heat control: the check of … ended …`).
+
 **The rules** (fixed, no settings):
 
 * SpotNav lowers only where its plan lowers (the expensive hours, the hours the import target or the fuse is tight, or
@@ -457,6 +474,12 @@ They are no dead-man: while Home Assistant runs, the integration keeps the hold 
 which the integration takes as "release": nothing more is written and the pump is back on its own curve within five
 minutes. So if Home Assistant or the link to the pump stops, the lowering ends by itself within five minutes; while
 Home Assistant runs, it is SpotNav's rules that end it. An override that someone else holds is left alone.
+
+**CTC controllers that ignore the override.** On CTC RS485 controllers with display software from 2017 to early 2020
+(CTC BMS register list 17003548), the volatile curve override (`ctc_bms` register 1023) is accepted without a Modbus
+error but has no effect on the curve. The check then sees no fall of the calculated supply and fails. Such pumps are
+left with the stored curve adjustment (register 61517, as a **Heating curve offset** you choose; a stored setting,
+written sparingly as NIBE's above) or a relay on the pump's external input (**Relay**).
 
 **Thermia Genesis (stored, comfort wheel).** The Genesis controller has no curve offset register: its comfort wheel
 (holding register 5, the heat climate entity's target) is the only single value that moves the heat curve, and
