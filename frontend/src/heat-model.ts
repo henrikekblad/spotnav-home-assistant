@@ -64,6 +64,7 @@ const CONFIG = O({
   control_entity: N("string"),
   control_entity_b: N("string"),
   hot_water_entity: N("string"),
+  hot_water_sensor: N("string"),
   zones: A(O({ entity_id: "string", offset_c: "number", control: "boolean" })),
   indoor_offsets: A(O({ entity_id: "string", offset_c: "number" })),
   control_enabled: "boolean",
@@ -489,6 +490,7 @@ const ANSWER = O({
       offset: A(CHOICE),
       setpoint: A(CHOICE),
       hot_water: A(CHOICE),
+      hot_water_sensor: A(CHOICE),
       meter: N(A(CHOICE)),
       water_heater: A(CHOICE),
       tank_sensor: A(CHOICE),
@@ -531,6 +533,10 @@ const ANSWER = O({
       reason: N("string"),
       automation: N(O({ entity_id: "string", name: "string" })),
       check: N("string"),
+      check_last: N("string"),
+      check_wait: N("string"),
+      check_next: N("string"),
+      next_lower: N("string"),
       lowered: "boolean",
       since: N("string"),
       until: N("string"),
@@ -579,6 +585,9 @@ export interface HeatConfig {
   control_entity: string | null;
   control_entity_b: string | null;
   hot_water_entity: string | null;
+  /** The pump's own hot-water sensor where SpotNav has no adapter for it: a binary sensor is its hot-water mode, a
+   * temperature sensor its tank (`heat/hot_water_sensor.py`). */
+  hot_water_sensor: string | null;
   /** `control`: the person's opt-in that lets SpotNav set the thermostat (relative to its own setpoint). */
   zones: { entity_id: string; offset_c: number; control: boolean }[];
   /** Each indoor sensor's room aim against the house target (°C); a sensor without one is 0. */
@@ -782,6 +791,14 @@ export interface HeatControl {
   reason: string | null;
   automation: { entity_id: string; name: string } | null;
   check: string | null;
+  /** The last try's outcome (`passed`, `failed:<why>`, `not_judgeable:<why>`), the failure's own once failed. */
+  check_last: string | null;
+  /** While verifying with no try running: what the check waits for (`safety`, `not_heating`, `retry`, `write_cap`;
+   * `null`: a moment when the pump heats), and the earliest next try. */
+  check_wait: string | null;
+  check_next: string | null;
+  /** While controlling with nothing held: the next lowering the rules expect; `null` when the plan has none ahead. */
+  next_lower: string | null;
   lowered: boolean;
   since: string | null;
   until: string | null;
@@ -936,6 +953,7 @@ export interface HeatAnswer {
     offset: HeatChoice[];
     setpoint: HeatChoice[];
     hot_water: HeatChoice[];
+    hot_water_sensor: HeatChoice[];
     meter: HeatChoice[] | null;
     water_heater: HeatChoice[];
     tank_sensor: HeatChoice[];

@@ -296,6 +296,14 @@ export function heatEditor(input: HeatEditorInput, key: HeatSettingKey | "away",
         (value) => input.write({ hot_water_entity: value }),
         t("heat.settings.hotWaterHelp"),
       );
+    case "hotWaterSensor":
+      return pick(
+        t("heat.settings.hotWaterSensor"),
+        [none, ...choices.hot_water_sensor.map(option)],
+        config.hot_water_sensor,
+        (value) => input.write({ hot_water_sensor: value }),
+        t("heat.settings.hotWaterSensorHelp"),
+      );
     case "zones": {
       const kindWord = (kind: string | undefined): string => t(kind === "air" ? "heat.zone.air" : "heat.zone.floor");
       return {

@@ -23,7 +23,7 @@
      indoor_day: the day's measured indoor curve up to now (`heat/indoor_day.py`, 15-minute steps, `setpoint` null:
                  the band's `target_c` is the setpoint) | null,
      notes: [{code, params}],
-     choices: {indoor, outdoor, zones, relay, offset, setpoint, hot_water, meter, water_heater, tank_sensor,
+     choices: {indoor, outdoor, zones, relay, offset, setpoint, hot_water, hot_water_sensor, meter, water_heater, tank_sensor,
                pool: {heat_pump: [{entity_id, name, value, score, ask, shape, switch_id, number_id, cloud}],
                       circulation: [{entity_id, name, value, score, ask}],
                       water_sensor: [{entity_id, name, value, score, ask}],
@@ -36,7 +36,8 @@
              effect: {lower_share, rebound, blocks}} | null,
      review: yesterday's review (`heat/review.py`) | null,
      control: {enabled, state: "off" | "verifying" | "running" | "waiting", reason, automation: {entity_id, name} | null,
-               check: "passed" | "failed" | null, lowered, since, until, paused_until, raised, raise_until,
+               check: "passed" | "failed" | null, check_last, check_wait, check_next, next_lower,
+               lowered, since, until, paused_until, raised, raise_until,
                path: the control path steered | null, untested: bool,
                enable_entities: {integration, entities: [{entity_id, name}]} | null,
                offset_home: {entity_id, value, home} | null} | null,
@@ -129,6 +130,10 @@ price is still there: it is planned normal unless a fixed rule (night, away) cov
 
 `control` is SpotNav's own steering of the pump (`heat/control.py`, `HeatControl.status`): `reason` is the check's
 phase while verifying, the rules' reason while running (`heat/relay_control.py`), what it waits for while waiting.
+`check_last` is the last try's outcome (`not_judgeable:<why>`, or the failure's own `failed:<why>`), `check_wait` what
+the check waits for while no try runs (`safety`, `not_heating`, `retry`, `write_cap`; `null`: a moment when the pump
+heats) and `check_next` the earliest next try; `next_lower` the next lowering the rules expect while control runs on
+the normal curve, `null` when the plan has none ahead.
 `path` is the settings' control path once it has what it needs to steer (`heat/paths.py`), `untested` that the path
 has not run on a real heat pump yet (the card says so), `enable_entities` the path's entities that are disabled in
 their integration: the card lists them when "Styr värmen" is turned on and the write's `enable_control_entities`
@@ -241,6 +246,9 @@ class MeterInputs:
     #: The heat zones' own energy today (`site/heat_zones.py`, kWh per 5-minute period start, together); `None`
     #: without a zone counted.
     zone_periods: Mapping[datetime, float] | None = None
+    #: The settings' hot-water mode sensor now (`hot_water_sensor.mode_now`), `None` without a fresh reading: where
+    #: it reads, it says whether the meter's running pump makes hot water.
+    hot_water_mode: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -502,6 +510,10 @@ def heat_view(inputs: HeatViewInputs) -> dict[str, Any]:
         pump_source = "pump"
     elif meter is not None:
         pump_state = state_now(meter.kw_now, meter.levels, meter.last_period_kw)
+        if pump_state is not None and meter.hot_water_mode is not None:
+            # The pump's own hot-water mode says what the running pump makes.
+            running_now = pump_state != "idle" or meter.hot_water_mode
+            pump_state = "idle" if not running_now else ("hot_water" if meter.hot_water_mode else "heating")
         pump_source = None if pump_state is None else "meter"
 
     today = None

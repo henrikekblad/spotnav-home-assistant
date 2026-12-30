@@ -5,6 +5,7 @@ goes to a fake switch service in the test; nothing reaches a device."""
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -414,6 +415,46 @@ async def test_an_unjudgeable_moment_is_tried_again_later(hass: HomeAssistant, f
     assert relay.calls == ["on", "off"]
 
 
+async def test_the_status_says_why_the_check_waits(hass: HomeAssistant, freezer) -> None:
+    samples = [Sample(1.1, "heating")] * 7 + [Sample(3.0, "hot_water")] + [Sample(1.1, "heating")] * 200
+    control, _relay, now = await _checking(hass, freezer, samples)
+    now = await _looks(control, now, 8)
+    freezer.move_to(now)
+    status = control.status()
+    assert status["check_last"] == "not_judgeable:hot_water" and status["check_wait"] == "retry"
+    assert status["check_next"] is not None and datetime.fromisoformat(status["check_next"]) > now
+    assert status["next_lower"] is None
+
+
+async def test_a_failed_check_says_what_it_saw(hass: HomeAssistant, freezer) -> None:
+    failed, _relay, later = await _checking(hass, freezer, [Sample(supply_c=40.3)])
+    await _looks(failed, later, 30)
+    assert failed.status()["check_last"] == "failed:no_effect" and failed.status()["check_wait"] is None
+
+
+async def test_a_try_that_ends_early_is_logged(hass: HomeAssistant, freezer, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, logger="custom_components.spotnav.heat.control")
+    control, relay, now = await _checking(hass, freezer, [Sample(1.1, "heating")])
+    now = await _looks(control, now, 7)
+    assert relay.calls == ["on"]
+    control._abort_check(now, "relay_unavailable")  # noqa: SLF001
+    assert control.check.last == "not_judgeable:relay_unavailable"
+    assert any(item.get("outcome") == "not_judgeable:relay_unavailable" for item in control.log)
+    assert "ended early: not_judgeable:relay_unavailable" in caplog.text
+
+
+async def test_a_baseline_at_the_compressors_floor_writes_nothing(hass: HomeAssistant, freezer) -> None:
+    control, relay, now = await _checking(hass, freezer, [Sample(0.5, "heating")])
+    control.floor = (0.46, now)
+    await _looks(control, now, 20)
+    assert relay.calls == [] and control.check.last == "not_judgeable:at_floor" and control.check.tries == []
+    freezer.move_to(now + 20 * MIN)
+    assert control.status()["check_wait"] == "retry"
+    # The floor is kept over a restart, and forgotten once old.
+    assert control._data()["floor"] == {"kw": 0.46, "at": now.isoformat()}  # noqa: SLF001
+    assert control._floor_now(now + 15 * 24 * H) is None  # noqa: SLF001
+
+
 async def test_without_a_meter_or_a_supply_reading_nothing_is_judged(hass: HomeAssistant, freezer) -> None:
     control, relay, now = await _checking(hass, freezer, [Sample()])
     await _looks(control, now, 10)
@@ -664,6 +705,21 @@ async def test_chosen_rooms_none_readable_release(hass: HomeAssistant, freezer, 
     hass.states.async_set(ROOM, room, {"unit_of_measurement": "°C"})
     await control.async_look(now + 5 * MIN)
     assert relay.calls == ["on", "off"] and control.status()["reason"] == "stale"
+
+
+async def test_the_status_says_when_the_next_lowering_comes(hass: HomeAssistant, freezer) -> None:
+    _site_, control, relay, now = await _running(hass, freezer, 2, 3)
+    await control.async_look(now)
+    freezer.move_to(now)
+    status = control.status()
+    assert relay.calls == [] and status["state"] == "running" and status["next_lower"] == (now + 2 * H).isoformat()
+
+
+async def test_the_status_says_when_the_plan_lowers_nothing(hass: HomeAssistant, freezer) -> None:
+    _site_, control, relay, now = await _running(hass, freezer)
+    await control.async_look(now)
+    freezer.move_to(now)
+    assert relay.calls == [] and control.status()["state"] == "running" and control.status()["next_lower"] is None
 
 
 async def test_no_chosen_room_still_lowers(hass: HomeAssistant, freezer) -> None:

@@ -40,6 +40,14 @@ at least five draws, is a peak, at most three a day and at least three hours apa
 peaks are **05:00–07:00** and **17:00–20:00** (ready by 05:00 and 17:00); a learned peak replaces the nearest of them.
 Runs that SpotNav or the button started are left out, so a boost does not teach SpotNav that nobody showers.
 
+**The pump's own hot-water mode.** The meter's plateaus can mislead: a cold day's heating draws as much as a run, and
+a long run can look like heating. On a heat pump SpotNav has no adapter for (a relay, SG Ready or a number of your
+own), you can choose its hot-water mode under **Hot water sensor** in the heat settings: a binary sensor that is on
+while the pump makes hot water (an LG Therma V's DHW mode, for example). Where it has read, each time it was on is a
+run, with the meter's energy over it, in the heat card's figures, the history, the peaks and the blocks measured;
+the plateaus count only for the time it did not read. Pumps with an adapter say this themselves, so the setting is
+not offered there.
+
 ## The plan
 
 Before each peak, SpotNav looks for the cheapest quarter-hours for one run that ends by itself: from the
@@ -106,14 +114,18 @@ safe.
 
 **Always, while SpotNav steers the relay:**
 
-* No block starts while the pump makes hot water (the meter's hot-water level, or the pump's own state). A run that
+* No block starts while the pump makes hot water (the meter's hot-water level, the pump's own state, or the hot-water
+  mode chosen under **Hot water sensor** reading on). A run that
   shows within five minutes of a closing was caught by it as it began: the block ends at that look (every 30
   seconds). A run that shows later under a block means the block lets hot water run on this pump (a relay that
   only lowers the curve): the block stays.
 * After a block the pump has at least an hour back to normal before the next one, so a reheat the block held runs
   then: a run waits at most one block (three hours at most), and no new block starts while it runs.
-* With a tank temperature sensor in the pump's integration: below 40 °C no block starts and a held one ends, until the
-  tank reads 45 °C again.
+* With a tank temperature sensor in the pump's integration, or one chosen under **Hot water sensor** on a pump
+  without an adapter: below 40 °C no block starts and a held one ends, until the tank reads 45 °C again.
+* A hot-water sensor that does not read (unavailable, or silent for two hours for the mode and 30 minutes for the
+  tank) counts as none: the meter's plateaus and the day's cap hold, as without it. A missing reading is never taken
+  as "not making hot water".
 
 **In the plan, shadow first.** SpotNav also shapes which hours it lowers:
 

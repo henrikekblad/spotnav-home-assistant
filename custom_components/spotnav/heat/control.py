@@ -67,7 +67,10 @@ SpotNav did not make), never raises:
 5. **The check** before control runs, at the first start and after the relay entity changes (kept per entity): the
    meter's power now and its levels (read again every hour from its 5-minute rows) or the pump's calculated supply
    (`heat/facts.py`); without either nothing can be judged (`no_signal`). A failed check stops control
-   (`check_failed`) until the switch is turned off and on again.
+   (`check_failed`) until the switch is turned off and on again. The compressor's floor learnt on the meter
+   (`meter_split.compressor_floor`, kept `FLOOR_KEPT`) is handed to a power-only try (`relay_control.Check`). Every
+   try that ends is logged at INFO with its outcome, one ended early by a block or a safety reason too
+   (`_abort_check`); the status tells the last outcome, what the check waits for and the next try's time.
 6. **Control**: `relay_control.decide` on the heat shadow's plan (its dear and tight hours, and the house too warm), with SpotNav's lowerings of the last 24 hours, its writes and
    the safety reasons: no fresh plan, no outdoor reading or chosen rooms none of which reads (`stale`; a sensor that
    has not reported for `runtime.STALE_AFTER` does not read), outdoors at or below -15 °C (the lowest of the chosen
@@ -75,8 +78,10 @@ SpotNav did not make), never raises:
    below the band, SG Ready's second contact on or unreadable, a hot-water boost on where the path blocks the
    compressor (`paths.blocks_hot_water`: a block may stop hot water too, and a boost someone started is never cut off),
    on such a path the pump making hot water (no block starts during its run; a held one ends where the run is seen
-   within `CAUGHT_WITHIN` of the closing, which caught it, and stays where it is seen later: the block lets it run)
-   and the tank under 40 °C where a tank sensor reads (`hot_water_low`, until 45 °C: `heat/dhw_level_a.py`).
+   within `CAUGHT_WITHIN` of the closing, which caught it, and stays where it is seen later: the block lets it run;
+   on a pump without an adapter the settings' hot-water mode sensor reading on says so too, `heat/hot_water_sensor.py`)
+   and the tank under 40 °C where a tank sensor reads (`hot_water_low`, until 45 °C: `heat/dhw_level_a.py`; the
+   adapter's hot-water temperature, else the settings' tank sensor).
 
    **The ceiling** (`site/shed_order.py`): where the site's shed order lowers the heat for the ceiling, its end
    (`ShedOrder.until`) stands in for the plan's run where the plan does not lower longer, and `decide` judges it by the
@@ -166,6 +171,7 @@ from .relay_control import (
     RAISE_SETTLING,
     RAISE_STALE,
     RAISE_WARM,
+    AT_FLOOR,
     BASELINE,
     PHASE_WAIT,
     RAISE_ASSUMED_STATE,
@@ -245,6 +251,9 @@ POWER_MEAN_SEEN: Final = timedelta(minutes=4)
 #: single power-only try pass the check.
 MEASURED_BLOCKS: Final = 2
 MEASURED_SHARE: Final = 0.3
+#: The compressor's floor learnt on the meter (`meter_split.compressor_floor`) is kept this long: a mild week when the
+#: pump sits at its floor all day shows none of its own, and a try then must still know it (`relay_control.Check`).
+FLOOR_KEPT: Final = timedelta(days=14)
 #: Lowerings and writes kept (days).
 DAYS_KEPT: Final = 3
 LOG_SIZE: Final = 100
@@ -273,6 +282,12 @@ REASON_HARDWARE_TEST: Final = "hardware_test"
 
 #: The check waits while a pump whose effect is judged on the supply alone says it does not heat.
 CHECK_NOT_HEATING: Final = "not_heating"
+#: What the check waits for while no try runs (the status' `check_wait`; `None`: a moment when the pump heats): a
+#: safety reason or a block (`safety`), the pump not heating (`not_heating`), the wait after the last try
+#: (`retry`, until `check_next`), the day's writes (`write_cap`).
+CHECK_WAIT_SAFETY: Final = "safety"
+CHECK_WAIT_RETRY: Final = "retry"
+CHECK_WAIT_WRITES: Final = "write_cap"
 
 #: The relay's states that read as closed.
 CLOSED: Final = frozenset({"on"})
@@ -466,6 +481,10 @@ class HeatControl:
         #: Openings in a row not read back.
         self._open_failures = 0
         self._levels: Levels | None = None
+        #: The compressor's floor last learnt on the meter and when (kept, `FLOOR_KEPT`).
+        self.floor: tuple[float, datetime] | None = None
+        #: What the check waits for at the last look (`CHECK_WAIT_*`, `None`: a moment when the pump heats).
+        self.check_wait: str | None = None
         #: The meter's power as read at the looks, the last `POWER_MEAN`.
         self._power: deque[tuple[datetime, float]] = deque()
         #: Whether anything can show the check an effect: a power meter or a calculated supply the pump reports.
@@ -547,6 +566,11 @@ class HeatControl:
         if isinstance(checks, dict):
             self.checks = {key: value for key, value in checks.items() if isinstance(value, dict)}
         self.check = Check.from_dict(raw.get("check"))
+        floor = raw.get("floor")
+        if isinstance(floor, dict) and (at := aware_instant(floor.get("at"))) is not None:
+            kw = floor.get("kw")
+            if isinstance(kw, (int, float)) and not isinstance(kw, bool) and math.isfinite(kw) and kw > 0:
+                self.floor = (float(kw), at)
         self.paused_until = aware_instant(raw.get("paused_until"))
         self.paused_reason = raw.get("paused_reason") if isinstance(raw.get("paused_reason"), str) else None
         if self.held:
@@ -614,6 +638,7 @@ class HeatControl:
             "writes": self.writes,
             "checks": self.checks,
             "check": self.check.as_dict(),
+            "floor": None if self.floor is None else {"kw": round(self.floor[0], 3), "at": self.floor[1].isoformat()},
             "paused_until": None if self.paused_until is None else self.paused_until.isoformat(),
             "paused_reason": self.paused_reason,
             "raise_entity": self.raise_entity,
@@ -1078,7 +1103,7 @@ class HeatControl:
             # Nothing is written to a relay that does not read, and no pause starts: it is opened at the first
             # readable look where SpotNav may hold it.
             self._set(STATE_WAITING, WAIT_RELAY_UNAVAILABLE)
-            self.check.abort(WAIT_RELAY_UNAVAILABLE)
+            self._abort_check(now, WAIT_RELAY_UNAVAILABLE)
             if self.held:
                 self._reopen = True
             return
@@ -1142,14 +1167,14 @@ class HeatControl:
         if blocker is not None:
             await self._async_exit(now, blocker)
             self._expect = None
-            self.check.abort(blocker)
+            self._abort_check(now, blocker)
             self._set(STATE_WAITING, blocker)
             return
         self._expect = read
         if not self.held and any(self._read(key) is None for key in self._old_contacts()):
             # A closing of SpotNav's may still show on a contact no longer chosen, which cannot be read: nothing
             # closes meanwhile (`_unsettled`, for `LATE` at most), and the line says that a relay cannot be read.
-            self.check.abort(WAIT_RELAY_UNAVAILABLE)
+            self._abort_check(now, WAIT_RELAY_UNAVAILABLE)
             self._set(STATE_WAITING, WAIT_RELAY_UNAVAILABLE)
             return
         safety = self.safety = self._safety(config, now)
@@ -1195,13 +1220,13 @@ class HeatControl:
             return
         if not self._b_clear(now):
             # The check closes A: B opens first (never (1,1)), and the check waits for it.
-            self.check.abort(RAISE_INTERLOCK)
+            self._abort_check(now, RAISE_INTERLOCK)
             await self._async_release_b(now, "check")
             self._set(STATE_VERIFYING, PHASE_WAIT)
             return
         sample = await self.async_sample(now)
         if not self.signal:
-            self.check.abort(WAIT_NO_SIGNAL)
+            self._abort_check(now, WAIT_NO_SIGNAL)
             await self._async_give_back(now, WAIT_NO_SIGNAL)
             self._set(STATE_WAITING, WAIT_NO_SIGNAL)
             return
@@ -1210,15 +1235,48 @@ class HeatControl:
             # Judged only while the pump says it heats (hot water, cooling, a pool or standby cannot show the curve).
             blocked = CHECK_NOT_HEATING
         room = self.writes.get(self._day(now), 0) + 2 <= self._max_writes(relay)
-        step = self.check.step(now, sample, read, blocked, measured=self._measured(), may_start=room)
+        last = self.check.last
+        floor_kw = None if sample.supply_c is not None else self._floor_now(now)
+        step = self.check.step(now, sample, read, blocked, measured=self._measured(), may_start=room, floor_kw=floor_kw)
         if step.outcome is not None:
             self._log(now, "check", outcome=step.outcome)
-            _LOGGER.info("SpotNav heat control: the check of %s ended: %s", relay, step.outcome)
+            # A moment not tried at the floor is told once, not every hour it is looked at again.
+            told = step.outcome == last and step.outcome.endswith(f":{AT_FLOOR}")
+            (_LOGGER.debug if told else _LOGGER.info)(
+                "SpotNav heat control: the check of %s ended: %s%s",
+                relay,
+                step.outcome,
+                "" if floor_kw is None else f" (compressor floor {floor_kw:.2f} kW)",
+            )
             if verdict(step.outcome) in (PASSED, FAILED):
                 self.checks[relay] = {"result": verdict(step.outcome), "outcome": step.outcome, "at": now.isoformat()}
+        self.check_wait = None
+        if self.check.phase == PHASE_WAIT:
+            if blocked == CHECK_NOT_HEATING:
+                self.check_wait = CHECK_NOT_HEATING
+            elif blocked is not None:
+                self.check_wait = CHECK_WAIT_SAFETY
+            elif self.check.next_try(now) is not None:
+                self.check_wait = CHECK_WAIT_RETRY
+            elif not room:
+                self.check_wait = CHECK_WAIT_WRITES
         self._set(STATE_VERIFYING, self.check.phase)
         if step.closed != self.held:
             await self._async_write(step.closed, now, why="check")
+
+    def _abort_check(self, now: datetime, why: str) -> None:
+        """End a running try for a reason outside it (the relay is opened by the caller); one that was running is
+        logged with its reason, so a try that ends early is never silent."""
+        step = self.check.abort(why)
+        if step is not None and step.outcome is not None:
+            self._log(now, "check", outcome=step.outcome)
+            _LOGGER.info("SpotNav heat control: the check of %s ended early: %s", self.relay, step.outcome)
+
+    def _floor_now(self, now: datetime) -> float | None:
+        """The compressor's floor on the meter (`meter_split.compressor_floor`), kept `FLOOR_KEPT`."""
+        if self.floor is None or now - self.floor[1] > FLOOR_KEPT:
+            return None
+        return self.floor[0]
 
     # ---- a person's hardware test
 
@@ -1970,6 +2028,7 @@ class HeatControl:
         """The check's readings now: the meter's power and what the pump does by it, the calculated supply."""
         from ..site.heat_meter import KIND_POWER, async_heat_hours  # noqa: PLC0415 - the site imports this module
         from .detect import read_heat_pumps  # noqa: PLC0415
+        from .hot_water_sensor import mode_now  # noqa: PLC0415
         from .runtime import fresh_state  # noqa: PLC0415
 
         meter = self.site.house_forecast.heat.meter
@@ -1990,6 +2049,8 @@ class HeatControl:
             try:
                 rows = await async_heat_hours(self.hass, meter, now - timedelta(hours=24), now, "5minute")
                 self._levels = levels({start: kwh * 12.0 for start, kwh in rows.items()})
+                if self._levels is not None and self._levels.floor_kw is not None:
+                    self.floor = (self._levels.floor_kw, now)
             except Exception:  # noqa: BLE001 - no levels: the power is not judged this hour
                 _LOGGER.debug("SpotNav heat control: the meter's rows could not be read", exc_info=True)
                 self._levels = None
@@ -2005,6 +2066,9 @@ class HeatControl:
         # A meter without its levels yet, or a supply that reads unavailable for a while, is no reason to say none.
         self.signal = power_meter or supply_known
         state_now_ = state_now(kw, self._levels, self._power_mean(now, kw)) if kw is not None else None
+        if state_now_ is not None and mode_now(self.hass, self.shadow.config(), now) is True:
+            # The pump's own hot-water mode reads on: a hot-water run, whatever its power (no moment to judge).
+            state_now_ = STATE_HOT_WATER
         return Sample(kw if state_now_ is not None else None, state_now_, supply)
 
     def _power_mean(self, now: datetime, kw: float) -> float | None:
@@ -2344,7 +2408,7 @@ class HeatControl:
         """Open the relay SpotNav holds (no write otherwise), and end a running check. A write not read back within
         `READ_BACK` is given up: the opening is written all the same. A relay that does not read is not written
         (opened at its first readable look) unless `unreadable_too` (one no longer chosen)."""
-        self.check.abort(why)
+        self._abort_check(now, why)
         if not unreadable_too and self.held and self.relay is not None and self._read(self.relay) is None:
             self._reopen = True
             return
@@ -2362,7 +2426,7 @@ class HeatControl:
         tomorrow = now.astimezone(zone).date() + timedelta(days=1)
         self.paused_until = datetime(tomorrow.year, tomorrow.month, tomorrow.day, tzinfo=zone).astimezone(now.tzinfo)
         self.paused_reason = reason
-        self.check.abort(reason)
+        self._abort_check(now, reason)
         _LOGGER.info("SpotNav heat control: paused until %s (%s)", self.paused_until.isoformat(), reason)
 
     # ---- SG Ready's raise (contact B)
@@ -2843,6 +2907,14 @@ class HeatControl:
             "reason": self.reason,
             "automation": None if self.automation is None or self.reason != WAIT_AUTOMATION else {"entity_id": self.automation.entity_id, "name": self.automation.name},
             "check": None if result is None else result.get("result"),
+            # Why nothing happens yet: the last try's outcome (`relay_control` codes, the failure's own where the
+            # check failed), what the check waits for and the earliest next try while verifying (`CHECK_WAIT_*`).
+            "check_last": self._check_last(result),
+            "check_wait": self.check_wait if self.state == STATE_VERIFYING else None,
+            "check_next": self._check_next(),
+            # While control runs and holds nothing: the start of the next lowering the rules expect on the plan,
+            # `None` where the plan has none ahead.
+            "next_lower": self._next_lower(),
             "lowered": self.held,
             "since": None if not self.held or self.held_since is None else self.held_since.isoformat(),
             "until": None
@@ -2858,6 +2930,27 @@ class HeatControl:
             or self.state != STATE_RUNNING
             else self.raise_decision.until.isoformat(),
         }
+
+    def _check_last(self, result: dict[str, Any] | None) -> str | None:
+        if result is not None and result.get("result") == FAILED and isinstance(result.get("outcome"), str):
+            return str(result["outcome"])
+        if result is not None and result.get("result") == PASSED:
+            return None
+        return self.check.last
+
+    def _check_next(self) -> str | None:
+        if self.state != STATE_VERIFYING or self.check.phase != PHASE_WAIT:
+            return None
+        moment = self.check.next_try(dt_util.utcnow())
+        return None if moment is None else moment.isoformat()
+
+    def _next_lower(self) -> str | None:
+        if self.state != STATE_RUNNING or self.held:
+            return None
+        now = dt_util.utcnow()
+        ahead = self.closings_ahead(now)
+        start = next((begin for begin, _end in ahead or [] if begin >= now), None)
+        return None if start is None else start.isoformat()
 
     def _write_classes(self) -> dict[str, Any]:
         """The day's writes per class for the diagnostics: the path's cap and what is used (closings and openings;

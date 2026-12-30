@@ -230,6 +230,7 @@ def villa_answer(zone_periods: Any = "villa", more: bool = False, **overrides: A
         "meter": [_choice("sensor.varme_effekt", "Elmätare värme (Nibe + panna) Effekt", "1128.84 W")],
         "water_heater": [_choice("switch.varmvattenberedare", "Varmvattenberedare", "on"), _choice("switch.larm_utgang_2", "Larm utgång 2", "off")],
         "tank_sensor": [_choice("sensor.inomhus_kok_temperatur", "Inomhus kök temperatur", "21.3 °C")],
+        "hot_water_sensor": [_choice("binary_sensor.vp_varmvatten", "Värmepump varmvatten", "off")],
         "pool": {
             "heat_pump": [
                 {
@@ -404,6 +405,10 @@ def control_status(state: str, reason: str | None, **extra: Any) -> dict[str, An
         "reason": reason,
         "automation": None,
         "check": None,
+        "check_last": None,
+        "check_wait": None,
+        "check_next": None,
+        "next_lower": None,
         "lowered": False,
         "since": None,
         "until": None,
@@ -592,7 +597,7 @@ def sg_api_pump_answer() -> dict[str, Any]:
             money=("SEK", "kr", "öre"),
             choices={
                 "indoor": [], "outdoor": [], "zones": [], "setpoint": [], "hot_water": [], "meter": None, "water_heater": [], "tank_sensor": [],
-                "pool": None, "spa": [], "sauna": [], "phones": [],
+                "hot_water_sensor": [], "pool": None, "spa": [], "sauna": [], "phones": [],
                 "offset": [{"entity_id": "number.s1155_heating_offset_climate_system_1_40031", "name": "Heating offset climate system 1", "value": "0"}],
                 "relay": [
                     {"entity_id": mode, "name": "Requested operating mode (SG Ready)", "value": None},

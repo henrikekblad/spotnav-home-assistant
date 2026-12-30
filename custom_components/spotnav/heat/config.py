@@ -24,6 +24,7 @@ hand-edited one never fails a read):
      (the relay or contact A, the SG Ready API's mode number, the offset number, the climate entity),
      control_entity_b: id | null (SG Ready's second contact; the SG Ready API's activation switch),
      hot_water_entity: id | null,
+     hot_water_sensor: binary_sensor id (the pump's hot-water mode) | temperature sensor id (the tank) | null,
      zones: [{entity_id: climate id, offset_c: -3..3 in 0.5 steps, control: bool}] (up to 8),
      water_heater: {entity_id: switch id, control: bool, tank_sensor: sensor id | null} | null,
      pool: the pool's block (`pool/config.py`) | null, spa: the spa's block (`spa/config.py`) | null,
@@ -35,7 +36,9 @@ A zone's `control` is the person's opt-in that lets SpotNav set that thermostat 
 the person's own setpoint: the zone's `offset_c` is kept but no longer acts). `water_heater` is a plain water heater
 switched by a `switch` (an immersion element on its own thermostat): chosen alone it is watched, `control` lets
 SpotNav switch it inside the legionella rules (`heat/water_heater.py`); `tank_sensor` an optional tank temperature.
-`pool`, `spa`, `sauna` and `heat_notifications` are judged by their own modules; each is an administrator's in `update_heat`
+`hot_water_entity` is the hot-water boost (a pulse switch or a button); `hot_water_sensor` is what the pump says of its
+hot water where SpotNav has no adapter for it (`heat/hot_water_sensor.py`): a binary sensor is its hot-water mode,
+a temperature sensor its tank. `pool`, `spa`, `sauna` and `heat_notifications` are judged by their own modules; each is an administrator's in `update_heat`
 (the household's own pool and spa controls go through `spotnav/pool` and `spotnav/spa`). Their field errors name the
 key inside the block (`pool.target_c`, `spa.baths`).
 """
@@ -111,6 +114,8 @@ HOT_WATER_DOMAINS: Final = ("switch", "input_boolean", "button", "input_button")
 #: The plain water heater's switch, and its optional tank sensor.
 WATER_HEATER_DOMAINS: Final = ("switch", "input_boolean")
 TANK_SENSOR_DOMAINS: Final = ("sensor",)
+#: The heat pump's own hot-water sensor: its hot-water mode (a binary sensor) or its tank's temperature (a sensor).
+HOT_WATER_SENSOR_DOMAINS: Final = ("binary_sensor", "sensor")
 
 # The fields, as the write names them.
 F_TARGET: Final = "target_c"
@@ -124,12 +129,14 @@ F_PATH: Final = "control_path"
 F_CONTROL: Final = "control_entity"
 F_CONTROL_B: Final = "control_entity_b"
 F_HOT_WATER: Final = "hot_water_entity"
+F_HOT_WATER_SENSOR: Final = "hot_water_sensor"
 F_ZONES: Final = "zones"
 F_INDOOR_OFFSETS: Final = "indoor_offsets"
 F_CONTROL_ENABLED: Final = "control_enabled"
 F_WATER_HEATER: Final = "water_heater"
 FIELDS: Final = (
-    F_TARGET, F_MODE, F_AWAY_UNTIL, F_AWAY_DELTA, F_NIGHT, F_INDOOR, F_OUTDOOR, F_PATH, F_CONTROL, F_CONTROL_B, F_HOT_WATER, F_ZONES,
+    F_TARGET, F_MODE, F_AWAY_UNTIL, F_AWAY_DELTA, F_NIGHT, F_INDOOR, F_OUTDOOR, F_PATH, F_CONTROL, F_CONTROL_B, F_HOT_WATER,
+    F_HOT_WATER_SENSOR, F_ZONES,
     F_INDOOR_OFFSETS, F_CONTROL_ENABLED, F_WATER_HEATER, F_POOL, F_SPA, F_SAUNA, F_HEAT_NOTIFICATIONS,
 )
 #: What anyone who can see the card may change (the dial and home/away, a thermostat's own controls); the rest is an
@@ -223,6 +230,8 @@ class HeatConfig:
     control_entity: str | None = None
     control_entity_b: str | None = None
     hot_water_entity: str | None = None
+    #: The pump's hot-water mode (binary sensor) or tank temperature (sensor), see the module.
+    hot_water_sensor: str | None = None
     zones: tuple[Zone, ...] = ()
     indoor_offsets: tuple[SensorOffset, ...] = ()
     control_enabled: bool = False
@@ -249,6 +258,7 @@ class HeatConfig:
             F_CONTROL: self.control_entity,
             F_CONTROL_B: self.control_entity_b,
             F_HOT_WATER: self.hot_water_entity,
+            F_HOT_WATER_SENSOR: self.hot_water_sensor,
             F_ZONES: [zone.as_dict() for zone in self.zones],
             F_INDOOR_OFFSETS: [item.as_dict() for item in self.indoor_offsets],
             F_CONTROL_ENABLED: self.control_enabled,
@@ -383,6 +393,7 @@ def read_config(raw: Any) -> HeatConfig:
         control_entity=control,
         control_entity_b=control_b,
         hot_water_entity=_entity(raw.get(F_HOT_WATER), HOT_WATER_DOMAINS),
+        hot_water_sensor=_entity(raw.get(F_HOT_WATER_SENSOR), HOT_WATER_SENSOR_DOMAINS),
         zones=_zones(raw.get(F_ZONES)),
         water_heater=_water_heater(raw.get(F_WATER_HEATER)),
         pool=read_pool(raw.get(F_POOL)),
@@ -411,7 +422,7 @@ class FieldError:
 
 #: What an entity id is, for the judge: `None` when Home Assistant knows no such entity, else whether it fits the
 #: role named (`indoor`, `outdoor`, `zone`, a control path's own name for its first entity and `<path>_b` for its
-#: second, `hot_water`, `water_heater`, `tank`; the pool's `pool_heat_pump`, `pool_switch`, `pool_number`,
+#: second, `hot_water`, `hot_water_sensor`, `water_heater`, `tank`; the pool's `pool_heat_pump`, `pool_switch`, `pool_number`,
 #: `pool_circulation`, `pool_water`; `spa`; `sauna`, `sauna_lock`).
 EntityCheck = Callable[[str, str], bool | None]
 
@@ -583,6 +594,16 @@ def apply_changes(
             _check_entity(errors, F_HOT_WATER, raw, "hot_water", HOT_WATER_DOMAINS, check)
             if len(errors) == before:
                 updated = replace(updated, hot_water_entity=raw)
+
+    if F_HOT_WATER_SENSOR in changes:
+        raw = changes[F_HOT_WATER_SENSOR]
+        if raw is None:
+            updated = replace(updated, hot_water_sensor=None)
+        else:
+            before = len(errors)
+            _check_entity(errors, F_HOT_WATER_SENSOR, raw, "hot_water_sensor", HOT_WATER_SENSOR_DOMAINS, check)
+            if len(errors) == before:
+                updated = replace(updated, hot_water_sensor=raw)
 
     if F_ZONES in changes:
         raw = changes[F_ZONES]
