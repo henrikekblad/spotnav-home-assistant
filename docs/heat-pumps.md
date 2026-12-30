@@ -153,6 +153,21 @@ the box's spare height and the explaining lines and notes go. Every tab fits a 6
 The heat pump's meter (found by itself, or chosen in the site settings) is the heat card's own measure: its
 hot-water split and runs, the pump state, the degree-day figure and its trend, and SpotNav's control all read it alone.
 
+**Hot water sensor (a pump without an adapter).** On a heat pump SpotNav reads through no adapter of its own (a
+relay, SG Ready or a number you chose), the heat settings offer one optional **Hot water sensor**, the pump's own
+entity:
+
+* **A binary sensor, the pump's hot-water mode** (on while it makes hot water): it replaces the meter's plateaus
+  for the hot-water runs and energy wherever it has read (today's split, the Use tab and history, the hot-water peaks,
+  the lowerings measured), and it counts as the pump making hot water on the relay and SG Ready paths that can stop
+  hot water: no lowering starts while it is on, and a run that begins as a lowering starts ends that lowering.
+* **A temperature sensor, the tank**: the same tank rule as a pump's own hot-water temperature: under 40 °C no
+  lowering starts and a held one ends, until 45 °C, and it stands in for the four-hour daily cap.
+
+A sensor that does not read (unavailable, or silent for two hours for the mode and 30 minutes for the tank) counts as
+none: everything holds as without it. It is not offered where SpotNav has an adapter for the pump, whose own readings
+already say this. See [Hot water](hot-water.md#blocks-and-the-hot-water).
+
 Electricity used for heat elsewhere counts as heat too: the chosen **zones** (electric floor heating, an air-to-air
 heat pump) with a meter of their own on the thermostat's device (an energy sensor, else a power sensor; no setting),
 and any Energy dashboard meter moved to Heat in the house card's pie. Each is counted once (a zone whose sensor is the
@@ -297,7 +312,8 @@ try that ends, early or not, is logged at INFO with its reason (`SpotNav heat co
   Ready's second contact is on by someone else, or, on the relay and SG Ready paths, when a hot-water boost is on
   (the hot-water entity in the settings, or the pump's own boost such as NIBE's temporary lux): a block can stop hot
   water too, so a boost you started is never cut off and no lowering starts while it runs. On those paths also while
-  the pump makes hot water by itself, and while a tank sensor reads under 40 °C (until it reads 45 °C): see
+  the pump makes hot water by itself (its own state, the meter, or the **Hot water sensor**'s mode), and while a tank
+  sensor reads under 40 °C (until it reads 45 °C): see
   [Blocks and the hot water](hot-water.md#blocks-and-the-hot-water). A curve offset does not touch hot water and goes on beside
   it.
 * At most 6 switchings a day (both SG Ready contacts together).
