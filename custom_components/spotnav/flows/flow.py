@@ -23,6 +23,7 @@ from homeassistant.util import slugify
 from ..api.entity_fields import duplicate_placeholders, validate_charger_entities
 from ..api.pairing import PairingRegister
 from ..entry_migration import new_webhook_id
+from ..device_facts import device_above, devices_below
 from ..const import (
     CONF_ACTIVE_CONTROL_ENABLED,
     CONF_CHARGE_CONTROL,
@@ -1592,16 +1593,15 @@ class SpotNavChargingConfigFlow(
         if self._entities_for_device(device_id, connector=None, scoped=False)[0]:
             return [device_id], None
         devices = dr.async_get(self.hass)
-        children = [
-            device.id for device in devices.devices if device.via_device_id == device_id
-        ]
+        children = [device.id for device in devices_below(devices, device_id)]
         if any(self._entities_for_device(child, connector=None, scoped=False)[0] for child in children):
             return children, None
         device = devices.async_get(device_id)
-        if device is not None and device.via_device_id:
+        above = device_above(device)
+        if device is not None and above:
             match = re.search(r"(\d+)\s*$", device.name_by_user or device.name or "")
             if match:
-                return [device.via_device_id], int(match.group(1))
+                return [above], int(match.group(1))
         return [device_id], None
 
     def _entities_for_device(

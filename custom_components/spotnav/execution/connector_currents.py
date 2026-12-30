@@ -27,6 +27,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState, UnknownE
 from homeassistant.core import callback, HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
+from ..device_facts import device_above
 from ..const import (
     CONF_CHARGE_CONTROL,
     CONF_CHARGER_CURRENT_ENTITIES,
@@ -215,9 +216,7 @@ def _control_entry(hass: HomeAssistant, data: dict[str, Any]) -> er.RegistryEntr
 
 
 def _parent_device_id(hass: HomeAssistant, device_id: str | None) -> str | None:
-    device = dr.async_get(hass).async_get(device_id) if device_id else None
-    via = getattr(device, "via_device_id", None)
-    return via if isinstance(via, str) else None
+    return device_above(dr.async_get(hass).async_get(device_id) if device_id else None)
 
 
 def _no_reading(hass: HomeAssistant, data: dict[str, Any], entity_id: Any) -> bool:

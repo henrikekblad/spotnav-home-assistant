@@ -5,6 +5,7 @@ from __future__ import annotations
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
+from ...device_facts import devices_below
 from .registry import register_external_balancer, register_installation_check
 
 #: Home Assistant integrations whose load balancer writes the Zaptec installation's available current
@@ -36,9 +37,8 @@ def single_charger_installation(hass: HomeAssistant, number_entity_id: str) -> b
     registry = er.async_get(hass)
     children = [
         device
-        for device in devices.devices
-        if device.via_device_id == entity.device_id
-        and any(
+        for device in devices_below(devices, entity.device_id)
+        if any(
             candidate.platform == entity.platform
             for candidate in er.async_entries_for_device(registry, device.id)
         )
