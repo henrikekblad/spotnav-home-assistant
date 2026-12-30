@@ -17,7 +17,7 @@ from custom_components.spotnav.battery import commands, gate
 from custom_components.spotnav.battery.adapters import ECOFLOW, adapter_for
 from custom_components.spotnav.battery.coexist import coexistence_for
 from custom_components.spotnav.battery.commands import ECOFLOW_CONTROL
-from custom_components.spotnav.battery.executor import Executor, StepResult
+from custom_components.spotnav.battery.executor import Executor, RoleRead, StepResult
 from custom_components.spotnav.battery.facts import EntityFact, Management, battery_facts
 
 from tests.test_battery_facts import _facts
@@ -256,6 +256,13 @@ class PowerOcean(FakeBattery):
     #: control (a hardware test on firmware 5.2.38.81 found them unavailable a moment after the switch's echo).
     wake_s: float = 0.0
     switched_at: datetime | None = None
+    #: `set_battery_command`'s timer (2.7.0 and later): when the running command goes back to Automatic unless the
+    #: same command comes again (`control.py` `_expire_command`, checked at each poll: here each look), and the modes
+    #: it sent back so (`command_expired` events). `renews`: sending the command again moves the time (an
+    #: integration that does not is a timer SpotNav cannot rely on).
+    expires_at: datetime | None = None
+    expired: list[str] = field(default_factory=list)
+    renews: bool = True
 
     def awake(self) -> bool:
         return self.states["modbus_control"] == "on" and (
@@ -282,12 +289,39 @@ class PowerOcean(FakeBattery):
         self.command = (self.mode, 0.0 if power is None else self.presets[power])
 
     def at(self, now: datetime) -> PowerOcean:
-        """The clock moves: the heartbeat beats while the switch is on."""
+        """The clock moves: the heartbeat beats while the switch is on, and a timed command whose time ran out goes
+        back to Automatic (Modbus Control stays on)."""
         self.now = now
         if self.states["modbus_control"] == "on":
             self.beat_at = now
+        if self.expires_at is not None and now >= self.expires_at:
+            self.expired.append(self.mode)
+            self.mode, self.expires_at = "automatic", None
+            self._send()
         self._shown()
         return self
+
+    def reads(self) -> dict[str, RoleRead]:
+        """As `FakeBattery`'s, the timed recipe's `battery_mode` read with its mode's power (`Role.compose`)."""
+        out = super().reads()
+        for role in self.control.roles:
+            if role.compose is not None and role.name in out:
+                parts = (self.states.get("charge_power"), self.states.get("discharge_power"))
+                out[role.name] = replace(out[role.name], state=role.compose(self.states.get(role.name), parts))
+        return out
+
+    def command_call(self, mode: str, power: float | None, expire_in: float | None) -> None:
+        """`set_battery_command` (`control.py` `async_set_command`): the mode's power, the mode, and the expiry; the
+        same command again only moves the time (unless `renews` is off), Automatic never expires."""
+        same = mode == self.mode and self.expires_at is not None
+        if power is not None:
+            self.presets[{"charge_battery": "charge_power", "discharge_battery": "discharge_power"}[mode]] = power
+        self.mode = mode
+        if not (same and not self.renews):
+            self.expires_at = (
+                None if expire_in is None or mode == "automatic" else self.now + timedelta(seconds=expire_in)
+            )
+        self._send()
 
     def following(self) -> str:
         if self.beat_at is None or (
@@ -306,6 +340,8 @@ class PowerOcean(FakeBattery):
             # On: the integration re-sends its mode (Automatic after a reset). Off: its mode back to Automatic and
             # nothing written; the inverter keeps what it has until the window runs out.
             self.mode = "automatic" if not on else self.mode
+            if not on:
+                self.expires_at = None
             if on:
                 self.beat_at = self.now
                 self.switched_at = self.now if self.wake_s > 0 else None
@@ -314,8 +350,13 @@ class PowerOcean(FakeBattery):
             return True  # unavailable: Home Assistant calls nothing
         elif not self.awake():
             return False  # still unavailable: the shell refuses the write (`service_failed`)
+        elif op.role == "battery_mode" and op.method == "service" and str(op.value) != "automatic":
+            # The timed recipe's command (`commands.ecoflow_role_call`): `<mode>[:<W>]` with `expire_in`.
+            mode, _, power = str(op.value).partition(":")
+            self.command_call(mode, float(power) if power else None, commands.ECOFLOW_EXPIRE_IN_S)
         elif op.role == "battery_mode":
-            self.mode = str(op.value)
+            # The select (Automatic in the timed recipe too): a select change drops the expiry.
+            self.mode, self.expires_at = str(op.value), None
             self._send()
         else:
             self.presets[op.role] = float(op.value)
@@ -365,6 +406,12 @@ class PowerOcean(FakeBattery):
 
 def _ocean(**kwargs: Any) -> tuple[Executor, PowerOcean]:
     return Executor(ECOFLOW_CONTROL), PowerOcean(ECOFLOW_CONTROL, dict(STATES), idle_kw=-2.0, **kwargs)
+
+
+def _ocean_timed(**kwargs: Any) -> tuple[Executor, PowerOcean]:
+    """The timed recipe (`commands.ECOFLOW_EXPIRE_CONTROL`) on the same inverter."""
+    control = commands.ECOFLOW_EXPIRE_CONTROL
+    return Executor(control), PowerOcean(control, dict(STATES), idle_kw=-2.0, **kwargs)
 
 
 def _run(executor: Executor, ocean: PowerOcean, start: datetime, looks: int, action: str | None,
@@ -1485,3 +1532,244 @@ def test_the_power_numbers_range_is_the_rating_the_hardware_test_judges_a_discha
     assert all(
         not other.rating_roles for other in commands.CONTROLS if other is not ECOFLOW_CONTROL
     )
+
+
+# --- the timed command: `set_battery_command` with `expire_in` (#370) -----------------------------------------------
+
+TIMED = commands.ECOFLOW_EXPIRE_CONTROL
+
+
+def test_the_timed_recipe_runs_only_on_the_releases_whose_action_was_read() -> None:
+    own = ECOFLOW_CONTROL
+    assert own.recipe == "" and TIMED.recipe == commands.ECOFLOW_EXPIRE_RECIPE == "expire_in"
+    for version in ("2.7.0", "2.14.4", "2.15.0-beta.3", "2.15.9"):
+        assert own.recipe_for(version) == "expire_in", version
+        assert TIMED.recipe_for(version) == "expire_in", version
+    # Fail closed: a release not read, older, a beta of 2.7.0 (its field was `timeout`), or 2.16 and later.
+    for version in (None, "", "garbage", "2.6.9", "2.7.0b2", "2.16.0", "2.16.0b1", "3.0.0"):
+        assert own.recipe_for(version) == "", version
+    assert own.with_recipe("expire_in") is TIMED and TIMED.with_recipe("expire_in") is TIMED
+    assert TIMED.with_recipe("") is own and TIMED.with_recipe(None) is own and TIMED.with_recipe("unknown") is own
+    assert commands.control_for("ecoflow") is own
+    # The same roles, revision and hold: a snapshot written by either is handed back by either.
+    assert {role.name for role in TIMED.roles} == {role.name for role in own.roles}
+    assert TIMED.recipe_rev == own.recipe_rev == 5 and TIMED.variant_names() == own.variant_names()
+    assert TIMED.field_tested and TIMED.restore_order == own.restore_order
+    # No other brand has a variant.
+    assert [control.brand for control in commands.CONTROLS if control.recipe_variants] == ["ecoflow"]
+
+
+def test_a_recipe_variant_is_the_brands_own_recipe_written_another_way() -> None:
+    other_roles = replace(TIMED, roles=TIMED.roles[:-1] + (replace(TIMED.roles[-1], name="other"),),
+                          enter_order=("modbus_control", "other"), restore_order=("other", "modbus_control"),
+                          states={}, expiry=commands.NO_EXPIRY)
+    for variant in (other_roles, replace(TIMED, recipe_rev=4), replace(TIMED, recipe="")):
+        with pytest.raises(ValueError, match="recipe variant"):
+            replace(commands.ECOFLOW_ENTITY_CONTROL, recipe_variants=(
+                commands.RecipeVariant("expire_in", lambda _version: True, variant),
+            ))
+
+
+def test_the_timed_recipe_sends_each_mode_with_its_power_and_expiry_in_one_call() -> None:
+    assert TIMED.wanted("hold", 2.0) == {"modbus_control": True, "battery_mode": "hold_battery"}
+    assert TIMED.wanted("grid_charge", 2.35) == {"modbus_control": True, "battery_mode": "charge_battery:2300"}
+    assert TIMED.wanted("discharge_house", 2.0) == {"modbus_control": True, "battery_mode": "automatic"}
+    assert TIMED.wanted("export_discharge", 1.0) == {"modbus_control": True, "battery_mode": "discharge_battery:1000"}
+    # A power that rounds to 0 W is a hold, as in the brand's own recipe; nothing is snapshot.
+    assert TIMED.wanted("grid_charge", 0.05) == TIMED.wanted("hold", 0.0) == TIMED.wanted("export_discharge", 0.0)
+    assert TIMED.wanted("self_consume", 0.0) == {}
+    role = TIMED.role("battery_mode")
+    assert role.method == "service" and role.call is commands.ecoflow_role_call and not role.restored
+
+    def call(value: Any, device_id: str | None = "dev") -> tuple[str, str, dict[str, Any]]:
+        return commands.service_call(
+            role.method, "select.ecoflow_battery_mode", value, device_id=device_id, services=role.services,
+            call=role.call,
+        )
+
+    service = ("ef_powerocean_tcpmodbus", "set_battery_command")
+    assert call("hold_battery") == (*service, {"device_id": "dev", "mode": "hold_battery", "expire_in": 60})
+    assert call("charge_battery:2300") == (
+        *service, {"device_id": "dev", "mode": "charge_battery", "power": 2300, "expire_in": 60},
+    )
+    assert call("discharge_battery:1000") == (
+        *service, {"device_id": "dev", "mode": "discharge_battery", "power": 1000, "expire_in": 60},
+    )
+    # Automatic (a hand-back, the discharge to the house, a hold's peak cover) on the select, as before.
+    assert call("automatic", None) == (
+        "select", "select_option", {"entity_id": "select.ecoflow_battery_mode", "option": "automatic"},
+    )
+    for value in ("charge_battery:0", "charge_battery", "charge_battery:x", "hold_battery:100", "automatic:100",
+                  "boost", 1.0, True):
+        with pytest.raises(ValueError):
+            call(value)
+    with pytest.raises(ValueError):
+        call("hold_battery", None)  # no device to name
+    assert commands.ECOFLOW_EXPIRE_IN_S == 60 and commands.ECOFLOW_RENEW_S == 20
+
+
+def test_the_timed_recipes_mode_is_read_with_the_power_the_integration_keeps_for_it() -> None:
+    read = TIMED.role("battery_mode").compose
+    assert read is not None
+    assert read("charge_battery", ("2300.0", "1000")) == "charge_battery:2300"
+    assert read("discharge_battery", ("2300", "1000.0")) == "discharge_battery:1000"
+    assert read("hold_battery", (None, None)) == "hold_battery"
+    assert read("automatic", ("unavailable", "unavailable")) == "automatic"
+    assert read("unavailable", ("unavailable", "unavailable")) == "unavailable"
+    assert read(None, ("1", "2")) is None
+    for power in ("unavailable", None, "nan", "x"):
+        assert read("charge_battery", (power, "1000")) is None
+
+
+def test_a_timed_command_is_renewed_every_20_s_and_runs_on_while_it_is() -> None:
+    executor, ocean = _ocean_timed()
+    _now, results = _run(executor, ocean, T0, 30, "grid_charge", 2.0)
+    sent = [op for result in results for op in result.ops if op.role == "battery_mode"]
+    assert {op.value for op in sent} == {"charge_battery:2000"} and {op.method for op in sent} == {"service"}
+    # About one every two looks, none counted against the day's writes.
+    assert 13 <= len(sent) <= 16 and executor.state.setpoint_writes_today == 1
+    assert not ocean.expired and ocean.following() == "charge_battery" and executor.state.phase == "active"
+    assert ocean.expires_at is not None and ocean.expires_at - ocean.now >= timedelta(seconds=40)
+    assert executor.state.recipe == "expire_in"
+
+
+def test_spotnav_stalled_the_integration_ends_the_command_by_its_lease_and_it_is_handed_back() -> None:
+    executor, ocean = _ocean_timed()
+    now, _results = _run(executor, ocean, T0, 6, "grid_charge", 2.0)
+    # SpotNav stops looking while Home Assistant (and the integration) run: within a minute and a poll the
+    # integration sends Automatic, with Modbus Control on: the grid charge stops.
+    stalled = now + timedelta(seconds=70)
+    ocean.at(stalled)
+    assert ocean.expired == ["charge_battery"] and ocean.following() == "automatic"
+    assert ocean.states["modbus_control"] == "on" and ocean.power_kw() == ocean.idle_kw
+    now, results = _run(executor, ocean, stalled, 4, "grid_charge", 2.0)
+    # The lease did what it is for (SpotNav renewed nothing for its minute): no command not obeyed, but the
+    # Automatic found is not SpotNav's, so it hands back and starts nothing again by itself.
+    assert not events(results, "lease_lapsed")
+    assert events(results, "hand_back")[0]["reason"] == "changed_outside_spotnav:battery_mode"
+    assert written(results) == [("modbus_control", False)]
+    _now, later = _run(executor, ocean, now, 12, "grid_charge", 2.0)
+    assert written(later) == [] and executor.state.phase == "blocked"
+
+
+def test_a_command_that_ends_while_spotnav_renews_it_counts_as_not_obeyed() -> None:
+    executor, ocean = _ocean_timed()
+    now, _results = _run(executor, ocean, T0, 6, "grid_charge", 2.0)
+    # The integration sends Automatic well inside the minute SpotNav's last renewal asked for.
+    ocean.expired.append(ocean.mode)
+    ocean.mode, ocean.expires_at = "automatic", None
+    ocean._send()
+    now, results = _run(executor, ocean, now, 4, "grid_charge", 2.0)
+    assert [event["reason"] for event in events(results, "lease_lapsed")] == ["battery_mode"]
+    assert events(results, "hand_back")[0]["reason"] == "not_obeyed:grid_charge:expired"
+    assert executor.state.phase == "blocked" and executor.state.blocked == "not_obeyed:grid_charge:expired"
+    # Automatic already stands: the hand-back turns the switch off only, and nothing is started again.
+    assert written(results) == [("modbus_control", False)]
+    _now, later = _run(executor, ocean, now, 12, "grid_charge", 2.0)
+    assert written(later) == [] and executor.state.phase == "blocked"
+
+
+def test_the_integrations_word_that_the_command_expired_is_not_obeyed_outside_the_expiry_test() -> None:
+    executor, ocean = _ocean_timed()
+    now, _results = _run(executor, ocean, T0, 4, "hold")
+    # In the expiry test the lapse is the test's own.
+    probe = executor.step(inputs(ocean.at(now), now, "hold", power_kw=0.0, lease_lapsed=True, expiry_probe=True))
+    assert not events([probe], "lease_lapsed") and executor.state.phase == "active"
+    now += TICK
+    result = executor.step(inputs(ocean.at(now), now, "hold", power_kw=0.0, lease_lapsed=True))
+    assert [event["reason"] for event in events([result], "lease_lapsed")] == ["integration"]
+    assert executor.state.blocked == "not_obeyed:hold:expired"
+    # The brand's own recipe has no such timer: the word changes nothing there.
+    own, plant = _ocean()
+    now, _results = _run(own, plant, T0, 4, "hold")
+    own.step(inputs(plant.at(now), now, "hold", power_kw=0.0, lease_lapsed=True))
+    assert own.state.phase == "active"
+
+
+def test_a_select_change_from_outside_is_someone_elses_not_a_lapse() -> None:
+    executor, ocean = _ocean_timed()
+    now, _results = _run(executor, ocean, T0, 4, "hold")
+    ocean.mode, ocean.expires_at = "charge_battery", None  # the owner picks Charge Battery on the select
+    _now, results = _run(executor, ocean, now, 12, "hold")
+    assert not events(results, "lease_lapsed")
+    assert executor.state.blocked is not None and executor.state.blocked.startswith("changed_outside_spotnav")
+
+
+def test_a_hand_back_writes_automatic_on_the_select_then_the_switch_off() -> None:
+    executor, ocean = _ocean_timed()
+    now, _results = _run(executor, ocean, T0, 4, "export_discharge", 1.5)
+    _now, results = _run(executor, ocean, now, 4, "self_consume")
+    ops = [op for result in results for op in result.ops]
+    assert [(op.role, op.method, op.value, op.restore) for op in ops] == [
+        ("battery_mode", "service", "automatic", True), ("modbus_control", "switch", False, True),
+    ]
+    assert commands.service_call(ops[0].method, "select.x", ops[0].value, call=TIMED.role("battery_mode").call)[:2] == (
+        "select", "select_option",
+    )
+    assert ocean.mode == "automatic" and ocean.expires_at is None and executor.state.phase == "idle"
+
+
+def test_the_discharge_to_the_house_sends_no_timed_command_and_renews_nothing() -> None:
+    executor, ocean = _ocean_timed()
+    _now, results = _run(executor, ocean, T0, 12, "discharge_house")
+    assert written(results) == [("modbus_control", True)] and not events(results, "renew")
+    assert ocean.expires_at is None and executor.state.phase == "active"
+
+
+def test_a_stored_state_hands_back_with_the_recipe_it_was_written_with() -> None:
+    from custom_components.spotnav.battery.executor import ExecState  # noqa: PLC0415
+
+    executor, ocean = _ocean_timed()
+    _run(executor, ocean, T0, 4, "hold")
+    stored = ExecState.from_dict(executor.state.as_dict())
+    assert stored.recipe == "expire_in"
+    again = Executor(ECOFLOW_CONTROL, state=stored)
+    assert again.control is TIMED
+    assert not again.use_recipe("") and again.control is TIMED  # it holds a command
+    # The brand's own recipe stores nothing (a state from before variants reads the same).
+    fresh = Executor(ECOFLOW_CONTROL)
+    assert fresh.state.recipe is None and "recipe" not in fresh.state.as_dict()
+    assert fresh.use_recipe("expire_in") and fresh.control is TIMED and fresh.state.recipe == "expire_in"
+    assert fresh.use_recipe("") and fresh.control is ECOFLOW_CONTROL and fresh.state.recipe is None
+    assert fresh.use_recipe("") and not fresh.use_recipe("unknown") and fresh.control is ECOFLOW_CONTROL
+
+
+def test_the_ha_down_cap_lifts_only_once_both_timers_were_measured() -> None:
+    expiry = TIMED.expiry
+    assert expiry.kind == "device_lease" and expiry.renewer == "spotnav" and expiry.window_s == 60.0
+    assert expiry.renew_s == 20 and expiry.renewed_roles == ("battery_mode",)
+    assert expiry.backstop == commands.ECOFLOW_ENTITY_CONTROL.expiry and expiry.lapse_not_obeyed
+    # As shipped neither is measured: the cap stays (owner decision 2026-12-30).
+    assert expiry.evidence == "stated" and expiry.backstop.evidence == "stated"
+
+    def lifts(measured: bool, backstop: bool) -> bool:
+        return gate.expiry_lifts(expiry, measured=measured, slow=False, fixed_charge=False, backstop_measured=backstop)
+
+    assert not lifts(False, False) and not lifts(True, False) and not lifts(False, True) and lifts(True, True)
+    # The routine tries the timer only once the heartbeat under it was measured: before, a pass would lift nothing.
+    assert not gate.expiry_testable(expiry, slow=False, fixed_charge=False)
+    assert gate.expiry_testable(expiry, slow=False, fixed_charge=False, backstop_measured=True)
+    # The heartbeat alone never lifts, measured or not; a backstop longer than a minute never does either.
+    assert not gate.expiry_lifts(
+        ECOFLOW_CONTROL.expiry, measured=True, slow=False, fixed_charge=False, backstop_measured=True
+    )
+    slow_backstop = replace(expiry, backstop=replace(expiry.backstop, window_s=120.0))
+    assert not gate.expiry_lifts(slow_backstop, measured=True, slow=False, fixed_charge=False, backstop_measured=True)
+    # Home Assistant down: the longer of the two windows bounds what a charge may still take.
+    assert gate.expiry_energy_kwh(expiry, 3.6) == pytest.approx(0.06)
+    assert gate.expiry_energy_kwh(slow_backstop, 3.6) == pytest.approx(0.12)
+    assert gate.expiry_note(expiry, measured=False) == "lease stated, not measured"
+
+
+def test_a_backstop_and_a_lapse_not_obeyed_are_for_a_command_spotnav_renews() -> None:
+    heartbeat = commands.ECOFLOW_ENTITY_CONTROL.expiry
+    with pytest.raises(ValueError, match="backstop"):
+        replace(heartbeat, backstop=heartbeat)
+    with pytest.raises(ValueError, match="backstop"):
+        replace(TIMED.expiry, backstop=TIMED.expiry)
+    with pytest.raises(ValueError, match="lapse"):
+        replace(TIMED.expiry, fallback_values=())
+    with pytest.raises(ValueError, match="lapse"):
+        replace(TIMED.expiry, lapse_not_obeyed=False)
+    with pytest.raises(ValueError, match="service role"):
+        replace(TIMED.role("modbus_control"), call=commands.ecoflow_role_call)
