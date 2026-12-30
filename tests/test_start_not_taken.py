@@ -153,3 +153,15 @@ async def test_a_zaptec_resumed_after_its_final_stop_that_never_charges_is_said(
     with patch(UTCNOW, return_value=sent + timedelta(hours=3)):
         assert controller.start_not_taken_since is None
         assert _said(hass, entry) is False
+
+
+def test_an_app_that_does_not_read_the_line_gets_none_of_it() -> None:
+    from custom_components.spotnav.api.webhook import _for_app
+
+    status = {
+        "tone": "notice",
+        "lines": [{"code": "waiting_for_tomorrow", "params": {}}, {"code": "start_not_taken", "params": {}}],
+    }
+    older = _for_app({"status": status}, {"reads": []})["status"]
+    assert older == {"tone": "normal", "lines": [{"code": "waiting_for_tomorrow", "params": {}}]}
+    assert _for_app({"status": status}, {"reads": ["start_not_taken"]})["status"] == status

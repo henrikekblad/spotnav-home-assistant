@@ -460,6 +460,14 @@ below the current SpotNav set, the line `charger_circuit_limited` (`limit_a`, th
 `notice`) says so. SpotNav reads that limit and never writes it. The webhook leaves it out, and works the block's tone
 out again, unless the request asks for it (`"reads": ["circuit_limited"]`).
 
+**A start the car did not take.** When a start SpotNav sent went out and the charger has not charged for ten minutes
+since, or a start could not be sent while the charger's own status said the charge was finished (a Zaptec takes its
+charge switch away then), the line `start_not_taken` (no params, tone `notice`) says so: the person checks the car's
+own charge timer, or unplugs and plugs in again. It goes the moment the charger charges, the car is unplugged, or a
+stop or another start goes out, and is left out beside `car_start_made`, `car_refuses`, `held_by_charger` and
+`charger_disabled`. Not kept over a restart. The webhook leaves it out, and works the block's tone out again, unless
+the request asks for it (`"reads": ["start_not_taken"]`).
+
 **The car takes no current.** When the car refuses the current the charger offers in a charge SpotNav runs, below
 its target and its own limit ([starting the charge in the car](target-soc.md#starting-the-charge-in-the-car)):
 `car_start_made` (no params, tone `normal`) while SpotNav has started the charge in the car and the car has not taken
