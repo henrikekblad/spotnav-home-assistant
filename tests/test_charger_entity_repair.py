@@ -253,3 +253,50 @@ async def test_a_charge_control_on_the_installation_is_told(hass: HomeAssistant)
     assert wrong_device(hass, dict(charger.data)) is True
     await async_sync_resolution_repairs(hass)
     assert "charger_wrong_device_go" in _issues(hass)
+
+
+
+async def test_a_device_above_a_charger_of_an_integration_without_other_devices_is_not_an_installation(
+    hass: HomeAssistant,
+) -> None:
+    """Only an integration whose other devices are no chargers (`PlatformProfile.device_keys`: Zaptec's Installation)
+    has a device above its charger that is none; elsewhere a device above holds the charger's own readings."""
+    from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+
+    from custom_components.spotnav.const import CONF_CHARGER_PLATFORM, CONF_MODE, MODE_DETECTED  # noqa: PLC0415
+    from custom_components.spotnav.execution.charger_profiles import PROFILES  # noqa: PLC0415
+    from custom_components.spotnav.execution.connector_currents import _no_reading  # noqa: PLC0415
+
+    key, profile = next(
+        (key, profile) for key, profile in PROFILES.items()
+        if not profile.device_keys and len(profile.current_sensor_keys) == 3 and key == profile.platform
+    )
+    owner = MockConfigEntry(domain=profile.platform)
+    owner.add_to_hass(hass)
+    devices, registry = dr.async_get(hass), er.async_get(hass)
+    above = devices.async_get_or_create(config_entry_id=owner.entry_id, identifiers={(profile.platform, "a")}, name="a")
+    charger = devices.async_get_or_create(
+        config_entry_id=owner.entry_id, identifiers={(profile.platform, "c")}, name="c", via_device_id=above.id
+    )
+    control = registry.async_get_or_create("switch", profile.platform, "c_control", config_entry=owner, device_id=charger.id)
+    current = registry.async_get_or_create(
+        "sensor", profile.platform, f"a_{profile.current_sensor_keys[0]}", config_entry=owner, device_id=above.id
+    )
+    data = {
+        CONF_MODE: MODE_DETECTED,
+        CONF_CHARGER_PLATFORM: key,
+        CONF_CHARGE_CONTROL: control.entity_id,
+        CONF_CHARGER_CURRENT_ENTITIES: [current.entity_id],
+    }
+    assert not _no_reading(hass, data, current.entity_id)
+    # The same device above for Zaptec is its Installation, never the charger's reading.
+    zaptec = MockConfigEntry(domain="zaptec")
+    zaptec.add_to_hass(hass)
+    inst = devices.async_get_or_create(config_entry_id=zaptec.entry_id, identifiers={("zaptec", "i")}, name="i")
+    zc = devices.async_get_or_create(
+        config_entry_id=zaptec.entry_id, identifiers={("zaptec", "z")}, name="z", via_device_id=inst.id
+    )
+    zcontrol = registry.async_get_or_create("switch", "zaptec", "z_charging", config_entry=zaptec, device_id=zc.id)
+    zcurrent = registry.async_get_or_create("sensor", "zaptec", "i_current_phase1", config_entry=zaptec, device_id=inst.id)
+    zdata = {**data, CONF_CHARGER_PLATFORM: "zaptec", CONF_CHARGE_CONTROL: zcontrol.entity_id}
+    assert _no_reading(hass, zdata, zcurrent.entity_id)

@@ -222,8 +222,9 @@ def _parent_device_id(hass: HomeAssistant, device_id: str | None) -> str | None:
 
 def _no_reading(hass: HomeAssistant, data: dict[str, Any], entity_id: Any) -> bool:
     """Whether a stored measured-current entity is no reading of the charger's: one of SpotNav's own, or of the
-    charger's own integration a limit or a setting (`is_setting_sensor`) or an entity of the device above the charge
-    control's (Zaptec's Installation). An entity the registry does not know, or of another integration (a person's
+    charger's own integration a limit or a setting (`is_setting_sensor`) or, for an integration whose other devices are
+    no chargers (`PlatformProfile.device_keys`), an entity of the device above the charge control's (Zaptec's
+    Installation). An entity the registry does not know, or of another integration (a person's
     clamp), is left alone."""
     if not isinstance(entity_id, str):
         return False
@@ -237,6 +238,10 @@ def _no_reading(hass: HomeAssistant, data: dict[str, Any], entity_id: Any) -> bo
         return False
     if any(is_setting_sensor(entry, key) for key in profile.current_sensor_keys):
         return True
+    if not profile.device_keys:
+        # A charge point's own device above its connectors (OCPP) holds its real meter: only an integration whose
+        # other devices are no chargers (Zaptec's Installation, a Sigenergy plant) has a device above that is none.
+        return False
     control = _control_entry(hass, data)
     parent = None if control is None else _parent_device_id(hass, control.device_id)
     return parent is not None and entry.device_id == parent
