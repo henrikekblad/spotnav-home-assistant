@@ -8,7 +8,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..commands import BrandControl, Role, reading
 from ..ledger import Ledger, same
@@ -26,6 +26,14 @@ COMMAND_WAIT_TELL_S = 600.0
 
 class Claims:
     """What SpotNav owns and what is someone else's. A mixin of `Executor`, on its state, control and ledger."""
+
+    if TYPE_CHECKING:
+        # `Executor`'s other mixins (`expiry_probe.py`, `handback.py`), seen by the type checker only.
+        def _fallback_values(self) -> dict[str, str]: ...
+
+        def _probing(self, inputs: ExecInputs) -> bool: ...
+
+        def _begin_restore(self, now: datetime, reason: str) -> list[dict[str, Any]]: ...
 
     # `Executor`'s own, which this mixin works on.
     control: BrandControl
@@ -129,7 +137,7 @@ class Claims:
         """Each role SpotNav has a claim on, read against it: someone else's command, a command that lapsed, the
         expiry test's fallback, and the ledger's verdict (confirmed, not read back, changed outside)."""
         now = inputs.now
-        events: list[dict[str, Any]] = []
+        events: list[dict[str, Any]] = self._lease_lapse(inputs, None, None)
         for role in self.control.roles:
             entity_id = self.state.entities.get(role.name)
             claim = None if entity_id is None else self.ledger.claim(entity_id)
@@ -141,6 +149,15 @@ class Claims:
             now_read = reading(role, None if read is None else read.state)
             expiring = False
             command = role.name == self.control.command_role
+            owned = claim.owned if claim.owned is not None else self.renewal_owned.get(role.name)
+            lapse = self._lapse_read(inputs, role, read, now_read, claim.intended, owned)
+            if lapse:
+                # SpotNav's own timed command ended by the integration's timer while it was being renewed: not
+                # obeyed (`Expiry.lapse_not_obeyed`).
+                events += self._lease_lapse(inputs, role.name, now_read)
+                self.ledger.release(entity_id)
+                self.renewal_owned.pop(role.name, None)
+                continue
             foreign = command and self._foreign(role, claim, now_read)
             if foreign:
                 # Another system's command on the role that holds the whole command: given up at once, and from now
@@ -163,7 +180,6 @@ class Claims:
                 # SpotNav's own command, its value set from outside, ended by the device's own expiry: handed back.
                 events += self._begin_restore(now, f"altered_ended:{role.name}")
                 continue
-            owned = claim.owned if claim.owned is not None else self.renewal_owned.get(role.name)
             if (
                 command and not self._probing(inputs) and owned is not None and now_read is not None
                 and self.state.phase == "active" and role.name not in self.state.given_up
@@ -431,6 +447,54 @@ class Claims:
             and str(now_read).partition(":")[0] == str(claim_owned).partition(":")[0]
             and str(now_read).partition(":")[0] != str(self._fallback_values().get(name)).partition(":")[0]
         )
+
+    def _lapse_read(
+        self, inputs: ExecInputs, role: Role, read: RoleRead | None, now_read: str | None, intended: Any, owned: Any,
+    ) -> bool:
+        """Whether a renewed role reads its documented fallback (`Expiry.fallback_values`) while SpotNav's own command
+        runs on a recipe whose lapse is a command not obeyed (`Expiry.lapse_not_obeyed`): never in the expiry test,
+        never a fallback SpotNav wrote itself or awaits (a hold's peak cover, a discharge to the house), never a role
+        given up."""
+        expiry = self.control.expiry
+        if (
+            not expiry.lapse_not_obeyed or self._probing(inputs) or self.state.phase != "active"
+            or role.name not in expiry.renewed_roles or role.name in self.state.given_up
+            or owned is None or now_read is None or not self._lease_renewed(inputs.now)
+        ):
+            return False
+        fallback = dict(expiry.fallback_values).get(role.name)
+        step = None if read is None else _tolerance(role, read)
+        return (
+            fallback is not None and same(fallback, now_read, step) is True and same(owned, now_read, step) is False
+            and not same(intended, now_read, step)
+        )
+
+    def _lease_renewed(self, now: datetime) -> bool:
+        """Whether SpotNav's own timed command should still run by its last write or renewal (`watchdog_at`, within
+        the lease's `Expiry.window_s`). A lapse after SpotNav itself stopped renewing (its readings lost, a write held
+        back) is the lease doing what it is for, not a command not obeyed."""
+        at, window = self.state.watchdog_at, self.control.expiry.window_s
+        return at is not None and window is not None and (now - at).total_seconds() < window
+
+    def _lease_lapse(self, inputs: ExecInputs, role: str | None, read: str | None) -> list[dict[str, Any]]:
+        """SpotNav's own timed command lapsed (`_lapse_read` for `role`, or the integration's word,
+        `ExecInputs.lease_lapsed`, with `role` `None`) on a recipe whose lapse is a command not obeyed: logged, handed
+        back and the control blocked (`not_obeyed:<action>:expired`), never started again by itself. Nothing in the
+        expiry test (its fallback is the test's), outside a running command, or on any other recipe."""
+        if role is None and not (
+            inputs.lease_lapsed and self.control.expiry.lapse_not_obeyed and not self._probing(inputs)
+            and self.state.phase == "active" and self._lease_renewed(inputs.now)
+        ):
+            return []
+        now = inputs.now
+        action = self.state.action or ""
+        self.state = replace(
+            self.state, pending=None if self.state.pending == role else self.state.pending,
+            in_flight=self.state.in_flight if role is None else _without(self.state.in_flight, role),
+        )
+        detail: dict[str, Any] = {} if role is None else {"read": read}
+        events = [_event(now, "lease_lapsed", role or "integration", **detail)]
+        return events + self._begin_restore(now, f"not_obeyed:{action}:expired")
 
     def _lapsed(self, now: datetime, role: str, entity_id: str, read: str | None) -> list[dict[str, Any]]:
         """The command lapsed by itself (`BrandControl.command_role` read at its documented fallback while it runs):

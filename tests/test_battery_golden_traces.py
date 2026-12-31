@@ -169,6 +169,11 @@ RIGS: tuple[Rig, ...] = (
         _fake_look(own_phases=True), base=(("headroom_a", 30.0),),
     ),
     Rig("ecoflow", ECOFLOW_CONTROL, lambda: ecoflow._ocean()[1], _fake_look(clocked=True), follows=False),
+    # Its recipe variant on the integration releases with the timed command (`<brand>__<recipe>`).
+    Rig(
+        "ecoflow__expire_in", ECOFLOW_CONTROL.with_recipe("expire_in"), lambda: ecoflow._ocean_timed()[1],
+        _fake_look(clocked=True), follows=False,
+    ),
     Rig("foxess", FOXESS_CONTROL, foxess._inverter),
     Rig("marstek", MARSTEK_CONTROL, lambda: marstek._plant()[1]),
     Rig("sungrow", SUNGROW_CONTROL, lambda: sungrow._plant()[1]),

@@ -346,6 +346,8 @@ class CapturedLive:
     car_ended_done: dict[str, Any] | None = None
     #: The car refusing the offered current (`ChargingController.car_start_status`), else `None`.
     car_start: dict[str, Any] | None = None
+    #: A start the car did not take (`ChargingController.start_not_taken_since`).
+    start_not_taken: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1412,6 +1414,7 @@ def _capture_dashboard(
             car_ended_wait=None if controller is None else controller.car_ended_wait,
             car_ended_done=None if controller is None else controller.car_ended_done,
             car_start=None if controller is None else controller.car_start_status,
+            start_not_taken=controller is not None and controller.start_not_taken_since is not None,
         ),
         execution=CapturedExecution(
             state=EXECUTION_NOT_APPLIED if executor is None else executor.execution_state(),
@@ -2996,6 +2999,7 @@ def status_facts(capture: CapturedDashboard) -> StatusFacts:
         car_start_soc_percent=None if capture.live.car_start is None else capture.live.car_start.get("soc_percent"),
         car_start_target=None if capture.live.car_start is None else capture.live.car_start.get("target"),
         car_start_since=None if capture.live.car_start is None else capture.live.car_start.get("since"),
+        start_not_taken=capture.live.start_not_taken,
         reports_plug_in=capture.live.reports_plug_in,
         stop_unplug_unseen=capture.live.stop_unplug_unseen,
         resting=capture.live.resting,

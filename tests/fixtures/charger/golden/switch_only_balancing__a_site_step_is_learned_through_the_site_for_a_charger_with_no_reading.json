@@ -677,6 +677,9 @@ false
 "_start_cause": null,
 "_start_held_back": false,
 "_start_in_flight": false,
+"_start_not_taken.__type": "StartNotTakenWatch",
+"_start_not_taken._refused_at": null,
+"_start_not_taken._sent_at": null,
 "_start_reserve": null,
 "_start_retry_cancel": null,
 "_start_retry_count": 0,
@@ -994,6 +997,7 @@ null
 ]
 ],
 "_session_saved.owner": "plan",
+"_start_not_taken._sent_at": "2026-11-20T09:00:00+00:00",
 "adapter._after_reads": [
 "<fn>"
 ]
@@ -1020,6 +1024,7 @@ null
 "_seen_charging": true,
 "_start_cause": null,
 "_start_in_flight": false,
+"_start_not_taken._sent_at": null,
 "_start_sent_at": null
 }
 },

@@ -8,7 +8,8 @@ The site's options (`Options`, kept in the site entry's data beside its other se
   each step's latest answer for the brand on this plant while the routine checks the new key (`control_report`).
 * `battery_control_shadow_only`: while on, nothing is written whatever else is set; the shell only logs what it would
   do. Its default depends on the plant (`shadow_default`): **off** for a recipe tested on a real plant
-  (`commands.BrandControl.field_tested`: Sigenergy and Solis, owner 2026-12-02; Alpha ESS, 2026-12-22) and
+  (`commands.BrandControl.field_tested`: Sigenergy and Solis, owner 2026-12-02; Alpha ESS, 2026-12-22;
+  EcoFlow, 2026-12-29) and
   for a beta tester's site (`beta.learning_gate_open`), **on** for every other recipe. A value the site stored is kept
   whatever the default (a site that set it keeps it). Off only lets the verification routine start: control still
   runs only once that passed, under every fuse rule. A recipe marked `hardware_test_first` (every brand but
@@ -1266,12 +1267,18 @@ def expiry_due(report: Mapping[str, Any] | None, expiry: Expiry, phase: str | No
     return mode_verdict(row.get("outcome")) == "pending"
 
 
-def expiry_testable(expiry: Expiry, *, slow: bool, fixed_charge: bool) -> bool:
+def expiry_testable(
+    expiry: Expiry, *, slow: bool, fixed_charge: bool, backstop_measured: bool = False
+) -> bool:
     """Whether the verification's mode `expiry` may try this expiry: one whose pass would lift the HA-down cap
     (`expiry_lifts` once measured): a dead-man or lease SpotNav renews, within `SILENCE_FALLBACK_MAX_S`, on a control
-    the live clamp can lower. An integration's own renewal or nobody's is never tried (a field test recorded in the
-    recipe is its only route, and it still never lifts)."""
-    return expiry_lifts(expiry, measured=True, slow=slow, fixed_charge=fixed_charge)
+    the live clamp can lower, and where it has a backstop (`Expiry.backstop`) only once that was measured on this
+    firmware (`backstop_measured`): before, a pass would lift nothing, so nothing is tried on the plant. An
+    integration's own renewal or nobody's is never tried (a field test recorded in the recipe is its only route, and
+    it still never lifts)."""
+    return expiry_lifts(
+        expiry, measured=True, slow=slow, fixed_charge=fixed_charge, backstop_measured=backstop_measured
+    )
 
 
 def deadman_testable(expiry: Expiry, *, slow: bool, fixed_charge: bool) -> bool:
@@ -1287,17 +1294,30 @@ def deadman_testable(expiry: Expiry, *, slow: bool, fixed_charge: bool) -> bool:
     )
 
 
-def expiry_lifts(expiry: Expiry, *, measured: bool, slow: bool, fixed_charge: bool) -> bool:
+def expiry_lifts(
+    expiry: Expiry, *, measured: bool, slow: bool, fixed_charge: bool, backstop_measured: bool = False
+) -> bool:
     """Whether a command's own expiry (`commands.Expiry`) stands in for the HA-down cap: a dead-man or a lease that
     **SpotNav** renews (an integration's own loop keeps running while SpotNav stalls, so it never counts), whose
     fallback was **measured** on this firmware (`measured`, `expiry_measured`; a maker's word alone never lifts),
     on a control the live clamp can lower within seconds (not `slow`, not `fixed_charge`), ending within
-    `SILENCE_FALLBACK_MAX_S` of the last write. A SoC bound or a clock window never lifts a fuse cap."""
-    window = expiry.window_s
-    return (
+    `SILENCE_FALLBACK_MAX_S` of the last write. A SoC bound or a clock window never lifts a fuse cap.
+
+    An expiry whose timer runs in the integration (`Expiry.backstop`: EcoFlow's `expire_in`) stops with Home
+    Assistant, so the device's own dead-man under it must end the command then: it lifts only when that backstop was
+    **measured** on this firmware too (`backstop_measured`) and ends within `SILENCE_FALLBACK_MAX_S` itself (owner
+    decision 2026-12-30: both timers measured, or the cap stays)."""
+    return _expiry_ends_in_time(expiry) and (
         expiry.kind in ("device_deadman", "device_lease") and expiry.renewer == "spotnav"
         and measured is True and not slow and not fixed_charge
-        and window is not None and not isinstance(window, bool) and math.isfinite(window)
+    ) and (expiry.backstop is None or (backstop_measured is True and _expiry_ends_in_time(expiry.backstop)))
+
+
+def _expiry_ends_in_time(expiry: Expiry) -> bool:
+    """Whether an expiry's window is a finite time within `SILENCE_FALLBACK_MAX_S`."""
+    window = expiry.window_s
+    return (
+        window is not None and not isinstance(window, bool) and math.isfinite(window)
         and 0 < window <= SILENCE_FALLBACK_MAX_S
     )
 
@@ -1314,6 +1334,12 @@ def expiry_energy_kwh(expiry: Expiry, rate_kw: float, *, slot_left_s: float | No
     window = expiry.window_s
     if expiry.renewer == "integration" or window is None:
         return None
+    if expiry.backstop is not None:
+        # The timer stops with Home Assistant: the backstop's window ends the command then, whichever is longer.
+        backstop = expiry.backstop.window_s
+        if backstop is None:
+            return None
+        window = max(window, backstop)
     if expiry.kind in ("device_deadman", "device_lease", "soc_bound"):
         return rate * window / 3600.0
     if expiry.kind == "clock_window" and _usable(slot_left_s):
@@ -1331,6 +1357,8 @@ def expiry_note(expiry: Expiry, *, measured: bool) -> str | None:
         return "charges at most one block"
     if expiry.kind == "device_deadman" and expiry.renewer == "spotnav" and not measured:
         return "dead-man stated, not measured"
+    if expiry.backstop is not None and not measured:
+        return "lease stated, not measured"
     return None
 
 

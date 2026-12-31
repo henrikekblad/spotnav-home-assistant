@@ -50,6 +50,7 @@ from ..const import (
     MEASUREMENT_MODE_DIRECT,
 )
 from ..core.electric import site_phase_count
+from ..device_facts import all_devices, device_fact, is_child_device
 from .measurement_source import (
     GridPowerSource,
     grid_power_source_to_dict,
@@ -145,6 +146,8 @@ class RegistryDevice:
     model: str | None = None
     name: str | None = None
     config_entry_ids: tuple[str, ...] = ()
+    #: A child device (a part of a main device, Home Assistant 2026.12): maker and model are its main device's.
+    child: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1135,15 +1138,17 @@ def snapshot_registry(hass: HomeAssistant) -> tuple[list[RegistryEntity], list[R
                 disabled_by=disabled_by,
             )
         )
+    registry = dr.async_get(hass)
     devices = [
         RegistryDevice(
             id=device.id,
-            manufacturer=device.manufacturer,
-            model=device.model,
+            manufacturer=device_fact(registry, device, "manufacturer"),
+            model=device_fact(registry, device, "model"),
             name=device.name_by_user or device.name,
             config_entry_ids=(device.config_entry_id,),
+            child=is_child_device(device),
         )
-        for device in dr.async_get(hass).devices
+        for device in all_devices(registry)
     ]
     return entities, devices
 
@@ -2036,9 +2041,12 @@ def find_own_load_balancing(
     devices: list[RegistryDevice], platform_of_entry: Mapping[str, str]
 ) -> list[OwnBalancing]:
     """Devices of an integration known to balance load by itself (Easee Equalizer, Zaptec Sense,
-    Ferroamp ACE, ONEp1, Perific, Charge Amps Amp Guard). `platform_of_entry` maps a config entry id to its domain."""
+    Ferroamp ACE, ONEp1, Perific, Charge Amps Amp Guard). `platform_of_entry` maps a config entry id to its domain.
+    A child device is a part of its main device, which is found by itself: never counted twice."""
     found: list[OwnBalancing] = []
     for device in devices:
+        if device.child:
+            continue
         domains = {platform_of_entry.get(entry_id) for entry_id in device.config_entry_ids}
         label = f"{device.model or ''} {device.name or ''}".lower()
         for platform, needle in _OWN_BALANCING:

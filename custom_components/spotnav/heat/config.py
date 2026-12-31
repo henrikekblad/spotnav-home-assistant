@@ -24,6 +24,8 @@ hand-edited one never fails a read):
      (the relay or contact A, the SG Ready API's mode number, the offset number, the climate entity),
      control_entity_b: id | null (SG Ready's second contact; the SG Ready API's activation switch),
      hot_water_entity: id | null,
+     hot_water_sensors: [binary_sensor id (the pump's hot-water mode), temperature sensor id (the tank)] (each
+     optional, at most one of each kind; an older entry's single `hot_water_sensor` id reads as a list of it),
      zones: [{entity_id: climate id, offset_c: -3..3 in 0.5 steps, control: bool}] (up to 8),
      water_heater: {entity_id: switch id, control: bool, tank_sensor: sensor id | null} | null,
      pool: the pool's block (`pool/config.py`) | null, spa: the spa's block (`spa/config.py`) | null,
@@ -35,7 +37,11 @@ A zone's `control` is the person's opt-in that lets SpotNav set that thermostat 
 the person's own setpoint: the zone's `offset_c` is kept but no longer acts). `water_heater` is a plain water heater
 switched by a `switch` (an immersion element on its own thermostat): chosen alone it is watched, `control` lets
 SpotNav switch it inside the legionella rules (`heat/water_heater.py`); `tank_sensor` an optional tank temperature.
-`pool`, `spa`, `sauna` and `heat_notifications` are judged by their own modules; each is an administrator's in `update_heat`
+`hot_water_entity` is the hot-water boost (a pulse switch or a button); `hot_water_sensors` is what the pump says of
+its hot water where SpotNav has no adapter for it (`heat/hot_water_sensor.py`): a binary sensor is its hot-water mode,
+a temperature sensor its tank; both may be chosen, each for its own part. `as_dict` also gives `hot_water_sensor`,
+the one of them a reader of a single sensor shows (the mode, else the tank); a write may still name it, one id or
+`null`, and it then replaces both. `pool`, `spa`, `sauna` and `heat_notifications` are judged by their own modules; each is an administrator's in `update_heat`
 (the household's own pool and spa controls go through `spotnav/pool` and `spotnav/spa`). Their field errors name the
 key inside the block (`pool.target_c`, `spa.baths`).
 """
@@ -111,6 +117,10 @@ HOT_WATER_DOMAINS: Final = ("switch", "input_boolean", "button", "input_button")
 #: The plain water heater's switch, and its optional tank sensor.
 WATER_HEATER_DOMAINS: Final = ("switch", "input_boolean")
 TANK_SENSOR_DOMAINS: Final = ("sensor",)
+#: The heat pump's own hot-water sensors: its hot-water mode (a binary sensor) and its tank's temperature (a sensor).
+HOT_WATER_SENSOR_DOMAINS: Final = ("binary_sensor", "sensor")
+#: At most one of each kind.
+MAX_HOT_WATER_SENSORS: Final = len(HOT_WATER_SENSOR_DOMAINS)
 
 # The fields, as the write names them.
 F_TARGET: Final = "target_c"
@@ -124,12 +134,15 @@ F_PATH: Final = "control_path"
 F_CONTROL: Final = "control_entity"
 F_CONTROL_B: Final = "control_entity_b"
 F_HOT_WATER: Final = "hot_water_entity"
+F_HOT_WATER_SENSOR: Final = "hot_water_sensor"
+F_HOT_WATER_SENSORS: Final = "hot_water_sensors"
 F_ZONES: Final = "zones"
 F_INDOOR_OFFSETS: Final = "indoor_offsets"
 F_CONTROL_ENABLED: Final = "control_enabled"
 F_WATER_HEATER: Final = "water_heater"
 FIELDS: Final = (
-    F_TARGET, F_MODE, F_AWAY_UNTIL, F_AWAY_DELTA, F_NIGHT, F_INDOOR, F_OUTDOOR, F_PATH, F_CONTROL, F_CONTROL_B, F_HOT_WATER, F_ZONES,
+    F_TARGET, F_MODE, F_AWAY_UNTIL, F_AWAY_DELTA, F_NIGHT, F_INDOOR, F_OUTDOOR, F_PATH, F_CONTROL, F_CONTROL_B, F_HOT_WATER,
+    F_HOT_WATER_SENSOR, F_HOT_WATER_SENSORS, F_ZONES,
     F_INDOOR_OFFSETS, F_CONTROL_ENABLED, F_WATER_HEATER, F_POOL, F_SPA, F_SAUNA, F_HEAT_NOTIFICATIONS,
 )
 #: What anyone who can see the card may change (the dial and home/away, a thermostat's own controls); the rest is an
@@ -144,6 +157,8 @@ ERR_UNKNOWN_ENTITY: Final = "entity_not_found"
 ERR_WRONG_KIND: Final = "wrong_kind"
 ERR_TOO_MANY: Final = "too_many"
 ERR_DUPLICATE: Final = "duplicate"
+#: Two hot-water sensors of the same kind (two binary sensors, or two temperature sensors).
+ERR_SAME_KIND: Final = "same_kind"
 ERR_AWAY_PAST: Final = "away_in_past"
 ERR_AWAY_FAR: Final = "away_too_far"
 ERR_AWAY_MISSING: Final = "away_until_required"
@@ -223,6 +238,8 @@ class HeatConfig:
     control_entity: str | None = None
     control_entity_b: str | None = None
     hot_water_entity: str | None = None
+    #: The pump's hot-water mode (binary sensor) and its tank temperature (sensor), each optional, the mode first.
+    hot_water_sensors: tuple[str, ...] = ()
     zones: tuple[Zone, ...] = ()
     indoor_offsets: tuple[SensorOffset, ...] = ()
     control_enabled: bool = False
@@ -231,6 +248,21 @@ class HeatConfig:
     spa: SpaConfig | None = None
     sauna: SaunaConfig | None = None
     heat_notifications: HeatNotifications = field(default_factory=HeatNotifications)
+
+    @property
+    def mode_sensor(self) -> str | None:
+        """The hot-water mode sensor (a binary sensor), `None` without one."""
+        return next((item for item in self.hot_water_sensors if item.startswith("binary_sensor.")), None)
+
+    @property
+    def tank_sensor(self) -> str | None:
+        """The tank's temperature sensor, `None` without one."""
+        return next((item for item in self.hot_water_sensors if item.startswith("sensor.")), None)
+
+    @property
+    def hot_water_sensor(self) -> str | None:
+        """The one hot-water sensor a reader of a single one shows: the mode, else the tank."""
+        return self.mode_sensor or self.tank_sensor
 
     def offset_of(self, entity_id: str) -> float:
         """An indoor sensor's offset (0 when it has none)."""
@@ -249,6 +281,8 @@ class HeatConfig:
             F_CONTROL: self.control_entity,
             F_CONTROL_B: self.control_entity_b,
             F_HOT_WATER: self.hot_water_entity,
+            F_HOT_WATER_SENSOR: self.hot_water_sensor,
+            F_HOT_WATER_SENSORS: list(self.hot_water_sensors),
             F_ZONES: [zone.as_dict() for zone in self.zones],
             F_INDOOR_OFFSETS: [item.as_dict() for item in self.indoor_offsets],
             F_CONTROL_ENABLED: self.control_enabled,
@@ -299,6 +333,50 @@ def _entity(value: Any, domains: tuple[str, ...]) -> str | None:
     if isinstance(value, str) and "." in value and value.split(".", 1)[0] in domains:
         return value
     return None
+
+
+def _by_kind(entity_ids: list[str]) -> tuple[str, ...]:
+    """The hot-water sensors in their order: the mode (binary sensor) first, then the tank."""
+    return tuple(sorted(entity_ids, key=lambda item: HOT_WATER_SENSOR_DOMAINS.index(item.split(".", 1)[0])))
+
+
+def _hot_water_sensors(raw: Any) -> tuple[str, ...]:
+    """The stored hot-water sensors: a list, or an older entry's single id; the first of each kind is kept."""
+    items = [raw] if isinstance(raw, str) else raw if isinstance(raw, list) else []
+    kept: dict[str, str] = {}
+    for item in items:
+        entity_id = _entity(item, HOT_WATER_SENSOR_DOMAINS)
+        if entity_id is not None:
+            kept.setdefault(entity_id.split(".", 1)[0], entity_id)
+    return _by_kind(list(kept.values()))
+
+
+def _judge_hot_water_sensors(errors: list[FieldError], name: str, raw: Any, check: EntityCheck) -> tuple[str, ...] | None:
+    """A write's hot-water sensors (`None` or `[]` clears them; one id is a list of it), or `None` with the errors
+    added: at most one binary sensor and one temperature sensor, each a known entity of its kind."""
+    if raw is None:
+        return ()
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list):
+        errors.append(FieldError(name, ERR_INVALID))
+        return None
+    if len(raw) > MAX_HOT_WATER_SENSORS:
+        errors.append(FieldError(name, ERR_TOO_MANY))
+        return None
+    if len(set(map(str, raw))) != len(raw):
+        errors.append(FieldError(name, ERR_DUPLICATE))
+        return None
+    before = len(errors)
+    for item in raw:
+        _check_entity(errors, name, item, "hot_water_sensor", HOT_WATER_SENSOR_DOMAINS, check)
+    if len(errors) != before:
+        return None
+    domains = [item.split(".", 1)[0] for item in raw]
+    if len(set(domains)) != len(domains):
+        errors.append(FieldError(name, ERR_SAME_KIND))
+        return None
+    return _by_kind(raw)
 
 
 def _night(raw: Any) -> Night:
@@ -383,6 +461,7 @@ def read_config(raw: Any) -> HeatConfig:
         control_entity=control,
         control_entity_b=control_b,
         hot_water_entity=_entity(raw.get(F_HOT_WATER), HOT_WATER_DOMAINS),
+        hot_water_sensors=_hot_water_sensors(raw.get(F_HOT_WATER_SENSORS, raw.get(F_HOT_WATER_SENSOR))),
         zones=_zones(raw.get(F_ZONES)),
         water_heater=_water_heater(raw.get(F_WATER_HEATER)),
         pool=read_pool(raw.get(F_POOL)),
@@ -411,7 +490,7 @@ class FieldError:
 
 #: What an entity id is, for the judge: `None` when Home Assistant knows no such entity, else whether it fits the
 #: role named (`indoor`, `outdoor`, `zone`, a control path's own name for its first entity and `<path>_b` for its
-#: second, `hot_water`, `water_heater`, `tank`; the pool's `pool_heat_pump`, `pool_switch`, `pool_number`,
+#: second, `hot_water`, `hot_water_sensor`, `water_heater`, `tank`; the pool's `pool_heat_pump`, `pool_switch`, `pool_number`,
 #: `pool_circulation`, `pool_water`; `spa`; `sauna`, `sauna_lock`).
 EntityCheck = Callable[[str, str], bool | None]
 
@@ -583,6 +662,18 @@ def apply_changes(
             _check_entity(errors, F_HOT_WATER, raw, "hot_water", HOT_WATER_DOMAINS, check)
             if len(errors) == before:
                 updated = replace(updated, hot_water_entity=raw)
+
+    # The list, or (a writer of a single sensor) one id or `null` in its place: both, or that one alone.
+    for name in (F_HOT_WATER_SENSORS, F_HOT_WATER_SENSOR):
+        if name in changes:
+            raw = changes[name]
+            if name == F_HOT_WATER_SENSOR and raw is not None and not isinstance(raw, str):
+                errors.append(FieldError(name, ERR_INVALID))
+                break
+            sensors = _judge_hot_water_sensors(errors, name, raw, check)
+            if sensors is not None:
+                updated = replace(updated, hot_water_sensors=sensors)
+            break
 
     if F_ZONES in changes:
         raw = changes[F_ZONES]

@@ -678,6 +678,10 @@
       "params": [],
       "tone": "normal"
     },
+    "start_not_taken": {
+      "params": [],
+      "tone": "notice"
+    },
     "starting_up": {
       "params": [],
       "tone": "normal"

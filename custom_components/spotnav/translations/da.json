@@ -1055,6 +1055,22 @@
     "battery_outside_control": {
       "title": "SpotNav har sluppet hjemmebatteriet på {site}",
       "description": "Noget andet end SpotNav har ændret hjemmebatteriets tilstande eller grænser på **{site}**, så SpotNav kun holder øje med det og skriver intet. SpotNav tager batteriet igen af sig selv 48 timer efter det sidste tegn på det andet system. Var det dig, for eksempel under en test? Tryk så på **Det var mig – ryd** i kortets afsnit om hjemmebatteriet, så styrer SpotNav det igen med det samme. Beskeden forsvinder af sig selv, når SpotNav styrer batteriet igen."
+    },
+    "charger_current_not_reading": {
+      "title": "SpotNav læser ikke længere en indstilling som strømmen for {charger}",
+      "description": "SpotNav læste {sensors} som den strøm **{charger}** trækker, men det er en indstilling eller ikke laderens egen aflæsning (som den tilgængelige strøm for en Zaptec-installation, der bliver på sikringens værdi), ikke en måling. En indstilling læst som laderens forbrug viser et forbrug, der ikke er der, så lastbalanceringen kunne starte laderen uden plads under hovedsikringen. SpotNav læser den ikke længere: indtil en målt strøm vælges, regner anlægget laderen som umålt og tjekker pladsen før hver start. Vælg laderens egne strømsensorer i anlæggets indstillinger i SpotNav-kortet (Konfigurer → Tilslutning for {charger} → Kilde til målt strøm); aktivér dem først i Home Assistant, hvis de er deaktiverede. Beskeden forsvinder, når en målt strøm er valgt."
+    },
+    "charger_status_missing": {
+      "title": "{charger} har ingen statussensor",
+      "description": "**{charger}** blev tilføjet uden statussensor, og laderens egen statussensor {sensor} er deaktiveret i Home Assistant. Uden den kan SpotNav ikke skelne en afsluttet opladning fra en lader, der ikke kan nås. Aktivér {sensor} (Indstillinger → Enheder og tjenester → Entiteter), og genstart derefter Home Assistant: SpotNav læser den så af sig selv. Beskeden forsvinder, når sensoren er aktiveret."
+    },
+    "charger_wrong_device": {
+      "title": "{charger} er tilføjet på en enhed, der ikke er en lader",
+      "description": "Ladestyringen for **{charger}** sidder på en enhed i integrationen, der ikke er selve laderen (som en Zaptec-installation, der bærer installationens grænser og ingen laderaflæsninger). Tilføj laderen igen på laderens egen enhed: Indstillinger → Enheder og tjenester → SpotNav → Tilføj post, vælg laderen, og slet derefter denne post. SpotNav skifter aldrig enhed for dig."
+    },
+    "charger_own_entity": {
+      "title": "{charger} bruger SpotNavs egne entiteter",
+      "description": "**{charger}** bruger {entities}, som SpotNav selv leverer, som en af laderens egne entiteter. Det, SpotNav selv skriver eller tæller, når aldrig laderen og er ingen aflæsning af den. Vælg laderens egne entiteter i SpotNav-kortet (tandhjulet → Laderens entiteter). Beskeden forsvinder, når ingen af SpotNavs egne entiteter bruges."
     }
   },
   "exceptions": {

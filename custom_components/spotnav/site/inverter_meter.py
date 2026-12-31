@@ -30,6 +30,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from ..device_facts import device_fact
 from ..const import (
     CONF_DERIVED_ENTITIES,
     CONF_DIRECT_ENTITIES,
@@ -111,7 +112,7 @@ def inverter_entity_ids(hass: HomeAssistant, entity_ids: Iterable[str]) -> tuple
         if entry is None:
             continue
         device = devices.async_get(entry.device_id) if entry.device_id else None
-        if is_inverter_sensor(entry.platform, entry.unique_id, getattr(device, "manufacturer", None)):
+        if is_inverter_sensor(entry.platform, entry.unique_id, device_fact(devices, device, "manufacturer")):
             found.append(entity_id)
     return tuple(found)
 

@@ -69,6 +69,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from ..device_facts import device_fact
 from . import emaldo_table as table
 from .commands import Native
 
@@ -310,8 +311,8 @@ class Mirror:
         entry = er.async_get(self.hass).async_get(entity_id)
         if entry is None or entry.device_id is None:
             return None
-        device = dr.async_get(self.hass).async_get(entry.device_id)
-        return getattr(device, "sw_version", None)
+        devices = dr.async_get(self.hass)
+        return device_fact(devices, devices.async_get(entry.device_id), "sw_version")
 
     # --- the write ---------------------------------------------------------------------------------------------------
 

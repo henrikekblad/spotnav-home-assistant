@@ -206,6 +206,10 @@ APP_READS_CIRCUIT_LIMITED: Final = "circuit_limited"
 #: read `APP_READS_CAR_START`. `car_refuses` is a notice, so the block's tone is worked out again.
 APP_UNREAD_CAR_START_CODES: Final = ("car_start_made", "car_refuses")
 APP_READS_CAR_START: Final = "car_start"
+#: A start the car did not take (`execution/start_not_taken.py`): left out for an app that does not read
+#: `APP_READS_START_NOT_TAKEN`. It is a notice, so the block's tone is worked out again.
+APP_UNREAD_START_NOT_TAKEN_CODES: Final = ("start_not_taken",)
+APP_READS_START_NOT_TAKEN: Final = "start_not_taken"
 #: The departure calendar (`planning/calendar_departure.py`): the dashboard's `departure_calendar` block is left out for
 #: an app that does not read `APP_READS_DEPARTURE_CALENDAR`, as is the settings field of the same name (a replacement
 #: without it keeps the stored calendar).
@@ -317,6 +321,8 @@ def _status_for_app(line: Any, opted_in: set[str], *, under_solar: bool = False)
         return None
     if code in APP_UNREAD_CAR_START_CODES and APP_READS_CAR_START not in opted_in:
         return None
+    if code in APP_UNREAD_START_NOT_TAKEN_CODES and APP_READS_START_NOT_TAKEN not in opted_in:
+        return None
     if APP_READS_IMPORT_TARGET_STATUS not in opted_in:
         params = line.get("params") if isinstance(line.get("params"), dict) else {}
         if code in APP_UNREAD_IMPORT_TARGET_FACT_CODES:
@@ -355,6 +361,7 @@ def _status_block_for_app(status: dict[str, Any], opted_in: set[str]) -> dict[st
             *APP_UNREAD_GUEST_CODES,
             *APP_UNREAD_CIRCUIT_LIMITED_CODES,
             *APP_UNREAD_CAR_START_CODES,
+            *APP_UNREAD_START_NOT_TAKEN_CODES,
         )
         for line in status["lines"]
     ):

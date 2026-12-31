@@ -48,6 +48,7 @@ export function writeError(language: Language, error: string | null, fieldCodes:
     not_a_step: "heat.error.step",
     away_in_past: "heat.error.past",
     away_too_far: "heat.error.far",
+    same_kind: "heat.error.sameKind",
   };
   const known = fieldCodes.map((code) => byCode[code]).find((key) => key !== undefined);
   return translate(language, known ?? "heat.error.generic");
@@ -296,6 +297,21 @@ export function heatEditor(input: HeatEditorInput, key: HeatSettingKey | "away",
         (value) => input.write({ hot_water_entity: value }),
         t("heat.settings.hotWaterHelp"),
       );
+    case "hotWaterSensor":
+      // Up to two: the pump's hot-water mode (a binary sensor) and the tank's temperature, one of each.
+      return {
+        title: t("heat.settings.hotWaterSensor"),
+        body: multiEditor(
+          doc,
+          language,
+          { intro: t("heat.settings.hotWaterSensorHelp"), options: choices.hot_water_sensor.map(option), checked: config.hot_water_sensors },
+          (values) => {
+            const domains = values.map((value) => value.split(".", 1)[0]);
+            return new Set(domains).size === domains.length ? input.write({ hot_water_sensors: values }) : Promise.resolve(t("heat.error.sameKind"));
+          },
+          handlers,
+        ),
+      };
     case "zones": {
       const kindWord = (kind: string | undefined): string => t(kind === "air" ? "heat.zone.air" : "heat.zone.floor");
       return {

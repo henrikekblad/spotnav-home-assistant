@@ -1055,6 +1055,22 @@
     "battery_outside_control": {
       "title": "SpotNav ha soltado la batería doméstica de {site}",
       "description": "Algo distinto de SpotNav ha cambiado los modos o límites de la batería doméstica de **{site}**, así que SpotNav solo la observa y no escribe nada. SpotNav vuelve a tomar la batería por sí mismo 48 horas después de la última señal del otro sistema. ¿Fuiste tú, por ejemplo durante una prueba? Pulsa entonces **Fui yo – borrar** en la parte de batería doméstica de la tarjeta, y SpotNav la vuelve a controlar enseguida. Este mensaje desaparece por sí solo cuando SpotNav vuelve a controlar la batería."
+    },
+    "charger_current_not_reading": {
+      "title": "SpotNav ya no lee un ajuste como la corriente de {charger}",
+      "description": "SpotNav leía {sensors} como la corriente que consume **{charger}**, pero es un ajuste o no la propia lectura del cargador (como la corriente disponible de una instalación Zaptec, que se queda en el valor del fusible), no una medición. Un ajuste leído como el consumo del cargador indica un consumo que no existe, así que el balanceo de carga podía arrancar el cargador sin margen bajo el fusible principal. SpotNav ya no lo lee: hasta que se elija una corriente medida, la instalación cuenta el cargador como no medido y comprueba el margen antes de cada arranque. Elige los propios sensores de corriente del cargador en los ajustes de la instalación en la tarjeta de SpotNav (Configurar → Conexión de {charger} → Fuente de corriente medida); actívalos antes en Home Assistant si están desactivados. Este mensaje desaparece en cuanto se elige una corriente medida."
+    },
+    "charger_status_missing": {
+      "title": "{charger} no tiene sensor de estado",
+      "description": "**{charger}** se añadió sin sensor de estado, y el propio sensor de estado del cargador, {sensor}, está desactivado en Home Assistant. Sin él, SpotNav no distingue una carga terminada de un cargador inalcanzable. Activa {sensor} (Ajustes → Dispositivos y servicios → Entidades) y después reinicia Home Assistant: SpotNav lo lee entonces por sí mismo. Este mensaje desaparece en cuanto el sensor está activado."
+    },
+    "charger_wrong_device": {
+      "title": "{charger} está configurado en un dispositivo que no es un cargador",
+      "description": "El control de carga de **{charger}** está en un dispositivo de la integración que no es el propio cargador (como una instalación Zaptec, que lleva los límites de la instalación y ninguna lectura del cargador). Añade el cargador de nuevo en su propio dispositivo: Ajustes → Dispositivos y servicios → SpotNav → Añadir entrada, elige el cargador y después elimina esta entrada. SpotNav nunca cambia el dispositivo por ti."
+    },
+    "charger_own_entity": {
+      "title": "{charger} usa entidades propias de SpotNav",
+      "description": "**{charger}** usa {entities}, que SpotNav proporciona por sí mismo, como una de las entidades propias del cargador. Lo que SpotNav escribe o cuenta por sí mismo nunca llega al cargador y no es una lectura de él. Elige las entidades propias del cargador en la tarjeta de SpotNav (el engranaje → Entidades del cargador). Este mensaje desaparece en cuanto no se usa ninguna entidad propia de SpotNav."
     }
   },
   "exceptions": {

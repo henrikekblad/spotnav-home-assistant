@@ -22,6 +22,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from ..const import CURRENT_CONTROL_EASEE, CURRENT_CONTROL_NUMBER, CURRENT_CONTROL_POWER
+from ..device_facts import device_above
 from ..execution.chargers.easee import EASEE_LIMIT_SENSOR_KEY
 from ..execution.chargers.registry import external_balancer
 from ..execution.chargers.zaptec import single_charger_installation
@@ -320,12 +321,13 @@ def _detect_current(
         found.notes.append("no_current_control")
         return
     entry = matcher.first("number", profile.current_keys)
-    if entry is None and profile.policy.installation_wide and device.via_device_id:
+    above = device_above(device)
+    if entry is None and profile.policy.installation_wide and above:
         # Zaptec: the limit sits on the Installation device above the charger.
         registry = er.async_get(hass)
         parent = [
             e
-            for e in er.async_entries_for_device(registry, device.via_device_id, include_disabled_entities=True)
+            for e in er.async_entries_for_device(registry, above, include_disabled_entities=True)
             if e.platform == profile.platform
         ]
         entry = EntityMatcher(hass, parent, profile).first("number", profile.current_keys)

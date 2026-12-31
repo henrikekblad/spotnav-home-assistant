@@ -379,6 +379,7 @@ describe("the settings section", () => {
       ["path", "StyrningRelä (sänkning)"],
       ["control", "StyrutgångLarm utgång 1"],
       ["hotWater", "Extra varmvattenIngen"],
+      ["hotWaterSensor", "VarmvattengivareIngen"],
       ["zones", "Zoner4"],
       ["zone:climate.golvvarme_toalett_nere", "Golvvärme toalett nedervåningBevakas"],
       ["zone:climate.golvvarme_toalett_uppe", "Golvvärme toalett ovanvåningBevakas"],
@@ -659,10 +660,25 @@ describe("SpotNav controlling the heat", () => {
     expect(controlLine("sv", zoned)).toBe("Av: SpotNav visar bara vad den skulle göra med värmepumpen. Termostaterna under Zoner styr SpotNav ändå.");
     expect(at({ state: "verifying", reason: "wait", lowered: false })).toBe("Provar att värmepumpen svarar på reläet: väntar på en stund när den värmer.");
     expect(at({ state: "verifying", reason: "closed" })).toBe("Provar nu att värmepumpen svarar på reläet.");
-    expect(at({ lowered: false, reason: "normal" })).toBe("Styr: värmepumpen går på sin vanliga kurva just nu.");
+    expect(at({ lowered: false, reason: "normal", next_lower: null })).toBe("Styr: värmepumpen går på sin vanliga kurva just nu. Planen har inget att sänka framöver.");
+    expect(at({ lowered: false, reason: "rest", next_lower: "2026-11-16T17:00:00+00:00" })).toBe("Styr: värmepumpen går på sin vanliga kurva just nu. Nästa sänkning 18:00.");
+    // While the check waits: how the last try ended and what it waits for.
+    const waiting = { state: "verifying", reason: "wait", lowered: false };
+    expect(at({ ...waiting, check_last: "not_judgeable:no_effect", check_wait: "retry", check_next: "2026-11-16T17:00:00+00:00" })).toBe(
+      "Provar att värmepumpen svarar på reläet: väntar på en stund när den värmer. Senaste försöket: ingen tydlig sänkning av effekten syntes. Nästa försök efter 18:00.",
+    );
+    expect(at({ ...waiting, check_last: "not_judgeable:at_floor", check_wait: "retry", check_next: null })).toBe(
+      "Provar att värmepumpen svarar på reläet: väntar på en stund när den värmer. Kompressorn går redan på sin lägsta nivå, så en sänkning syns inte: inget försök görs nu och inget skrivs.",
+    );
+    expect(at({ ...waiting, check_last: "not_judgeable:relay_unavailable", check_wait: "safety" })).toBe(
+      "Provar att värmepumpen svarar på reläet: väntar på en stund när den värmer. Senaste försöket avbröts i förtid. Inte nu: en säkerhetsregel gäller.",
+    );
+    expect(at({ state: "waiting", reason: "check_failed", lowered: false, check_last: "failed:no_return" })).toBe(
+      "Värmepumpen svarade inte på reläet. Kontrollera kopplingen och slå på igen. Värmen kom inte tillbaka efter sänkningen.",
+    );
     expect(at({ lowered: false, reason: "room_cold" })).toBe("Styr: ett rum ligger under bandet, ingen sänkning.");
     expect(at({ state: "waiting", reason: "foreign_change", lowered: false })).toBe("Väntar: någon annan ändrade reläet. SpotNav styr igen i morgon.");
-    expect(at({ state: "waiting", reason: "check_failed", lowered: false })).toBe("Värmepumpen svarade inte på reläet. Kontrollera kopplingen och slå på igen.");
+    expect(at({ state: "waiting", reason: "check_failed", lowered: false, check_last: null })).toBe("Värmepumpen svarade inte på reläet. Kontrollera kopplingen och slå på igen.");
     expect(at({ state: "waiting", reason: "no_signal", lowered: false })).toBe("Väntar: välj värmepumpens mätare så att SpotNav kan se att reläet verkar.");
     expect(at({ state: "waiting", reason: "something_new", lowered: false })).toBe("Väntar.");
     expect(controlLine("sv", { ...controlled, control: null })).toBeNull();
@@ -1079,6 +1095,49 @@ describe("the zones and the water heater SpotNav controls", () => {
     editor.body.querySelector<HTMLInputElement>("input[value='off']")!.click();
     (editor.body as HTMLFormElement).requestSubmit();
     await vi.waitFor(() => expect(write).toHaveBeenCalledWith({ water_heater: { entity_id: "switch.varmvattenberedare", control: false } }));
+  });
+
+  it("offers the hot water sensors only for a pump without an adapter, and writes up to one of each kind", async () => {
+    const value = answer("controlled.json");
+    const rows = (shown: HeatAnswer) =>
+      [...heatSettingsSection(document, "en", shown, () => undefined).querySelectorAll<HTMLElement>("[data-row]")].map((row) => row.dataset["row"]);
+    expect(rows(value)).toContain("hotWaterSensor");
+    const adapter = answer("network_pump.json");
+    const withPump = { ...value, pump: adapter.pump };
+    expect(rows(withPump)).not.toContain("hotWaterSensor");
+    // One chosen already stays, so it can be cleared.
+    const mode = "binary_sensor.vp_varmvatten";
+    const tank = "sensor.vp_tank";
+    expect(rows({ ...withPump, config: { ...withPump.config, hot_water_sensor: mode, hot_water_sensors: [mode] } })).toContain("hotWaterSensor");
+    // Both chosen: both named on the row.
+    const choice = (entity_id: string, name: string) => ({ entity_id, name, value: null });
+    const both = {
+      ...value,
+      config: { ...value.config, hot_water_sensor: mode, hot_water_sensors: [mode, tank] },
+      choices: { ...value.choices!, hot_water_sensor: [choice(mode, "Pump hot water"), choice(tank, "Tank"), choice("sensor.tank_top", "Tank top")] },
+    };
+    const row = heatSettingsSection(document, "en", both, () => undefined).querySelector<HTMLElement>("[data-row='hotWaterSensor']")!;
+    expect(row.textContent).toContain("Pump hot water, Tank");
+    const write = vi.fn(async () => null);
+    const editor = heatEditor({ doc: document, language: "en", idPrefix: "t", answer: value, write } as never, "hotWaterSensor", handlers as never)!;
+    expect(editor.title).toBe("Hot water sensors");
+    const boxes = [...editor.body.querySelectorAll<HTMLInputElement>("input[type='checkbox']")];
+    expect(boxes.map((input) => input.dataset["valueOption"])).toEqual([mode]);
+    boxes[0]!.checked = true;
+    boxes[0]!.dispatchEvent(new Event("change", { bubbles: true }));
+    (editor.body as HTMLFormElement).requestSubmit();
+    await vi.waitFor(() => expect(write).toHaveBeenCalledWith({ hot_water_sensors: [mode] }));
+    // Two of one kind are refused in the card, before any write.
+    const twice = vi.fn(async () => null);
+    const second = heatEditor({ doc: document, language: "en", idPrefix: "u", answer: both, write: twice } as never, "hotWaterSensor", handlers as never)!;
+    document.body.append(second.body);
+    const checks = [...second.body.querySelectorAll<HTMLInputElement>("input[type='checkbox']")];
+    expect(checks.map((input) => input.checked)).toEqual([true, true, false]);
+    checks[2]!.checked = true;
+    checks[2]!.dispatchEvent(new Event("change", { bubbles: true }));
+    (second.body as HTMLFormElement).requestSubmit();
+    await vi.waitFor(() => expect(second.body.textContent).toContain("One sensor of each kind"));
+    expect(twice).not.toHaveBeenCalled();
   });
 
   it("never offers one switch as both the hot water boost and the water heater", () => {

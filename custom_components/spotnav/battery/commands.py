@@ -355,7 +355,8 @@ The entity keys, options and services below were checked against each integratio
   (44000/46001) is not readable here. Whether 41000/49203 and 41007/41008, 46607/46608 are kept in flash is not
   stated anywhere: settings, 96 writes a day. Live writes wait for a person's hardware test on the plant's firmware
   (`hardware_test_first`).
-* **EcoFlow PowerOcean** (`ECOFLOW_CONTROL`; **never run on a plant**), `ef_powerocean_tcpmodbus`, MaxGrmm/EF-PowerOcean-
+* **EcoFlow PowerOcean** (`ECOFLOW_CONTROL`; field-tested on one plant, on `ef_powerocean_tcpmodbus` 2.14.4 or later
+  only, `integration_versions.FLOORS`), `ef_powerocean_tcpmodbus`, MaxGrmm/EF-PowerOcean-
   TcpModbus `56331de` (2.10.1, read 2026-11-24; `plans/research_integrations/ecoflow_control_2026-11-23.md`), local
   Modbus TCP, which EcoFlow support or the installer must first enable on the inverter. Unique id `<config entry
   id>_<key>` (`entity.py`). Switch `modbus_control` (`switch.py`: the integration's own flag, kept over a restart,
@@ -705,6 +706,16 @@ from .emaldo_table import TAIL_PLANNER as EM_TAIL_PLANNER
 from .emaldo_table import UPDATE_REASON as EM_VERSION_UPDATE
 from .emaldo_table import TAIL_ZERO as EM_TAIL_ZERO
 from .emaldo_table import mirrored
+from .integration_versions import (
+    ECOFLOW_COMMAND_SERVICE,
+    ECOFLOW_DOMAIN,
+    ECOFLOW_EXPIRE_FIELD,
+    ECOFLOW_EXPIRE_MAX_S,
+    ECOFLOW_EXPIRE_MIN_S,
+    ECOFLOW_EXPIRED_EVENT,
+    ECOFLOW_EXPIRES_AT_ATTR,
+    ecoflow_expire_service,
+)
 from .plan_model import (
     ACTION_DISCHARGE_HOUSE,
     ACTION_EXPORT_DISCHARGE,
@@ -832,10 +843,36 @@ class Expiry:
     #: fallback (`(role, allowed readings)`): the device's own sign that the command ended cleanly (an Emaldo box ran
     #: its lease's neutral tail at 0 W and the battery is still). Missing for a few looks: the step fails.
     fallback_confirm: tuple[tuple[str, frozenset[str]], ...] = ()
+    #: For a command SpotNav renews whose timer runs in the integration (EcoFlow's `expire_in`): what still ends it
+    #: when Home Assistant itself stops and that timer with it, the device's own dead-man the integration renews (the
+    #: inverter's heartbeat window). The HA-down cap is lifted only when both were measured on the firmware
+    #: (`gate.expiry_lifts`, owner decision 2026-12-30). `None`: the expiry ends the command on its own.
+    backstop: Expiry | None = None
+    #: A renewed role read at its documented fallback while SpotNav's command runs (`fallback_values`), or the
+    #: integration's word that the command expired (`ExecInputs.lease_lapsed`), outside the expiry test, is a command
+    #: not obeyed: logged, handed back and the control blocked (`not_obeyed:<action>:expired`), never started again
+    #: by itself (owner decision 2026-12-30). `False`: as any other change of the role.
+    lapse_not_obeyed: bool = False
+    #: The integration's event that says a command it timed expired (EcoFlow's `command_expired`), with its device in
+    #: `device_id`; empty: none.
+    lapse_event: str = ""
+    #: The integration's entity and attribute that say when the running command expires (EcoFlow's Control Status
+    #: `expires_at`): a time already past while SpotNav's command runs is the command lapsing. `None`: none.
+    lapse_at: tuple[Match, str] | None = None
 
     def __post_init__(self) -> None:
         if self.silence and (self.kind != "device_deadman" or self.renewer != "integration"):
             raise ValueError("a silence is written only for a dead-man an integration renews")
+        if self.backstop is not None and (
+            self.renewer != "spotnav" or self.backstop.kind != "device_deadman"
+            or self.backstop.renewer != "integration" or self.backstop.backstop is not None
+        ):
+            raise ValueError("a backstop is the integration's dead-man under a command SpotNav renews")
+        if (self.lapse_not_obeyed or self.lapse_event or self.lapse_at is not None) and (
+            self.renewer != "spotnav" or not self.lapse_not_obeyed
+            or not any(role in self.renewed_roles for role, _value in self.fallback_values)
+        ):
+            raise ValueError("a lapse not obeyed is a renewed role's documented fallback")
         renews = self.renewer == "spotnav" and self.kind in _RENEWED_KINDS
         if bool(self.renewed_roles) != renews:
             raise ValueError("renewed_roles are set exactly for an expiry SpotNav renews")
@@ -967,12 +1004,19 @@ class Role:
     #: action, it is sent again at once (a renewal) so the value reaches the device, and the write is no longer
     #: awaited before it (`Claims._kept_call_failed`). `None`: a failed call is a write not taken.
     sent_by: str | None = None
+    #: For a service role whose call its recipe builds (`service_call`): `(value, entity_id, device_id)` to the call
+    #: `(domain, service, data)`, raising `ValueError` for a value it has no call for (EcoFlow's
+    #: `ecoflow_role_call`: its timed commands through the integration's action, Automatic on the select). `None`:
+    #: the call `services` and the fields above make.
+    call: Callable[[Native, str | None, str | None], tuple[str, str, dict[str, Any]]] | None = None
 
     def __post_init__(self) -> None:
         if (self.readback == "answer") != (self.answer is not None):
             raise ValueError(f"{self.name}: read back by the device's answer exactly where the role has one")
         if self.sent_by == self.name:
             raise ValueError(f"{self.name}: sent by another role, never by itself")
+        if self.call is not None and self.method != "service":
+            raise ValueError(f"{self.name}: a call built by the recipe is a service role's")
 
 
 @dataclass(frozen=True, slots=True)
@@ -1013,6 +1057,18 @@ class HoldVariant:
     idle: bool = False
     #: The charge limit follows a sun surplus (`HoldSurplus`); the hold then stores the sun and is no longer idle.
     surplus: HoldSurplus | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RecipeVariant:
+    """Another way of writing a brand's actions (`BrandControl.recipe_variants`), for the integration releases its
+    rule passes: `when(loaded version)` is true only for a release whose writes were read (a version it cannot read,
+    `None` among them, is false: the brand's own recipe). Data only."""
+
+    name: str
+    when: Callable[[str | None], bool]
+    control: BrandControl
+    note: str = ""
 
 
 #: A power per phase in the order of the site's meter: L1, L2, L3 (kW).
@@ -1482,6 +1538,14 @@ class BrandControl:
     #: (`verify.MODE_SALE`, a short small sale), and only that step's pass opens the sale (`gate.allowed_actions`'s
     #: `export_needs_sale`), never `discharge_house`'s. `False`: the sale opens on `discharge_house` as before.
     sale_step: bool = False
+    #: The recipe variant this control is (`RecipeVariant.name`); empty: the brand's own recipe.
+    recipe: str = ""
+    #: On the brand's own recipe (`CONTROLS`): other ways of writing the same actions, each for the integration
+    #: releases its rule passes (`recipe_for`; EcoFlow's timed command through the integration's action). The
+    #: executor is given the variant for the loaded release when it is built and changes it only while it holds
+    #: nothing (`Executor.use_recipe`), as a hold variant; a stored state keeps the one it was written with. Empty:
+    #: one recipe.
+    recipe_variants: tuple[RecipeVariant, ...] = ()
     #: On a phased control (`with_phases(True)`), the control it was made from, which `with_phases(False)` gives back:
     #: the recipe it was called on with all its fields, not the registry's by brand. `None` on an unphased control.
     unphased: BrandControl | None = field(default=None, compare=False, repr=False)
@@ -1493,6 +1557,18 @@ class BrandControl:
             raise ValueError(f"{self.brand}: the charge power bound names a role of the control's own")
         if self.import_limit is not None and self.import_limit_trust is None:
             raise ValueError(f"{self.brand}: an import limit needs to say where it was shown to act")
+        for item in self.recipe_variants:
+            other = item.control
+            if (
+                self.recipe or not item.name or other.recipe != item.name or other.brand != self.brand
+                or other.recipe_variants or other.kind != self.kind or other.recipe_rev != self.recipe_rev
+                or self.phase_control is not None or other.phase_control is not None
+                or other.variant_names() != self.variant_names()
+                or {role.name for role in self.roles} != {role.name for role in other.roles}
+            ):
+                # The same roles and hold variants (a stored snapshot is handed back by either), the same revision (the
+                # report key), and no targets per phase (`with_phases` gives back the brand's own recipe).
+                raise ValueError(f"{self.brand}: a recipe variant is the brand's own recipe written another way")
         names = {role.name for role in self.roles}
         if any(role not in names for role, _value in self.expiry.silence):
             raise ValueError(f"{self.brand}: a silence writes the control's own roles")
@@ -1607,6 +1683,28 @@ class BrandControl:
             self, states={**self.states, ACTION_HOLD: variant.build},
             peak_first={**self.peak_first, ACTION_HOLD: variant.peak_first}, variant=variant.name,
         )
+
+    def _own_recipe(self) -> BrandControl:
+        """The brand's own recipe (`CONTROLS`), of which this control is the recipe or a variant."""
+        if not self.recipe:
+            return self
+        return next(control for control in (*CONTROLS, *EXPORT_CONTROLS) if control.brand == self.brand
+                    and control.kind == self.kind)
+
+    def with_recipe(self, name: str | None) -> BrandControl:
+        """This control as the recipe variant `name` (`recipe_variants`), with the same hold variant; the brand's own
+        recipe for an empty name and for one it does not know (fail closed: what ran before variants existed); itself
+        when it already is that one. The executor changes it only while it holds nothing (`Executor.use_recipe`)."""
+        own = self._own_recipe()
+        wanted = next((item.control for item in own.recipe_variants if name and item.name == name), own)
+        if wanted.recipe == self.recipe:
+            return self
+        return wanted.with_hold(self.variant)
+
+    def recipe_for(self, version: str | None) -> str:
+        """The recipe variant for the battery integration's loaded release `version`: the first whose rule passes
+        (`RecipeVariant.when`, `False` for a release it cannot read), else the brand's own (empty)."""
+        return next((item.name for item in self._own_recipe().recipe_variants if item.when(version) is True), "")
 
     def with_phases(self, on: bool) -> BrandControl:
         """This control running the brand's targets per phase (`PhaseControl`), or not; itself for a brand without
@@ -2944,8 +3042,16 @@ ECOFLOW_HOLDS: Final = (
     HoldVariant("hold_battery", _ef(_EF_HOLD), ("battery_mode",), "Hold Battery (setpoint 1 W)", idle=True),
 )
 
-ECOFLOW_CONTROL: Final = BrandControl(
+#: The brand's own recipe, the integration's entities (see `ECOFLOW_CONTROL`, which runs it on every release the timed
+#: command's rule does not pass).
+ECOFLOW_ENTITY_CONTROL: Final = BrandControl(
     brand="ecoflow",
+    # A tester's hardware tests passed every step on a PowerOcean (firmware 5.2.38.81) with ef_powerocean_tcpmodbus
+    # 2.14.4 (2026-12-29): the hold, the heartbeat dead-man (the hold kept about 60 s after Modbus Control off), a
+    # 0.6 kW grid charge (SN-T77T, SN-7EYP), the discharge to the house judged by the integration's power range and
+    # the hand-back (SN-QRKW, SN-FFQK, SN-PXEH). Marked field-tested by the owner: control opens without a tester
+    # sign-up or code, on ef_powerocean_tcpmodbus 2.14.4 or later only (`integration_versions.FLOORS`).
+    field_tested=True,
     adapter=ECOFLOW,
     roles=(_EF_SWITCH, _EF_CHARGE_POWER, _EF_DISCHARGE_POWER, _EF_MODE),
     states={
@@ -2975,12 +3081,18 @@ ECOFLOW_CONTROL: Final = BrandControl(
     peak_first={ACTION_HOLD: ECOFLOW_HOLDS[0].peak_first, ACTION_GRID_CHARGE: ("battery_mode",)},
     # The inverter's own heartbeat dead-man, renewed by the integration (not by SpotNav): it ends the command when Home
     # Assistant stops, never when SpotNav alone stalls, so it never lifts a cap (`gate.expiry_lifts`). Stated by the
-    # integration and measured by another integration's author on one HJ31 (30-65 s); not yet seen by SpotNav. The
-    # switch off is the silence its hardware test times it with.
+    # integration and measured by another integration's author on one HJ31 (30-65 s); seen by SpotNav's hardware test
+    # on a PowerOcean (firmware 5.2.38.81, 2026-12-29: the hold kept about 60 s). The switch off is the silence its
+    # hardware test times it with.
     expiry=Expiry(
         "device_deadman", "integration", ECOFLOW_HEARTBEAT_WINDOW_S, integration="ef_powerocean_tcpmodbus",
         note="heartbeat 40608, written by the integration every 20 s while Modbus Control is on",
         silence=(("modbus_control", False),),
+        # Measured by a tester's hardware tests (SN-QRKW, SN-FFQK, SN-PXEH, 2026-12-29): with Modbus Control off the
+        # hold stood about 60 s and the battery then covered the house. A report key names the integration's version
+        # and the recipe's revision, so another release or revision is unmeasured again until the routine times it.
+        evidence="measured",
+        measured_on=frozenset({"5.2.38.81 | ef_powerocean_tcpmodbus 2.14.4 r5"}),
     ),
     # A three-phase PowerOcean balances its phases itself, but how it spreads a grid charge is not stated anywhere:
     # the HA-down cap takes the whole charge on one phase until a plant has shown the split.
@@ -2997,6 +3109,7 @@ ECOFLOW_CONTROL: Final = BrandControl(
     rating_unbounded=30000.0,
     # The protocol (EcoFlow Open Modbus V1.0, a trial version) says nothing of how often the setpoint may be written.
     write_caps={"setpoint": SETPOINT_WRITES_UNSTATED},
+    # Field-tested (above), so this no longer gates a plant (`hardware_test_first()` reads `field_tested` first).
     hardware_test_first=True,
     # 2: mode 7 (`battery_heating`) under SpotNav's own command is its own (`own_states`), 2026-12-22.
     # 3: mode 7 read `unknown` (ef_powerocean_tcpmodbus 2.14.3) is its own while Control Status says `in_control`
@@ -3005,9 +3118,169 @@ ECOFLOW_CONTROL: Final = BrandControl(
     # `unknown` (`unread_own`) while the integration holds control, 2026-12-23. In SpotNav's own silence `unknown` is
     # covered throughout and `following_setpoint` only while the integration reads `handing_back` (no bump: no plant
     # had passed on rev 4).
-    recipe_rev=4,
+    # 5: on ef_powerocean_tcpmodbus 2.7.0 up to 2.15.x the actions are written as a timed command through the
+    # integration's `set_battery_command` (`expire_in` 60 s, renewed every 20 s; the recipe variant
+    # `ECOFLOW_EXPIRE_CONTROL`), Automatic still on the select; every other release as before, 2026-12-30.
+    recipe_rev=5,
     note="Modbus Control through ef_powerocean_tcpmodbus: the EcoFlow app is locked while it is on and for about a"
-    " minute after. Untested on a plant: runs only after the site's hardware test passed on its firmware.",
+    " minute after. Field-tested on one plant (firmware 5.2.38.81, ef_powerocean_tcpmodbus 2.14.4): hold, dead-man,"
+    " grid charge, discharge to the house and hand-back.",
+)
+
+#: The modes `ef_powerocean_tcpmodbus`'s `set_battery_command` takes a power for (`CONTROL_FEATURES`: a mode with a
+#: `default_power`) among those the recipe writes; Hold Battery and Automatic take none (the action refuses one).
+_EF_POWERED: Final = frozenset({_EF_CHARGE, _EF_DISCHARGE})
+
+
+def ecoflow_command_call(
+    mode: str, *, device_id: str, power_w: float | None = None, expire_in_s: int | None = None,
+) -> tuple[str, str, dict[str, Any]]:
+    """The call `(domain, service, data)` of `ef_powerocean_tcpmodbus.set_battery_command` for one of the recipe's
+    modes (`integration_versions.ECOFLOW_COMMAND_SERVICE`, only on a release `ecoflow_expire_service` passes; not
+    yet written by the recipe, which still writes the select and the numbers). The inverter by its device (required
+    up to 2.7.x); the power (W, whole) only for a mode with one, and never 0, which the inverter reads as no limit;
+    never `charge_limit_soc` (the integration keeps it); `expire_in` (s) only for a mode other than Automatic, which
+    has nothing to expire. Raises `ValueError` for a call the action would refuse."""
+    if mode not in (_EF_AUTOMATIC, _EF_HOLD, _EF_CHARGE, _EF_DISCHARGE) or not device_id:
+        raise ValueError(f"no {ECOFLOW_COMMAND_SERVICE} call for {mode!r}")
+    data: dict[str, Any] = {"device_id": device_id, "mode": mode}
+    if mode in _EF_POWERED:
+        watts = None if power_w is None or not math.isfinite(power_w) else int(round(power_w))
+        if watts is None or watts <= 0:
+            raise ValueError(f"{mode} needs a power above 0 W")
+        data["power"] = watts
+    elif power_w is not None:
+        raise ValueError(f"{mode} takes no power")
+    if expire_in_s is not None and mode != _EF_AUTOMATIC:
+        if isinstance(expire_in_s, bool) or not ECOFLOW_EXPIRE_MIN_S <= expire_in_s <= ECOFLOW_EXPIRE_MAX_S:
+            raise ValueError(f"expire_in {expire_in_s} s is outside {ECOFLOW_EXPIRE_MIN_S}-{ECOFLOW_EXPIRE_MAX_S} s")
+        data[ECOFLOW_EXPIRE_FIELD] = int(expire_in_s)
+    return ECOFLOW_DOMAIN, ECOFLOW_COMMAND_SERVICE, data
+
+
+#: The `expire_in` SpotNav sends with each timed command (s) and how often it sends the same command again (s): two
+#: renewals may be lost before the integration's timer runs out (owner decision 2026-12-30). Sending the same command
+#: again only moves the integration's timer (`control.py` `async_set_command`): no register is written.
+ECOFLOW_EXPIRE_IN_S: Final = 60
+ECOFLOW_RENEW_S: Final = 20
+#: The recipe variant's name (`RecipeVariant.name`, `ExecState.recipe`).
+ECOFLOW_EXPIRE_RECIPE: Final = "expire_in"
+
+
+def ecoflow_role_call(value: Native, entity_id: str | None, device_id: str | None) -> tuple[str, str, dict[str, Any]]:
+    """The call that writes the timed recipe's `battery_mode` (`Role.call`): Automatic on the Battery Mode select,
+    as the brand's own recipe writes it (a hand-back, the discharge to the house and a hold's peak cover: nothing to
+    expire), every other mode as the integration's timed command (`ecoflow_command_call`, `ECOFLOW_EXPIRE_IN_S`),
+    `<mode>:<W>` for one with a power. Raises `ValueError` for a value it has no call for."""
+    if not isinstance(value, str):
+        raise ValueError(f"no {ECOFLOW_COMMAND_SERVICE} call for {value!r}")
+    mode, _, power = value.partition(":")
+    if mode == _EF_AUTOMATIC and not power:
+        if not entity_id:
+            raise ValueError("no Battery Mode select to set to Automatic")
+        return "select", "select_option", {"entity_id": entity_id, "option": _EF_AUTOMATIC}
+    try:
+        watts = float(power) if power else None
+    except ValueError as err:
+        raise ValueError(f"no {ECOFLOW_COMMAND_SERVICE} call for {value!r}") from err
+    return ecoflow_command_call(
+        mode, device_id=device_id or "", power_w=watts, expire_in_s=ECOFLOW_EXPIRE_IN_S,
+    )
+
+
+def _ef_command_read(mode: str | None, parts: tuple[str | None, ...]) -> str | None:
+    """The timed recipe's `battery_mode` as compared, from the Battery Mode select (the role's own entity) and the
+    powers the integration keeps for Charge Battery and Discharge Battery (`charge_battery_power`,
+    `discharge_battery_power`: the power a timed command set): `<mode>:<W>` for those two modes, every other state
+    as the select reads it (`unavailable` while the heartbeat does not hold control); `None` for a mode with a power
+    whose power reads nothing."""
+    if mode is None or mode not in (_EF_CHARGE, _EF_DISCHARGE):
+        return mode
+    charge_w, discharge_w = (*parts, None, None)[:2]
+    text = charge_w if mode == _EF_CHARGE else discharge_w
+    try:
+        watts = float(text) if text is not None else math.nan
+    except ValueError:
+        return None
+    if not math.isfinite(watts):
+        return None
+    return f"{mode}:{int(round(watts))}"
+
+
+# The timed recipe's one command role: the Battery Mode select read with its mode's power, written by the
+# integration's action (a mode and its power with `expire_in` in one call) and, for Automatic, by the select.
+_EF_COMMAND = Role(
+    "battery_mode", "service", _EF_MODE.match, restored=False, idle_when=frozenset({"unavailable"}),
+    readback="echo", write_class="setpoint", call=ecoflow_role_call,
+    parts=(_key("charge_battery_power", "number"), _key("discharge_battery_power", "number")),
+    compose=_ef_command_read,
+)
+
+
+def _ef_timed(mode: str, power: str | None = None) -> Callable[[float, int], tuple[Want, ...]]:
+    """Modbus Control on, then the mode as one timed command (`<mode>:<W>` where it has a power). A power that rounds
+    to 0 W is a hold instead, as in the brand's own recipe (`_ef`)."""
+
+    def build(rate_kw: float, _watchdog_s: int) -> tuple[Want, ...]:
+        if power is None:
+            return (Want("modbus_control", True), Want("battery_mode", mode))
+        size = native(_EF_CHARGE_POWER if power == "charge_power" else _EF_DISCHARGE_POWER, rate_kw)
+        if size <= 0:
+            return (Want("modbus_control", True), Want("battery_mode", _EF_HOLD))
+        return (Want("modbus_control", True), Want("battery_mode", f"{mode}:{int(round(size))}"))
+
+    return build
+
+
+#: The recipe variant on ef_powerocean_tcpmodbus 2.7.0 up to 2.16 (`integration_versions.ecoflow_expire_service`):
+#: the same actions as the brand's own recipe, each mode but Automatic sent through the integration's
+#: `set_battery_command` with `expire_in` `ECOFLOW_EXPIRE_IN_S`, which SpotNav renews every `ECOFLOW_RENEW_S`. The
+#: integration then drops a command SpotNav stops renewing back to Automatic (Modbus Control stays on) while Home
+#: Assistant runs: a stalled or unloaded SpotNav no longer leaves a grid charge standing. When Home Assistant itself
+#: stops that timer stops with it, and the inverter's heartbeat window ends the command as in the brand's own recipe
+#: (`Expiry.backstop`): the HA-down cap is lifted only once both were measured on the firmware (`gate.expiry_lifts`).
+#: The switch, the powers' numbers (read, never written here: the call carries the power) and the select are the
+#: brand's own recipe's roles; the hand-back, the discharge to the house and a hold's peak cover write Automatic on
+#: the select as before.
+ECOFLOW_EXPIRE_CONTROL: Final = replace(
+    ECOFLOW_ENTITY_CONTROL,
+    recipe=ECOFLOW_EXPIRE_RECIPE,
+    roles=(_EF_SWITCH, _EF_CHARGE_POWER, _EF_DISCHARGE_POWER, _EF_COMMAND),
+    states={
+        ACTION_HOLD: ECOFLOW_HOLDS[0].build,
+        ACTION_GRID_CHARGE: _ef_timed(_EF_CHARGE, "charge_power"),
+        ACTION_DISCHARGE_HOUSE: _ef_timed(_EF_AUTOMATIC),
+        ACTION_EXPORT_DISCHARGE: _ef_timed(_EF_DISCHARGE, "discharge_power"),
+    },
+    # The switch first (the select is unavailable until its heartbeat holds control), then the command. Back:
+    # Automatic on the select first, then the switch off.
+    enter_order=("modbus_control", "battery_mode"),
+    restore_order=("battery_mode", "modbus_control"),
+    # The integration's timer, renewed by SpotNav: the select back at Automatic (the integration's own fallback, its
+    # `command_expired` event, or Control Status's `expires_at` past) while SpotNav renews is a command not obeyed.
+    # Stated by the integration's source (2.7.0 to 2.15.0-beta.3), not yet measured on a plant; with the heartbeat
+    # under it (`backstop`, the brand's own recipe's expiry).
+    expiry=Expiry(
+        "device_lease", "spotnav", float(ECOFLOW_EXPIRE_IN_S), ("battery_mode",), renew_s=ECOFLOW_RENEW_S,
+        note="expire_in 60 s on set_battery_command, checked at each poll of the integration; renewed every 20 s",
+        fallback_values=(("battery_mode", _EF_AUTOMATIC),),
+        backstop=ECOFLOW_ENTITY_CONTROL.expiry,
+        lapse_not_obeyed=True, lapse_event=ECOFLOW_EXPIRED_EVENT,
+        lapse_at=(_key("control_status"), ECOFLOW_EXPIRES_AT_ATTR),
+    ),
+    # A renewal sends the same command again, which writes no register: not bounded (`renewal_cap`).
+    note="Modbus Control through ef_powerocean_tcpmodbus, each mode as a timed command (expire_in 60 s, renewed"
+    " every 20 s) through its set_battery_command action; Automatic on the select. The EcoFlow app is locked while"
+    " Modbus Control is on and for about a minute after.",
+)
+
+#: The EcoFlow recipe: its entities (`ECOFLOW_ENTITY_CONTROL`), and on the releases with the timed command that one.
+ECOFLOW_CONTROL: Final = replace(
+    ECOFLOW_ENTITY_CONTROL,
+    recipe_variants=(RecipeVariant(
+        ECOFLOW_EXPIRE_RECIPE, ecoflow_expire_service, ECOFLOW_EXPIRE_CONTROL,
+        note="ef_powerocean_tcpmodbus 2.7.0 up to 2.16: set_battery_command with expire_in",
+    ),),
 )
 
 # --- Marstek Venus (marstek_modbus, see the module) ------------------------------------------------------------------
@@ -4352,6 +4625,7 @@ def service_call(
     services: Mapping[str, str] | None = None, watchdog_s: int = WATCHDOG_S, device_field: str = "device_id",
     duration: bool = False, power_field: str = "power",
     duration_field: str = "duration",
+    call: Callable[[Native, str | None, str | None], tuple[str, str, dict[str, Any]]] | None = None,
 ) -> tuple[str, str, dict[str, Any]]:
     """The Home Assistant service call `(domain, service, data)` that writes `value` to a role.
 
@@ -4360,7 +4634,9 @@ def service_call(
     Ferroamp's requests) turns `charge:<W>` / `discharge:<W>` / a kind without a power (`stop`, `auto`) into its
     integration's service, for the battery's device in the role's `device_field`, with the power where the value has
     one and, where the role is a lease (`Role.lease`, passed as `duration`), the window as the duration in
-    minutes."""
+    minutes. A service role whose call its recipe builds (`Role.call`, passed as `call`) gets that call."""
+    if method == "service" and call is not None:
+        return call(value, entity_id, device_id)
     if method == "number":
         return "number", "set_value", {"entity_id": entity_id, "value": value}
     if method == "select":

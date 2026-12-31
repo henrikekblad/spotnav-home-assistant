@@ -4,12 +4,17 @@ which expiry the routine still has to time, and what the executor's events of a 
 from __future__ import annotations
 
 import logging
-from typing import Any
+from datetime import datetime
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.util import dt as dt_util
 
 from .. import gate
 from ..commands import BrandControl, Expiry, control_for
 from ..executor import Executor
 from ..plan_model import ACTION_GRID_CHARGE, ACTION_HOLD
+from ..runtime import plant_entity_id
 from .helpers import _grid_charge_expiry
 
 _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of its modules logs
@@ -17,6 +22,76 @@ _LOGGER = logging.getLogger(__package__)  # the shell's one logger, whichever of
 
 class ExpiryCheck:
     """The expiry and its test. A mixin of `BatteryControl`, on its state."""
+
+    #: The integration's lapse event (`Expiry.lapse_event`) listened to, and its listener's cancel; the lapses heard
+    #: since the last look (their devices; `None`: the event named none). Not stored.
+    _lapse_listened: str = ""
+    _lapse_cancel: Any = None
+    _lapses_heard: tuple[str | None, ...] = ()
+
+    if TYPE_CHECKING:
+        # `BatteryControl`'s own, which this mixin reads.
+        hass: HomeAssistant
+        executor: Executor | None
+        site: Any
+
+    def _lease_lapsed(self, now: datetime, control: BrandControl) -> bool:
+        """Whether the battery's integration says SpotNav's own timed command expired (`ExecInputs.lease_lapsed`):
+        its lapse event for this plant since the last look (`Expiry.lapse_event`), or the expiry it shows already
+        past (`Expiry.lapse_at`, on an entity that reads) while the executor runs a command. Only on a recipe whose lapse is a command not
+        obeyed; the events heard are taken by this look. Never raises (`False`)."""
+        expiry = control.expiry
+        self._watch_lapses(expiry.lapse_event if expiry.lapse_not_obeyed else "")
+        heard, self._lapses_heard = self._lapses_heard, ()
+        executor = self.executor
+        if not expiry.lapse_not_obeyed or executor is None or executor.state.phase != "active":
+            return False
+        device = executor.state.device_id
+        if any(item is None or device is None or item == device for item in heard):
+            return True
+        if expiry.lapse_at is None:
+            return False
+        try:
+            entity_id = plant_entity_id(self.hass, self.site.config, expiry.lapse_at[0])
+            state = None if entity_id is None else self.hass.states.get(entity_id)
+            # An entity that is unavailable or unknown shows the attributes it last had: no reading of the expiry.
+            shown = state is not None and state.state not in ("unavailable", "unknown")
+            value = state.attributes.get(expiry.lapse_at[1]) if shown and state is not None else None
+            at = value if isinstance(value, datetime) else dt_util.parse_datetime(value) if isinstance(value, str) else None
+        except (AttributeError, TypeError, ValueError):
+            return False
+        if at is None:
+            return False
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=dt_util.UTC)
+        return at <= now
+
+    def _watch_lapses(self, event_type: str) -> None:
+        """Listen to the integration's lapse event `event_type` (empty: to none), once per event type."""
+        if event_type == self._lapse_listened:
+            return
+        self._stop_lapse_watch()
+        if event_type:
+            self._lapse_cancel = self.hass.bus.async_listen(event_type, self._on_lapse)
+            self._lapse_listened = event_type
+
+    def _stop_lapse_watch(self) -> None:
+        if self._lapse_cancel is not None:
+            self._lapse_cancel()
+        self._lapse_cancel, self._lapse_listened, self._lapses_heard = None, "", ()
+
+    @callback
+    def _on_lapse(self, event: Event[Any]) -> None:
+        """The integration's command timer ran out (`Expiry.lapse_event`): kept for the next look and said in the
+        control log, as it came (the expiry test's own lapse too: the executor tells the two apart)."""
+        device = event.data.get("device_id")
+        device_id = device if isinstance(device, str) and device else None
+        self._lapses_heard = (*self._lapses_heard, device_id)
+        mode = event.data.get("mode")
+        host: Any = self  # `BatteryControl`, whose control log this is
+        host._log([{
+            "at": dt_util.now().isoformat(), "kind": "command_expired", "reason": str(mode) if mode else "unknown",
+        }])
 
     def _expiry_lifts(self, control: BrandControl | None, *, phased: bool) -> bool:
         """Whether the grid charge's own expiry stands in for its HA-down cap (`gate.expiry_lifts`): the phase spec's
@@ -26,13 +101,29 @@ class ExpiryCheck:
         `control_for` gives it."""
         if phased:
             return all(self._phase_expiry_lifts(control))
+        control = self._running_recipe(control)
         expiry = _grid_charge_expiry(control, phased=False)
         if control is None or expiry is None:
             return False
         base = control.with_phases(False)
         return gate.expiry_lifts(
-            expiry, measured=self._expiry_measured(expiry), slow=base.slow, fixed_charge=base.fixed_charge
+            expiry, measured=self._expiry_measured(expiry), slow=base.slow, fixed_charge=base.fixed_charge,
+            backstop_measured=self._backstop_measured(expiry),
         )
+
+    def _running_recipe(self, control: BrandControl | None) -> BrandControl | None:
+        """`control` as the recipe variant the executor runs now (`BrandControl.recipe`, `Executor.use_recipe`): the
+        command's expiry is that recipe's. The brand's own recipe while no executor of the brand runs (fail closed:
+        a variant's expiry counts only once its executor writes by it)."""
+        executor = self.executor
+        if control is None or executor is None or executor.control.brand != control.brand:
+            return None if control is None else control.with_recipe("")
+        return control.with_recipe(executor.control.recipe)
+
+    def _backstop_measured(self, expiry: Expiry) -> bool:
+        """Whether the expiry's backstop (`Expiry.backstop`, the device's dead-man under an integration's timer) was
+        seen to act on the firmware read now (`gate.expiry_measured`); `False` without one."""
+        return expiry.backstop is not None and self._expiry_measured(expiry.backstop)
 
     def _phase_expiry_lifts(self, control: BrandControl | None) -> tuple[bool, bool, bool]:
         """Per phase (L1, L2, L3): whether the phase spec's expiry stands in for that phase's HA-down cap, measured on
@@ -58,7 +149,7 @@ class ExpiryCheck:
         hold's writes (phase `None`), else the phase spec's where a charge per phase can run here, on the first
         phase (0-2) not yet proven or decided (one a run; `report`, by default the report now). `None` for every
         other plant (Sigenergy: no expiry)."""
-        control = control_for(self.facts.control_brand)
+        control = self._running_recipe(control_for(self.facts.control_brand))
         if control is None:
             return None
         report = self.report() if report is None else report
@@ -66,8 +157,9 @@ class ExpiryCheck:
         testable = {"slow": control.slow, "fixed_charge": control.fixed_charge}
         hold = control.states.get(ACTION_HOLD)
         expiry = control.expiry
+        backstop = expiry.backstop is not None and gate.expiry_measured(expiry.backstop, key, report)
         if (
-            hold is not None and gate.expiry_testable(expiry, **testable)
+            hold is not None and gate.expiry_testable(expiry, **testable, backstop_measured=backstop)
             and not gate.expiry_measured(expiry, key, report) and gate.expiry_due(report, expiry)
         ):
             written = {want.role for want in hold(0.0, int(expiry.window_s or 0))}
@@ -101,7 +193,7 @@ class ExpiryCheck:
         dies (`ha_down_energy_kwh`, `gate.expiry_energy_kwh`; `None`: unbounded). `None` for a brand SpotNav does not
         write to."""
         try:
-            control = control_for(self.facts.control_brand)
+            control = self._running_recipe(control_for(self.facts.control_brand))
             if control is None:
                 return None
             rated = self.facts.max_charge_kw
@@ -121,6 +213,10 @@ class ExpiryCheck:
                 block[name] = {
                     "expiry_id": expiry.expiry_id, "kind": expiry.kind, "renewer": expiry.renewer,
                     "window_s": expiry.window_s, "evidence": expiry.evidence, "measured": measured,
+                    **({} if expiry.backstop is None else {"backstop": {
+                        "expiry_id": expiry.backstop.expiry_id, "window_s": expiry.backstop.window_s,
+                        "measured": self._backstop_measured(expiry),
+                    }}),
                     "lifts": list(self._phase_expiry_lifts(control)) if phased
                     else self._expiry_lifts(control, phased=False),
                     "note": gate.expiry_note(expiry, measured=all(measured) if isinstance(measured, list) else measured),

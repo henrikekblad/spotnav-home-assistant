@@ -11,7 +11,7 @@ from typing import Any
 from ...planning.grid_voltage import stored_voltage_between_phases_v
 from ...site.phase_peaks import plant_phase_w
 from .. import gate
-from ..commands import Phases, control_for, reading
+from ..commands import BrandControl, Phases, control_for, reading
 from ..executor import BATTERY_MAX_AGE_S, HEADROOM_MARGIN_A, Executor, StepResult
 from ..plan_model import ACTION_GRID_CHARGE
 from ..runtime import read_role_reads
@@ -29,10 +29,19 @@ class PerPhase:
         names = () if control is None else control.variant_names()
         return (gate.hold_variant_to_run(self.control_report(), names) or names[0]) if names else None
 
+    def recipe_name(self, control: BrandControl | None) -> str:
+        """The recipe variant control runs on the battery integration's loaded release (`BrandControl.recipe_for`:
+        EcoFlow's timed command); empty, the brand's own recipe, while the release is not read (fail closed)."""
+        if control is None or not control.recipe_variants and not control.recipe:
+            return ""
+        host: Any = self  # `BatteryControl`, whose report reads the loaded release
+        return control.recipe_for(host._integration_version(host.facts.integration))
+
     def _control_executor(self) -> Executor | None:
-        """The executor for control and trials, running the hold variant the verification passed, else the first not
-        recorded as failed, else the brand's first (once it holds nothing; `Executor.use_variant`). A test hold is
-        refused when every variant failed (`async_trial`)."""
+        """The executor for control and trials, running the recipe variant of the loaded integration release
+        (`_executor`) and the hold variant the verification passed, else the first not recorded as failed, else the
+        brand's first (once it holds nothing; `Executor.use_variant`). A test hold is refused when every variant
+        failed (`async_trial`)."""
         executor = self._executor()
         if executor is not None and executor.control.hold_variants:
             names = executor.control.variant_names()

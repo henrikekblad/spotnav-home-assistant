@@ -316,8 +316,10 @@ class Look:
         control = control_for(self.facts.control_brand, self.hold_variant())
         if control is None:
             return
-        # As control would run it: the brand's targets per phase where they are there and verified.
-        control = control.with_phases(self._phased_wanted())
+        # As control would run it: the recipe variant of the loaded integration release (`recipe_name`), and the
+        # brand's targets per phase where they are there and verified.
+        host: Any = self  # `BatteryControl`, whose executor's recipe this is (`per_phase.py`)
+        control = control.with_recipe(host.recipe_name(control)).with_phases(self._phased_wanted())
         allowed = _PLAN_ACTIONS | ({ACTION_EXPORT_DISCHARGE} if options.allow_sell else set())
         slot, why = gate.restricted(
             self._merged_slot(now), allowed, self._charge_limits(now, options, phased=control.phased)[0],

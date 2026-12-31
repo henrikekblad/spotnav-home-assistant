@@ -1055,6 +1055,22 @@
     "battery_outside_control": {
       "title": "SpotNav has let go of the home battery at {site}",
       "description": "Something other than SpotNav changed the home battery's modes or limits at **{site}**, so SpotNav only watches it and writes nothing. It takes the battery again by itself 48 hours after the last sign of the other system. If it was you, for example during a test, press **It was me – clear** in the card's home battery section, and SpotNav controls it again at once. This message goes away by itself once SpotNav controls the battery again."
+    },
+    "charger_current_not_reading": {
+      "title": "SpotNav no longer reads a setting as the current of {charger}",
+      "description": "SpotNav read {sensors} as the current **{charger}** draws, but that is a setting or not the charger's own reading (such as the available current of a Zaptec installation, which stays at the fuse's value), not a measurement. A setting read as the charger's draw says a draw that is not there, so load balancing could start the charger without room under the main fuse. SpotNav no longer reads it: until a measured current is chosen, the site counts the charger as unmeasured and checks the room before every start. Choose the charger's own current sensors in the site's settings in the SpotNav card (Configure → Wiring for {charger} → Measured current source); enable them in Home Assistant first if they are disabled. This message goes away once a measured current is chosen."
+    },
+    "charger_status_missing": {
+      "title": "{charger} has no status sensor",
+      "description": "**{charger}** was set up without a status sensor, and its own status sensor {sensor} is disabled in Home Assistant. Without it SpotNav cannot tell a finished charge from a charger that is unreachable. Enable {sensor} (Settings → Devices & services → Entities), then restart Home Assistant: SpotNav then reads it by itself. This message goes away once the sensor is enabled."
+    },
+    "charger_wrong_device": {
+      "title": "{charger} is set up on a device that is not a charger",
+      "description": "The charge control of **{charger}** sits on a device of its integration that is not the charger itself (such as a Zaptec installation, which carries the installation's limits and no charger readings). Add the charger again on the charger's own device: Settings → Devices & services → SpotNav → Add entry, choose the charger, then delete this entry. SpotNav never changes the device for you."
+    },
+    "charger_own_entity": {
+      "title": "{charger} uses SpotNav's own entities",
+      "description": "**{charger}** uses {entities}, which SpotNav itself provides, as one of the charger's own entities. What SpotNav writes or counts itself never reaches the charger and is no reading of it. Choose the charger's own entities in the SpotNav card (the gear icon → Charger entities). This message goes away once none of SpotNav's own entities is used."
     }
   },
   "exceptions": {

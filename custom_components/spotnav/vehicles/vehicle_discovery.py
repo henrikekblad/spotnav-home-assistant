@@ -398,6 +398,8 @@ def resolve_target_vehicle(
 
     `allowed` is the charger's vehicles (`AutoSettings.vehicle_ids`, `None` for every one): only those are
     candidates. The stored id if still listed with a resolved sensor, else the only candidate, else `None`.
+    A stored car that is still there but not loaded yet (`_not_loaded_yet`, at a restart) resolves to `None` rather
+    than to the only other car: its level is awaited, not read from a car that is not the one meant.
     """
     candidates = [
         c for c in soc_choices(hass) if c.selected_entity_id is not None and (allowed is None or c.id in allowed)
@@ -407,9 +409,27 @@ def resolve_target_vehicle(
         return None, candidates
     if isinstance(stored_vehicle_id, str) and any(c.id == stored_vehicle_id for c in candidates):
         return stored_vehicle_id, candidates
+    if (
+        isinstance(stored_vehicle_id, str)
+        and (allowed is None or stored_vehicle_id in allowed)
+        and _not_loaded_yet(hass, stored_vehicle_id)
+    ):
+        return None, candidates
     if len(candidates) == 1:
         return candidates[0].id, candidates
     return None, candidates
+
+
+def _not_loaded_yet(hass: HomeAssistant, device_id: str) -> bool:
+    """Whether the device is still registered, with entities, none of which has a state yet: its integration has
+    not loaded (a restart). A removed device, or one whose entities read, is no such car."""
+    if dr.async_get(hass).async_get(device_id) is None:
+        return False
+    decisions = domain_data(hass).decision_store
+    if decisions is not None and decisions.is_dismissed(DECISION_DOMAIN_VEHICLE, device_id):
+        return False
+    entries = [entry for entry in er.async_entries_for_device(er.async_get(hass), device_id) if not entry.disabled_by]
+    return bool(entries) and all(hass.states.get(entry.entity_id) is None for entry in entries)
 
 
 def charger_vehicle_ids(hass: HomeAssistant, entry_id: str) -> tuple[str, ...] | None:

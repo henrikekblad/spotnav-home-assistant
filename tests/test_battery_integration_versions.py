@@ -133,6 +133,19 @@ def test_alphaess_modbus_before_1_17_1_blocks_control_as_the_field_tested_recipe
     assert unverifiable_flag("alphaess_modbus", None) is not None
 
 
+def test_ef_powerocean_before_2_14_4_blocks_control_as_the_field_tested_recipe_was_read_there() -> None:
+    # EcoFlow is field-tested without a hardware test on each plant (owner, 2026-12-29) on 2.14.4: an older release
+    # holds control back (shadow only) until it is updated, and an unreadable version holds it too.
+    from custom_components.spotnav.battery.integration_versions import unverifiable_flag
+
+    for version in ("2.14.2", "2.14.3", "2.14.4b1"):
+        flag = version_flag("ef_powerocean_tcpmodbus", version)
+        assert flag is not None and flag.blocks and flag.need == f"{NEED_TOO_OLD}:ef_powerocean_tcpmodbus:2.14.4", version
+    assert version_flag("ef_powerocean_tcpmodbus", "2.14.4") is None
+    assert version_flag("ef_powerocean_tcpmodbus", "2.15.0") is None
+    assert unverifiable_flag("ef_powerocean_tcpmodbus", None) is not None
+
+
 def test_sigen_before_2_0_4_is_flagged_for_its_lost_writes_and_control_goes_on() -> None:
     # 2.0.4: a write timeout recycles a dead link and queued commands expire after 10 s; before it, writes after a
     # router restart timed out silently for about ten minutes (TypQxQ/Sigenergy-Local-Modbus#526). Every write is
@@ -217,34 +230,43 @@ def _configure(hass: HomeAssistant, world: Any, **options: Any) -> None:
 
 
 @pytest.mark.parametrize(
-    "options, setting",
-    [({"battery_hold": "native", "scan_interval": 5}, "battery_hold"), ({"scan_interval": 5}, "battery_hold"),
-     ({"battery_hold": "emulated", "scan_interval": 30}, "scan_interval")],
+    "options, setting, version",
+    [({"battery_hold": "native", "scan_interval": 5}, "battery_hold", "2.14.4"),
+     ({"scan_interval": 5}, "battery_hold", "2.14.4"),
+     ({"battery_hold": "native", "scan_interval": 30}, "battery_hold", "2.14.4"),
+     ({"battery_hold": "emulated", "scan_interval": 30}, "scan_interval", "2.14.2")],
 )
 async def test_an_ecoflow_setting_that_breaks_the_control_keeps_it_shadow_only_and_refuses_the_test(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, freezer: Any, hass_storage: dict[str, Any],
-    options: dict[str, Any], setting: str,
+    options: dict[str, Any], setting: str, version: str,
 ) -> None:
     world, control = await _ecoflow(hass, monkeypatch, freezer, hass_storage)
     assert control.integration_setting_flags() == ()
+    # The release the setting matters on (the Poll Interval up to 2.14.2 only).
+    world.version = version
     _configure(hass, world, **options)
     need = f"{NEED_SETTING}:{ECOFLOW_DOMAIN}:{setting}"
     assert need in control.status()["needs"]
     assert control.options().shadow_only and control.state() == "shadow_only"
-    assert control.hardware_test_refusal() == f"needs:{need}"
-    assert await control.async_hardware_test_start() == f"needs:{need}"
+    # On 2.14.2 the release's own floor refuses first (`integration_versions.FLOORS`); the setting still shows.
+    first = f"{NEED_TOO_OLD}:{ECOFLOW_DOMAIN}:2.14.4" if version == "2.14.2" else need
+    assert control.hardware_test_refusal() == f"needs:{first}"
+    assert await control.async_hardware_test_start() == f"needs:{first}"
     with pytest.raises(TrialRefused) as refused:
         await control.async_trial("hold", None, 5, force=True)
-    assert refused.value.code == need
+    assert refused.value.code == first
     flags = control.snapshot()["integration_settings"]
     assert [flag["setting"] for flag in flags] == [setting] and flags[0]["blocks"] is True
     assert battery_block(hass, control)["integration_settings"] == flags
     # Reading goes on.
     assert control.facts.soc_pct is not None
-    # Changed as asked: control is back.
+    # Changed as asked: control is back, where the release is no older than the field-tested recipe's floor.
     _configure(hass, world, battery_hold="emulated", scan_interval=5)
-    assert not control.options().shadow_only and not any(n.startswith(NEED_SETTING) for n in control._needs())
-    assert control.state() == "on"
+    assert not any(n.startswith(NEED_SETTING) for n in control._needs())
+    if version == "2.14.2":
+        assert control._needs() == [f"{NEED_TOO_OLD}:{ECOFLOW_DOMAIN}:2.14.4"] and control.state() == "shadow_only"
+        world.version = "2.14.4"
+    assert not control.options().shadow_only and control.state() == "on"
     await control.async_stop()
 
 
@@ -313,6 +335,18 @@ def test_the_tested_range_counts_a_pre_release_as_its_release() -> None:
     assert trusted("2.15.0") and trusted("2.15.0b1") and trusted("2.15.0-beta.2")
     assert not trusted("2.14.2") and not trusted("2.16.0") and not trusted("2.16.0b1") and not trusted("2.16")
     assert not trusted(None) and not trusted("") and not trusted("dev")
+
+
+def test_the_expiring_command_action_is_used_only_on_the_releases_it_was_read_on() -> None:
+    # `set_battery_command` with `expire_in` came in 2.7.0 (its first two betas named the field `timeout`) and was
+    # read up to 2.15.0-beta.3: everything else, and a version that cannot be read, keeps the entity path.
+    gate = versions.ecoflow_expire_service
+    for version in ("2.7.0", "2.7.1", "2.12.0", "2.14.3", "2.14.3b2", "2.14.4-beta.1", "2.15.0-beta.3", "2.15.9"):
+        assert gate(version), version
+    for version in ("2.6.0", "2.7.0b1", "2.7.0-beta.2", "2.7.0-beta.3", "2.16.0", "2.16.0b1", "3.0.0", None, "", "main"):
+        assert not gate(version), version
+    assert versions.ECOFLOW_EXPIRED_EVENT == "ef_powerocean_tcpmodbus_command_expired"
+    assert (versions.ECOFLOW_EXPIRE_MIN_S, versions.ECOFLOW_EXPIRE_MAX_S) == (60, 86_400)
 
 
 def test_from_minor_version_2_settings_are_read_from_the_options_only() -> None:
@@ -390,6 +424,12 @@ async def test_an_ecoflow_2_14_3_plant_on_its_defaults_with_a_slow_poll_is_contr
     assert [flag.setting for flag in control.integration_setting_flags()] == ["battery_hold", "scan_interval"]
     monkeypatch.setattr(
         BatteryControl, "_integration_version", lambda self, domain: "2.14.3b1" if domain == ECOFLOW_DOMAIN else None
+    )
+    assert control.integration_setting_flags() == ()
+    # Below the field-tested recipe's floor (2.14.4) control still waits; on it, it runs.
+    assert control.state() == "shadow_only"
+    monkeypatch.setattr(
+        BatteryControl, "_integration_version", lambda self, domain: "2.14.4" if domain == ECOFLOW_DOMAIN else None
     )
     assert control.integration_setting_flags() == ()
     assert not control.options().shadow_only and control.state() == "on"

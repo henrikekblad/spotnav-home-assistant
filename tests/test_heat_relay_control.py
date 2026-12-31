@@ -253,3 +253,94 @@ def test_a_try_starts_only_where_the_days_writes_leave_room() -> None:
     check = Check()
     assert check.step(T0, HEATING, False, may_start=False).closed is False and check.phase == PHASE_WAIT
     assert check.step(T0, HEATING, False).closed is False and check.phase != PHASE_WAIT
+
+
+# ------------------------------------------------------------------------------------------------ at the floor
+
+#: A CTC GSi in mild weather: heating at 0.6–0.7 kW, its compressor's least speed about 0.46 kW on the meter.
+FLOOR_KW = 0.46
+MILD = Sample(0.65, "heating")
+AT_FLOOR = Sample(0.46, "idle")
+
+
+def _floor_run(check: Check, start: datetime, minutes: int, sample: Sample, relay: bool | None) -> tuple[datetime, list]:
+    steps = []
+    moment = start
+    for _ in range(minutes):
+        steps.append(check.step(moment, sample, relay, floor_kw=FLOOR_KW))
+        moment += MIN
+    return moment, steps
+
+
+def _floor_try(check: Check, start: datetime, held: Sample = AT_FLOOR) -> str | None:
+    """One power-only try at the floor: the power falls to the floor and stays there through the grace, and comes
+    back once the relay opens."""
+    moment, _ = _floor_run(check, start, 6, MILD, False)
+    assert check.phase == PHASE_CLOSED
+    moment, steps = _floor_run(check, moment, int(EFFECT_GRACE / MIN) + 1, held, True)
+    if check.phase != PHASE_OPENED:
+        return outcome(steps)
+    _moment, steps = _floor_run(check, moment, 3, MILD, False)
+    return outcome(steps)
+
+
+def test_a_fall_to_the_compressors_floor_held_through_the_grace_is_the_effect() -> None:
+    check = Check()
+    # 0.46 kW is never 70 % of 0.65 kW: without the floor this try could not pass.
+    assert _floor_try(check, T0) == "not_judgeable:power_once"
+    assert _floor_try(check, T0 + 3 * H) == "passed"
+
+
+def test_without_the_floor_the_same_try_is_not_judgeable() -> None:
+    check = Check()
+    moment, _ = run(check, T0, 6, MILD, False)
+    _moment, steps = run(check, moment, int(EFFECT_GRACE / MIN) + 1, Sample(0.46, "idle"), True)
+    assert outcome(steps) == "not_judgeable:no_effect"
+
+
+def test_a_floor_left_during_the_grace_or_no_return_shows_nothing() -> None:
+    check = Check()
+    moment, _ = _floor_run(check, T0, 6, MILD, False)
+    # At the floor, then back up near the end of the grace: the pump turned down by itself.
+    moment, steps = _floor_run(check, moment, int(EFFECT_GRACE / MIN) - 5, Sample(0.47, "heating"), True)
+    _moment, more = _floor_run(check, moment, 7, MILD, True)
+    assert outcome(steps + more) == "not_judgeable:no_effect"
+    check = Check()
+    moment, _ = _floor_run(check, T0, 6, MILD, False)
+    moment, _ = _floor_run(check, moment, int(EFFECT_GRACE / MIN) + 1, Sample(0.46, "idle"), True)
+    assert check.phase == PHASE_OPENED
+    # Still at the floor after the opening: no return (the floor's band is no return even at 80 % of the baseline).
+    _moment, steps = _floor_run(check, moment, int(RETURN_GRACE / MIN) + 1, Sample(0.5, "heating"), False)
+    assert outcome(steps) == "not_judgeable:no_return"
+
+
+def test_a_baseline_at_the_floor_starts_no_try_and_writes_nothing() -> None:
+    check = Check()
+    moment, steps = _floor_run(check, T0, 6, Sample(0.52, "heating"), False)
+    assert all(step.closed is False for step in steps)
+    assert outcome(steps) == "not_judgeable:at_floor" and check.phase == PHASE_WAIT
+    # No try counted, no back-off: the moment is looked at again after an hour.
+    assert check.tries == [] and check.unjudged == 0
+    assert check.next_try(moment) == T0 + 5 * MIN + H
+    assert check.step(moment + 10 * MIN, MILD, False, floor_kw=FLOOR_KW).closed is False and check.phase == PHASE_WAIT
+    assert Check.from_dict(check.as_dict()).rest_until == check.rest_until
+    _floor_run(check, T0 + 2 * H, 6, MILD, False)
+    assert check.phase == PHASE_CLOSED
+
+
+def test_a_floor_well_under_the_drop_changes_nothing() -> None:
+    # An on/off pump stops when lowered: its learnt floor (a partial period) lies far under 70 % of the baseline.
+    check = Check()
+    moment, _ = run(check, T0, 6, HEATING, False)
+    assert check.phase == PHASE_CLOSED
+    assert check._floor_for(0.4) is None  # noqa: SLF001
+    # The supply decides where it reads: no floor then.
+    supply = Check()
+    to_closed(supply, Sample(0.65, "heating", 40.3))
+    assert supply._floor_for(FLOOR_KW) is None  # noqa: SLF001
+
+
+def test_the_next_try_says_when() -> None:
+    assert Check().next_try(T0) is None
+    assert Check(tries=[T0 - 30 * MIN]).next_try(T0) == T0 + 30 * MIN
+    assert Check(tries=[T0 - 3 * H, T0 - 2 * H, T0 - H]).next_try(T0) == T0 + 21 * H

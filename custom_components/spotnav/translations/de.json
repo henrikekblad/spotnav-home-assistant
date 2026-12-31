@@ -1055,6 +1055,22 @@
     "battery_outside_control": {
       "title": "SpotNav hat die Hausbatterie bei {site} freigegeben",
       "description": "Etwas anderes als SpotNav hat die Modi oder Grenzen der Hausbatterie bei **{site}** geändert, daher beobachtet SpotNav sie nur und schreibt nichts. SpotNav übernimmt die Batterie von selbst wieder 48 Stunden nach dem letzten Zeichen des anderen Systems. Warst du es, zum Beispiel bei einem Test? Dann tippe im Abschnitt Hausbatterie der Karte auf **Das war ich – zurücksetzen**, und SpotNav steuert sie sofort wieder. Diese Meldung verschwindet von selbst, sobald SpotNav die Batterie wieder steuert."
+    },
+    "charger_current_not_reading": {
+      "title": "SpotNav liest keine Einstellung mehr als Strom von {charger}",
+      "description": "SpotNav hat {sensors} als den Strom gelesen, den **{charger}** bezieht, aber das ist eine Einstellung oder nicht der eigene Messwert der Ladestation (etwa der verfügbare Strom einer Zaptec-Installation, der auf dem Wert der Sicherung bleibt), keine Messung. Eine Einstellung, die als Bezug der Ladestation gelesen wird, zeigt einen Bezug, den es nicht gibt, sodass das Lastmanagement die Ladestation ohne Reserve unter der Hauptsicherung starten konnte. SpotNav liest sie nicht mehr: Bis ein gemessener Strom gewählt ist, zählt der Standort die Ladestation als ungemessen und prüft vor jedem Start die Reserve. Wähle die eigenen Stromsensoren der Ladestation in den Standort-Einstellungen in der SpotNav-Karte (Konfigurieren → Anschluss von {charger} → Quelle des gemessenen Stroms); aktiviere sie vorher in Home Assistant, falls sie deaktiviert sind. Diese Meldung verschwindet, sobald ein gemessener Strom gewählt ist."
+    },
+    "charger_status_missing": {
+      "title": "{charger} hat keinen Statussensor",
+      "description": "**{charger}** wurde ohne Statussensor eingerichtet, und der eigene Statussensor der Ladestation, {sensor}, ist in Home Assistant deaktiviert. Ohne ihn kann SpotNav eine beendete Ladung nicht von einer nicht erreichbaren Ladestation unterscheiden. Aktiviere {sensor} (Einstellungen → Geräte & Dienste → Entitäten) und starte danach Home Assistant neu: SpotNav liest ihn dann von selbst. Diese Meldung verschwindet, sobald der Sensor aktiviert ist."
+    },
+    "charger_wrong_device": {
+      "title": "{charger} ist auf einem Gerät eingerichtet, das keine Ladestation ist",
+      "description": "Die Ladesteuerung von **{charger}** liegt auf einem Gerät der Integration, das nicht die Ladestation selbst ist (etwa eine Zaptec-Installation, die die Grenzen der Installation und keine Messwerte der Ladestation trägt). Richte die Ladestation erneut auf ihrem eigenen Gerät ein: Einstellungen → Geräte & Dienste → SpotNav → Eintrag hinzufügen, wähle die Ladestation und lösche danach diesen Eintrag. SpotNav wechselt das Gerät nie für dich."
+    },
+    "charger_own_entity": {
+      "title": "{charger} verwendet SpotNavs eigene Entitäten",
+      "description": "**{charger}** verwendet {entities}, die SpotNav selbst bereitstellt, als eine der eigenen Entitäten der Ladestation. Was SpotNav selbst schreibt oder zählt, erreicht die Ladestation nie und ist kein Messwert von ihr. Wähle die eigenen Entitäten der Ladestation in der SpotNav-Karte (Zahnrad → Entitäten der Ladestation). Diese Meldung verschwindet, sobald keine eigene Entität von SpotNav mehr verwendet wird."
     }
   },
   "exceptions": {

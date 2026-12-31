@@ -92,7 +92,7 @@ from .dhw_plan import (
     quarters_of,
 )
 from .dhw_review import LEVEL_A, LEVEL_B, MODE_LIVE, MODE_SHADOW, DayPeak, back_off, gate, review_day
-from .meter_split import STATE_HOT_WATER, HotWaterRun, hot_water_runs, levels, state_now
+from .meter_split import STATE_HOT_WATER, HotWaterRun, levels, runs_with, state_now
 
 if TYPE_CHECKING:
     from .runtime import HeatShadow
@@ -459,10 +459,19 @@ class HotWater:
         self.cuts, self.cuts_live = list(cuts), live
 
     def making_now(self) -> bool:
-        """Whether the pump makes hot water now: its own priority, else the meter's power against its levels."""
+        """Whether the pump makes hot water now: the settings' hot-water mode sensor reading on, else the pump's own
+        priority, else the mode sensor reading off, else the meter's power against its levels. A mode sensor without a
+        fresh reading is no reading (`hot_water_sensor.mode_now`): the meter decides as without one."""
+        from .hot_water_sensor import mode_now  # noqa: PLC0415
+
+        mode = mode_now(self.hass, self.shadow.config(), dt_util.utcnow())
+        if mode is True:
+            return True
         pump = self._pump()
         if pump is not None and pump.priority is not None:
             return pump.priority == "hot_water"
+        if mode is False:
+            return False
         control = self.shadow.control
         levels_ = None if control is None else getattr(control, "_levels", None)
         meter = self.shadow.site.house_forecast.heat.meter
@@ -482,11 +491,14 @@ class HotWater:
     def tank_c(self, pump: Any = None) -> float | None:
         """The tank sensor's reading (°C), `None` without one, and also where its entity does not read or has not
         reported within `TANK_FRESH`: a stale tank is no tank sensor (the day's cap applies, the 40 °C rule is not
-        trusted to allow a block)."""
+        trusted to allow a block). The pump's adapter's hot-water temperature, else the settings' tank sensor
+        (`hot_water_sensor.tank_now`)."""
         pump = self._pump() if pump is None else pump
         value = None if pump is None else getattr(pump, "hot_water_temp_c", None)
         if not isinstance(value, (int, float)) or isinstance(value, bool):
-            return None
+            from .hot_water_sensor import tank_now  # noqa: PLC0415
+
+            return tank_now(self.hass, self.shadow.config(), dt_util.utcnow())
         source = (getattr(pump, "sources", None) or {}).get("hot_water_temp")
         if isinstance(source, str) and source:
             now = dt_util.utcnow()
@@ -534,16 +546,27 @@ class HotWater:
             return
         from ..site.heat_meter import async_heat_hours  # noqa: PLC0415 - the site imports this module
 
-        rows = await async_heat_hours(self.hass, meter, now - timedelta(hours=26), now, "5minute")
+        from .hot_water_sensor import async_mode_history  # noqa: PLC0415
+
+        first = now - timedelta(hours=26)
+        rows = await async_heat_hours(self.hass, meter, first, now, "5minute")
         periods = {start: kwh * 12.0 for start, kwh in rows.items()}
         found = levels(periods)
         for start in periods:
             self.seen.add(start.astimezone(self.zone).date().isoformat())
-        if found is None:
+        # The pump's hot-water mode where it read stands in for the plateaus (`meter_split.runs_with`).
+        mode = await async_mode_history(self.hass, self.shadow.config(), first, now)
+        if found is None and mode is None:
             return
-        for run in hot_water_runs(periods, found):
-            # A run still going at the window's end is taken again, whole, next hour.
-            if run.end <= now - timedelta(minutes=5):
+        if mode is not None:
+            # A run kept from the plateaus where the mode has read since is the mode's to say: dropped.
+            for kept in (self.runs, self.night_runs):
+                for key in [key for key, run in kept.items() if run.start >= first and mode.known_within(run.start, run.end) * 2 >= run.end - run.start]:
+                    del kept[key]
+        for run in runs_with(periods, found, mode):
+            # A run still going at the window's end is taken again, whole, next hour; one cut at its start by the
+            # window was kept whole before.
+            if run.end <= now - timedelta(minutes=5) and run.start > first:
                 self._keep_run(run)
 
     def _keep_run(self, run: HotWaterRun) -> None:

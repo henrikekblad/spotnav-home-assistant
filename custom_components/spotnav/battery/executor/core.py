@@ -54,11 +54,16 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         self.ledger = ledger or Ledger()
         self.monitor = monitor or Monitor()
         self.state = state or ExecState()
-        # A stored state runs (and hands back) with the variant it was written with, and with the targets per phase
-        # when it ran them (their roles are the phased control's).
+        # A stored state runs (and hands back) with the recipe variant and the hold variant it was written with, and
+        # with the targets per phase when it ran them (their roles are the phased control's).
+        control = control.with_recipe(self.state.recipe) if self.state.recipe is not None else control
         control = control.with_hold(self.state.variant) if self.state.variant else control
         self.control = control.with_phases(True) if self.state.phased else control
-        self.state = replace(self.state, variant=self.control.variant, phased=self.control.phased)
+        self.state = replace(
+            self.state, variant=self.control.variant, phased=self.control.phased, recipe=self.control.recipe or None,
+        )
+        #: The caller's own window, if it gave one (`watchdog_s`); a change of recipe keeps it.
+        self._watchdog_given = watchdog_s
         #: The window written into a command that carries one (a timeout, an autorepeat, a lease's duration): the
         #: recipe's expiry window (`Expiry.window_s`), `WATCHDOG_S` where it states none; a caller's own wins.
         self.watchdog_s = watchdog_s if watchdog_s is not None else int(self.control.expiry.window_s or WATCHDOG_S)
@@ -181,6 +186,21 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
             return False
         self.control = control
         self.state = replace(self.state, variant=control.variant)
+        return True
+
+    def use_recipe(self, name: str | None) -> bool:
+        """Run the recipe variant `name` from now on (`BrandControl.with_recipe`: empty for the brand's own); only
+        while nothing is held, as `use_variant` (never two recipes' writes in one command). Whether the control now
+        runs it."""
+        control = self.control.with_recipe(name)
+        if control is self.control:
+            return self.control.recipe == (name or "")
+        if self.state.phase in ("active", "restoring") or self.state.holds_snapshot:
+            return False
+        self.control = control
+        self.state = replace(self.state, recipe=control.recipe or None, variant=control.variant)
+        if self._watchdog_given is None:
+            self.watchdog_s = int(control.expiry.window_s or WATCHDOG_S)
         return True
 
     @property
