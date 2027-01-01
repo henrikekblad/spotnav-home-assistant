@@ -1299,6 +1299,44 @@ def test_an_altered_command_once_ended_leaves_the_next_actions_alone() -> None:
         assert plant.reg[43135] == 1, action
 
 
+@pytest.mark.parametrize(
+    ("start", "steps", "lagging"),
+    [
+        (2.47, (1.58, 0.68), 1580),  # issue 44, 01:15: lowered for the fuse, the register one step behind
+        (2.47, (1.58, 0.68, 0.55), 1580),  # two steps behind
+        (4.5, (4.33, 4.17, 4.01, 3.85, 5.04), 4010),  # 05:47: down in steps and up again
+    ],
+)
+def test_a_reading_of_spotnavs_own_power_a_few_steps_behind_is_still_its_own(
+    start: float, steps: tuple[float, ...], lagging: int,
+) -> None:
+    # A slow poll shows a power SpotNav itself set a step or two before: never taken for someone else's change, so
+    # neither the command nor its limits are given up.
+    executor, plant = _plant(bms_kw=10.0)
+    now, _results = _run(executor, plant, T0, 8, "grid_charge", start)
+    for rate in steps:
+        now, _results = _run(executor, plant, now, 1, "grid_charge", rate)
+    plant.reg[43136] = lagging // 10
+    now, results = _run(executor, plant, now, 1, "grid_charge", steps[-1])
+    assert not events(results, "external") and not events(results, "altered") and executor.state.altered is None
+    assert executor.state.given_up == () and executor.state.phase == "active"
+    # Someone else's power, one SpotNav never set: still seen at once.
+    plant.reg[43136] = 885
+    _now, results = _run(executor, plant, now, 2, "grid_charge", steps[-1])
+    assert events(results, "altered") and executor.state.altered == "rc_force"
+
+
+def test_a_power_spotnav_set_longer_ago_than_its_window_is_someone_elses() -> None:
+    # 1 580 W was only a step on the way down, set five minutes before: a reading of it now is someone else's.
+    executor, plant = _plant(bms_kw=10.0)
+    now, _results = _run(executor, plant, T0, 8, "grid_charge", 2.47)
+    now, _results = _run(executor, plant, now, 1, "grid_charge", 1.58)
+    now, _results = _run(executor, plant, now, 30, "grid_charge", 1.2)
+    plant.reg[43136] = 158
+    _now, results = _run(executor, plant, now, 2, "grid_charge", 1.2)
+    assert events(results, "altered")
+
+
 def test_the_dead_man_is_judged_by_its_switches_whatever_the_house_does() -> None:
     # The house moves by kilowatts during the five-minute silence (a heat pump, a kettle): still timed.
     executor, plant = _plant(bms_kw=10.0)

@@ -89,6 +89,9 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         #: power or of action; `BrandControl.command_role`): kept across that write's read-back, so a reading that is
         #: none of SpotNav's is someone else's at once, also while the write is awaited. Not stored.
         self.renewal_owned: dict[str, str] = {}
+        #: The values SpotNav itself set for the command role lately, with when it last set each (`OWN_RECENT_S`,
+        #: `_known_command`). Not stored.
+        self.own_recent: dict[str, datetime] = {}
         #: Since when a hand-back has waited for a first reading of the command role (`BrandControl.command_role`):
         #: nothing is written blind (after a restart the integration may not have polled yet); `_command_unread`.
         self.command_wait_since: datetime | None = None

@@ -114,6 +114,10 @@ LAPSES_A_DAY: Final = 3
 #: How long a hand-back of a recipe that restores only its own values waits for a first reading of a role after a
 #: restart before writing it back as before (s; `BrandControl.restore_own_only`): a few slow polls.
 RESTORE_READ_WAIT_S: Final = 180.0
+#: How long a value SpotNav itself set for the command role (`BrandControl.command_role`) still reads as its own (s):
+#: an integration that polls its registers slowly shows a power SpotNav set a step or two before, when it lowers the
+#: power in quick steps for the fuse (issue 44). Within this a reading of one of those values is never someone else's.
+OWN_RECENT_S: Final = 180.0
 #: A restore write that does not read back is retried after these delays (s), then given up.
 RESTORE_RETRY_S: Final = (30.0, 60.0, 120.0, 300.0, 600.0)
 RESTORE_ATTEMPTS: Final = len(RESTORE_RETRY_S)
