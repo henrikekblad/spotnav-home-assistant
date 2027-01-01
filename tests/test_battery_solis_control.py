@@ -1281,6 +1281,24 @@ def test_a_power_set_from_outside_under_spotnavs_own_force_is_left_to_the_timeou
     assert written(results)[:2] in ([], [("charge_power", 0.0), ("rc_force", "charge:0")])
 
 
+def test_an_altered_command_once_ended_leaves_the_next_actions_alone() -> None:
+    # Issue 44: after one force seen altered and ended by its own timeout, every later force was handed back about
+    # 30 s after it started (`altered_ended:rc_force`), as the flag was never cleared, and the battery covered the
+    # house and the car in Self-Use in between.
+    executor, plant = _plant(bms_kw=10.0)
+    now, _results = _run(executor, plant, T0, 8, "hold")
+    plant.reg[43136] = 885
+    now, results = _run(executor, plant, now, 40, "hold")
+    assert [e for e in events(results, "hand_back") if str(e["reason"]) == "altered_ended:rc_force"]
+    plant.reg[43136] = 0
+    # The next actions, a grid charge and a hold, each run for ten minutes with no hand-back at all.
+    for action, rate in (("grid_charge", 2.47), ("hold", 0.0)):
+        now, results = _run(executor, plant, now, 60, action, rate)
+        assert executor.state.phase == "active" and executor.state.altered is None, action
+        assert not events(results, "hand_back"), (action, [e["reason"] for e in events(results, "hand_back")])
+        assert plant.reg[43135] == 1, action
+
+
 def test_the_dead_man_is_judged_by_its_switches_whatever_the_house_does() -> None:
     # The house moves by kilowatts during the five-minute silence (a heat pump, a kettle): still timed.
     executor, plant = _plant(bms_kw=10.0)

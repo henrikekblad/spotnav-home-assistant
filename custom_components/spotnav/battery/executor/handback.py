@@ -543,7 +543,9 @@ class HandBack:
         self._tell_command_left(state)
         self.state = replace(
             state, phase="blocked" if blocked else "idle", blocked=blocked, action=None, rate_kw=0.0, target={},
-            handed_command={},
+            # The command seen altered was this action's: kept with a block (as `given_up` is), else the next
+            # action starts with none (issue 44).
+            handed_command={}, altered=state.altered if blocked else None,
             snapshot={}, restore_values={}, entities={}, device_id=None, snapshot_at=None, sent=(), renew=(),
             released_at=now, given_up=state.given_up if blocked else (), written=(), confirmed=(),
             unsure=tuple(dict.fromkeys((*state.unsure, *unsure))), phase_kw=None, wrote={},

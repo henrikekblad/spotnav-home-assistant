@@ -437,6 +437,9 @@ class Executor(ExpiryProbe, HandBack, Ordering, Claims, Renewal, PeakCover, Judg
         self.state = replace(
             self.state, priming=bool(self.state.unsure and self.control.prime), wrote={}, unshown=(), settle={},
             settle_until=None, settle_misses=0, handed_command={},
+            # A command seen altered belongs to the action it was seen in; left standing, the next action's own
+            # command read its fallback before it read back and was taken for the old one ended (issue 44).
+            altered=None,
         )
         self.state = replace(
             self.state, phase="active", brand=self.control.brand, action=action, rate_kw=rate,
