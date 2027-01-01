@@ -243,9 +243,10 @@ def legacy_energy_prefs(prefs: Any) -> Any:
         return prefs
     out: dict[str, Any] = {key: value for key, value in prefs.items() if key not in ("sources", "devices")}
     out["energy_sources"] = [
-        {**source, "type": _LEGACY_SOURCE_TYPES[(source.get("resource"), source.get("type"))]}
+        {**source, "type": legacy_type}
         for source in prefs["sources"]
-        if isinstance(source, Mapping) and (source.get("resource"), source.get("type")) in _LEGACY_SOURCE_TYPES
+        if isinstance(source, Mapping)
+        and (legacy_type := _LEGACY_SOURCE_TYPES.get((str(source.get("resource")), str(source.get("type")))))
     ]
     for key in _LEGACY_DEVICE_KEYS.values():
         out[key] = []
