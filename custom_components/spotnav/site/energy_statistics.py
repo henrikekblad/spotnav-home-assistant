@@ -218,6 +218,44 @@ async def async_mean_max_statistics(
     return await get_instance(hass).async_add_executor_job(read)
 
 
+# Home Assistant 2027.1 keeps the sources under `sources` and every device in one `devices` list, each with its
+# resource; SpotNav reads the form from before (`energy_sources` and the `device_consumption` lists).
+_LEGACY_SOURCE_TYPES: dict[tuple[str, str], str] = {
+    ("electricity", "meter"): "grid",
+    ("electricity", "production"): "solar",
+    ("electricity", "storage"): "battery",
+    ("electricity", "home"): "home",
+    ("gas", "meter"): "gas",
+    ("water", "meter"): "water",
+    ("heat", "meter"): "heat",
+}
+_LEGACY_DEVICE_KEYS: dict[str, str] = {
+    "electricity": "device_consumption",
+    "gas": "device_consumption_gas",
+    "water": "device_consumption_water",
+    "heat": "device_consumption_heat",
+}
+
+
+def legacy_energy_prefs(prefs: Any) -> Any:
+    """The Energy dashboard's preferences in the form from before Home Assistant 2027.1; others as they are."""
+    if not isinstance(prefs, Mapping) or "energy_sources" in prefs or not isinstance(prefs.get("sources"), list):
+        return prefs
+    out: dict[str, Any] = {key: value for key, value in prefs.items() if key not in ("sources", "devices")}
+    out["energy_sources"] = [
+        {**source, "type": legacy_type}
+        for source in prefs["sources"]
+        if isinstance(source, Mapping)
+        and (legacy_type := _LEGACY_SOURCE_TYPES.get((str(source.get("resource")), str(source.get("type")))))
+    ]
+    for key in _LEGACY_DEVICE_KEYS.values():
+        out[key] = []
+    for device in prefs.get("devices") or []:
+        if isinstance(device, Mapping) and device.get("resource") in _LEGACY_DEVICE_KEYS:
+            out[_LEGACY_DEVICE_KEYS[device["resource"]]].append(dict(device))
+    return out
+
+
 async def async_energy_prefs(hass: HomeAssistant) -> Any:
     """The Energy dashboard's preferences; `None` while the Energy integration is not loaded."""
     if "energy" not in hass.config.components:
@@ -225,7 +263,7 @@ async def async_energy_prefs(hass: HomeAssistant) -> Any:
     from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415 - only when loaded
 
     manager = await async_get_manager(hass)
-    return manager.data
+    return legacy_energy_prefs(manager.data)
 
 
 async def async_energy_ids(hass: HomeAssistant) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -235,7 +273,7 @@ async def async_energy_ids(hass: HomeAssistant) -> tuple[tuple[str, ...], tuple[
     from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415 - only when loaded
 
     manager = await async_get_manager(hass)
-    return energy_statistic_ids(manager.data)
+    return energy_statistic_ids(legacy_energy_prefs(manager.data))
 
 
 async def async_statistics(

@@ -18,7 +18,7 @@ from custom_components.spotnav.site.energy_flow import (
     inverter_kwh,
     inverter_use,
 )
-from custom_components.spotnav.site.energy_statistics import FlowIds, energy_flow_ids
+from custom_components.spotnav.site.energy_statistics import FlowIds, energy_flow_ids, legacy_energy_prefs
 
 H0 = datetime(2026, 11, 12, 23, tzinfo=timezone.utc)
 DAY = date(2026, 11, 13)
@@ -146,6 +146,37 @@ def test_the_energy_dashboards_meters() -> None:
         battery_out=("sensor.discharged",),
     )
     assert energy_flow_ids(None) == FlowIds()
+
+
+def test_the_energy_dashboards_preferences_of_home_assistant_2027_1_read_as_before() -> None:
+    prefs = {
+        "sources": [
+            {"resource": "electricity", "type": "meter", "stat_energy_from": "sensor.import", "stat_energy_to": "sensor.export"},
+            {"resource": "electricity", "type": "production", "stat_energy_from": "sensor.pv"},
+            {"resource": "electricity", "type": "storage", "stat_energy_from": "sensor.discharged", "stat_energy_to": "sensor.charged"},
+            {"resource": "gas", "type": "meter", "stat_energy_from": "sensor.gas"},
+        ],
+        "devices": [
+            {"resource": "electricity", "stat_consumption": "sensor.washer"},
+            {"resource": "water", "stat_consumption": "sensor.garden"},
+        ],
+        "fixed_costs": [],
+    }
+    legacy = legacy_energy_prefs(prefs)
+    assert energy_flow_ids(legacy) == FlowIds(
+        grid_in=("sensor.import",),
+        grid_out=("sensor.export",),
+        solar=("sensor.pv",),
+        battery_in=("sensor.charged",),
+        battery_out=("sensor.discharged",),
+    )
+    assert [source["type"] for source in legacy["energy_sources"]] == ["grid", "solar", "battery", "gas"]
+    assert legacy["device_consumption"] == [{"resource": "electricity", "stat_consumption": "sensor.washer"}]
+    assert legacy["device_consumption_water"] == [{"resource": "water", "stat_consumption": "sensor.garden"}]
+    assert legacy["fixed_costs"] == []
+    old = {"energy_sources": [], "device_consumption": []}
+    assert legacy_energy_prefs(old) is old
+    assert legacy_energy_prefs(None) is None
 
 
 def test_the_soc_at_each_hours_end_from_the_recorder() -> None:
