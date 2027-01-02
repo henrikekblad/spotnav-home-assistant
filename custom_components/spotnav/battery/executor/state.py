@@ -306,7 +306,8 @@ class ExecState:
     renewals_today: int = 0
     lapses_today: int = 0
     #: The command role whose value was set from outside under SpotNav's own command (`Executor._gave_up`): nothing
-    #: is written while it stands, but a hand-back for the fuse still ends SpotNav's own command. Not stored.
+    #: is written while it stands, but a hand-back for the fuse still ends SpotNav's own command. Cleared when an action
+    #: starts and when its hand-back is done without a block. Not stored.
     altered: str | None = None
     #: What the action handed back last wanted of the role that holds the whole command (`BrandControl.command_role`),
     #: kept when the hand-back puts its own values in `target` (`HandBack._begin_restore`): a command whose reading

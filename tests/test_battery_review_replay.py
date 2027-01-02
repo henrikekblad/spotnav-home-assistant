@@ -18,9 +18,11 @@ from custom_components.spotnav.battery.plan_model import (
     ACTION_GRID_CHARGE, ACTION_SELF_CONSUME, MODE_BALANCED, sell_margin_minor_per_kwh,
 )
 from custom_components.spotnav.battery.plan_runtime import BatteryPlanShadow
+from custom_components.spotnav.battery.gate import BEST_PHASE_HOLD
 from custom_components.spotnav.battery.plan_shadow import (
-    VARIANT_NOADD, VARIANT_UNPRICED, DayReview, PlanActuals, PriceSlot, review_day,
+    MODES_BEST, MODES_MIXED, VARIANT_NOADD, VARIANT_UNPRICED, DayReview, PlanActuals, PriceSlot, review_day,
 )
+from custom_components.spotnav.battery.stored_value import DayMoney
 from custom_components.spotnav.battery.review_replay import (
     ReplayInputs,
     day_bounds,
@@ -292,3 +294,67 @@ def test_a_replay_that_raises_is_told_once_at_warning(caplog: pytest.LogCaptureF
         asyncio.run(BatteryPlanShadow._async_replay(shell, date(2026, 9, 22), NOW))  # noqa: SLF001
     told = [r for r in caplog.records if r.levelname == "WARNING"]
     assert len(told) == 1 and told[0].exc_info is not None and shell._replay_day is None  # noqa: SLF001
+
+
+def _replay_shell(inputs: ReplayInputs, buckets: list[Any], *, site_cap: float | None, best_cap: float | None,
+                  controlled: bool) -> Any:
+    """What `BatteryPlanShadow._replay_inputs` reads of the plan's shell: the site's cap [site_cap], the plant's best
+    rule [best_cap], and whether SpotNav controlled the day."""
+    actuals = PlanActuals()
+    for bucket in buckets:
+        actuals.buckets[bucket.start] = bucket
+    table = list(inputs.prices)
+    site = SimpleNamespace(
+        config={}, site_phases=("L1", "L2", "L3"),
+        house_forecast=SimpleNamespace(log=SimpleNamespace(hours=lambda _kind: {})),
+    )
+    return SimpleNamespace(
+        actuals=actuals, site=site, _tz=inputs.tz, _day_bounds=lambda day: day_bounds(day, inputs.tz),
+        _prices_after=lambda _day: table, _wear=lambda: (0.0, False), _grid_cap=lambda _now: (site_cap, "rule"),
+        _day_controlled=lambda _day: controlled, _best_cap=lambda _now, _live: (best_cap, BEST_PHASE_HOLD),
+        _sell_margin=lambda: 0.0, _cap=lambda: inputs.cap_kw, _charge_room=lambda _now: None,
+        _currency=lambda: "SEK",
+    )
+
+
+@pytest.mark.parametrize(
+    ("site_cap", "best_cap", "controlled", "cap_used", "best"),
+    [
+        # The owner's case: the per-phase import limit already lifts the site's cap, SpotNav not in control. The modes
+        # are planned under the best rule, as the plan's own best plans are (`_keep_best`), so the day counts as best.
+        (None, None, False, None, True),
+        # The site's cap holds a grid charge back that the best rule lets: the modes are planned under the best rule.
+        (0.0, None, False, None, True),
+        # In control the site's own cap stands: best only where the best rule would lift no more.
+        (0.0, None, True, 0.0, False),
+        (None, None, True, None, True),
+    ],
+)
+def test_a_replayed_day_counts_as_planned_under_the_best_rule_where_nothing_better_held_it_back(
+    site_cap: float | None, best_cap: float | None, controlled: bool, cap_used: float | None, best: bool,
+) -> None:
+    inputs, buckets, review = _inputs(_record())
+    shell = _replay_shell(inputs, buckets, site_cap=site_cap, best_cap=best_cap, controlled=controlled)
+    made = BatteryPlanShadow._replay_inputs(shell, review, NOW, inputs.battery)  # noqa: SLF001
+    assert made is not None
+    replayed, is_best = made
+    assert replayed.grid_charge_cap_kw == cap_used
+    assert is_best is best
+
+
+def test_a_stored_replayed_day_without_control_is_healed_to_best_on_load() -> None:
+    """Before 3.5.2 a replayed day on a site whose own cap was already the best rule was stored with no basis, and the
+    month's share of perfect then counted only the one day marked best (the owner's December: 1 day of 31)."""
+    _inputs_, _buckets, review = _inputs(_record())
+    day = review.day
+    plain = replace(review, modes_basis=None, replanned=True)
+    shell = SimpleNamespace(stored=SimpleNamespace(days={day: DayMoney(quarters=96, controlled=0)}))
+    assert BatteryPlanShadow._healed_basis(shell, plain).modes_basis == MODES_BEST  # noqa: SLF001
+    # Controlled, not replayed, already marked, or without its counted day: left as stored.
+    controlled = SimpleNamespace(stored=SimpleNamespace(days={day: DayMoney(quarters=96, controlled=96)}))
+    assert BatteryPlanShadow._healed_basis(controlled, plain).modes_basis is None  # noqa: SLF001
+    assert BatteryPlanShadow._healed_basis(shell, replace(plain, replanned=False)).modes_basis is None  # noqa: SLF001
+    mixed = replace(plain, modes_basis=MODES_MIXED)
+    assert BatteryPlanShadow._healed_basis(shell, mixed).modes_basis == MODES_MIXED  # noqa: SLF001
+    empty = SimpleNamespace(stored=SimpleNamespace(days={}))
+    assert BatteryPlanShadow._healed_basis(empty, plain).modes_basis is None  # noqa: SLF001

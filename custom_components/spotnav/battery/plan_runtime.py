@@ -1223,7 +1223,9 @@ class BatteryPlanShadow:
         self.learned = LearnedBattery.from_dict(raw.get("learned"))
         stored_reviews = raw.get("reviews")
         reviews = [DayReview.from_dict(item) for item in stored_reviews] if isinstance(stored_reviews, list) else []
-        self.reviews = sorted((r for r in reviews if r is not None), key=lambda r: r.day)[-REVIEW_DAYS:]
+        self.reviews = [
+            self._healed_basis(r) for r in sorted((r for r in reviews if r is not None), key=lambda r: r.day)
+        ][-REVIEW_DAYS:]
         plan = raw.get("plan") if isinstance(raw.get("plan"), dict) else {}
         stored_slots = plan.get("slots")
         slots = [PlannedSlot.from_row(row) for row in stored_slots] if isinstance(stored_slots, list) else []
@@ -1688,6 +1690,18 @@ class BatteryPlanShadow:
             return self._controlled()
         return money.controlled >= CONTROLLED_DAY_SHARE * money.quarters
 
+    def _healed_basis(self, review: DayReview) -> DayReview:
+        """A stored review planned again closed loop on a day SpotNav did not control, kept with no `modes_basis`:
+        before 3.5.2 such a replay marked the day so wherever the best rule held no more back than the site's cap, and
+        the period's share of perfect then counted only the days marked best (the rest of a month left out). Its
+        modes were planned under the best rule, so it is marked so; a day without its counted quarter hours is left."""
+        if review.modes_basis is not None or not review.replanned:
+            return review
+        money = self.stored.days.get(review.day)
+        if money is None or money.quarters <= 0 or money.controlled >= CONTROLLED_DAY_SHARE * money.quarters:
+            return review
+        return replace(review, modes_basis=MODES_BEST)
+
     def _best_headline(self, review: DayReview) -> DayReview:
         """On a day SpotNav did not control the battery, the headline (`DayReview.plan`) is the site's mode as the
         comparison rows planned it under the best grid charge rule (`modes_basis` `MODES_BEST`), not the plan in force
@@ -1721,8 +1735,9 @@ class BatteryPlanShadow:
         self._start(self._async_replay(review.day, now), "spotnav_battery_review_replay", background=True)
 
     def _replay_inputs(self, review: DayReview, now: datetime, params: BatteryParams) -> tuple[ReplayInputs, bool] | None:
-        """What [review]'s day is planned again from (`review_replay.ReplayInputs`), and whether its grid charge cap is
-        the best rule's (`best_binds`); `None` without the day's prices."""
+        """What [review]'s day is planned again from (`review_replay.ReplayInputs`), and whether its modes are planned
+        under the best grid charge rule (`MODES_BEST`): where that rule replaces the site's cap (`best_binds`) and where
+        the site's cap holds no more back; `None` without the day's prices."""
         day, tz = review.day, self._tz
         start, end = self._day_bounds(day)
         buckets = tuple(b for b in self.actuals.buckets.values() if start <= b.start < end)
@@ -1745,12 +1760,14 @@ class BatteryPlanShadow:
                 break
         wear, _unknown = self._wear()
         grid_cap, _rule = self._grid_cap(now)
-        best = False
-        if not self._day_controlled(day):
+        best_kw, _best_rule = self._best_cap(now, grid_cap)
+        binds = best_binds(grid_cap, best_kw, params.max_charge_kw)
+        if binds and not self._day_controlled(day):
             # The figure SpotNav would reach in control: the best grid charge rule its plant's brand can reach.
-            best_kw, _best_rule = self._best_cap(now, grid_cap)
-            best = best_binds(grid_cap, best_kw, params.max_charge_kw)
-            grid_cap = best_kw if best else grid_cap
+            grid_cap = best_kw
+        # The modes are planned under the best rule both where it replaces the site's cap and where the site's own cap
+        # holds no more back (`_keep_best`): only a controlled day under a cap the best rule would lift is not.
+        best = not binds or not self._day_controlled(day)
         inputs = ReplayInputs(
             day=day,
             tz=tz,

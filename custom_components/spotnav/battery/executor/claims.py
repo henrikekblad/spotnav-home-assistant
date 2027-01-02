@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..commands import BrandControl, Role, reading
 from ..ledger import Ledger, same
-from .const import LAPSES_A_DAY, RENEW_PRESS_TRIES, _FUSE_REASONS
+from .const import LAPSES_A_DAY, OWN_RECENT_S, RENEW_PRESS_TRIES, _FUSE_REASONS
 from .helpers import _event, _without
 from .state import ExecInputs, RoleRead
 from .values import _tolerance
@@ -137,6 +137,7 @@ class Claims:
         """Each role SpotNav has a claim on, read against it: someone else's command, a command that lapsed, the
         expiry test's fallback, and the ledger's verdict (confirmed, not read back, changed outside)."""
         now = inputs.now
+        self._remember_own(now)
         events: list[dict[str, Any]] = self._lease_lapse(inputs, None, None)
         for role in self.control.roles:
             entity_id = self.state.entities.get(role.name)
@@ -340,16 +341,30 @@ class Claims:
             return False
         return not self._known_command(role, claim, now_read) and not self._own_in_hand_back(role.name, now_read)
 
+    def _remember_own(self, now: datetime) -> None:
+        """Note the command role's values SpotNav sets (wanted and written) and forget those older than
+        `OWN_RECENT_S`."""
+        name = self.control.command_role
+        if name is None:
+            return
+        for value in (self.state.target.get(name), self.state.wrote.get(name)):
+            if isinstance(value, str) and value:
+                self.own_recent[value] = now
+        self.own_recent = {
+            value: at for value, at in self.own_recent.items() if (now - at).total_seconds() <= OWN_RECENT_S
+        }
+
     def _known_command(self, role: Role, claim: Any, now_read: str | None) -> bool:
         """Whether the command role reads one of the values SpotNav knows as its own (`_foreign`'s list), as against
         one that is its own only by its kind in a hand-back (`_own_in_hand_back`): that one is said in the change
-        log (`own_command`)."""
+        log (`own_command`). A value SpotNav itself set for it within `OWN_RECENT_S` is its own too: a slow poll
+        reads a power a step or two behind SpotNav's own quick changes (issue 44)."""
         state = self.state
         return now_read in {
             claim.intended, claim.owned, self.renewal_owned.get(role.name), state.target.get(role.name),
             state.wrote.get(role.name), state.handed_command.get(role.name), state.restore_values.get(role.name),
             self._fallback_values().get(role.name),
-        }
+        } or (role.name == self.control.command_role and now_read in self.own_recent)
 
     def _own_in_hand_back(self, name: str, now_read: str | None) -> bool:
         """Whether, in a hand-back, the command role reads a command of the kind SpotNav itself started
